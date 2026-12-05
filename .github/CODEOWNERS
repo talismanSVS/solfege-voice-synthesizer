@@ -1,2 +1,5 @@
 # Require the Product Owner / Team Lead to approve all changes
-* @timothy-fuller
+* @talismanSVS
+
+# Protect the CODEOWNERS file itself from unauthorized edits
+/.github/CODEOWNERS @talismanSVS
