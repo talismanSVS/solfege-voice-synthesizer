@@ -1,0 +1,3864 @@
+# Technical Design Document (TDD)
+
+## Solfège Voice Synthesizer (SVS)
+
+Document Version: 1.1
+
+Revision History: v1.0 – initial draft (date not recorded). v1.1 – 2026-12-05 – consistency revision (traceability, canonical definitions, real-time scope, missing values, editorial cleanup). Author: TBD.
+
+Status: Draft
+
+Primary Implementation Language: Python
+
+Architecture: Modular, Layered, Pipeline-Based
+
+Product Name: Solfège Voice Synthesizer (SVS)
+
+# Table of Contents
+
+1. Introduction
+
+2. Purpose
+
+3. Scope
+
+4. Relationship to Previous Documents
+
+5. Technical Design Goals
+
+6. Design Principles
+
+7. System Overview
+
+8. Technical Architecture Summary
+
+9. Technology Stack
+
+10. Detailed Component Design
+
+11. Core Domain Model
+
+12. Musical Note Processing Design
+
+13. Pitch and Frequency Calculation Design
+
+14. Solfège Mapping Design
+
+15. Phonetic Processing Design
+
+16. Vocal Synthesis Engine Design
+
+17. Harmonic Synthesis Design
+
+18. Formant Processing Design
+
+19. ADSR Envelope Design
+
+20. Vibrato Design
+
+21. Breathiness Design
+
+22. Effects and Reverb Design
+
+23. Voice Profile Design
+
+24. Voice Range Validation Design
+
+25. Polyphony and Voice Allocation Design
+
+26. Choir Synthesis and Mixing Design
+
+27. Composition Processing Design
+
+28. JSON Composition Format
+
+29. MIDI Processing Design
+
+30. Audio Buffer Design
+
+31. Audio Mixing Design
+
+32. WAV Export Design
+
+33. Real-Time Audio Design
+
+34. Python API Design
+
+35. Command-Line Interface Design
+
+36. Configuration Design
+
+37. Error Handling Design
+
+38. Logging Design
+
+39. Performance and Optimization Design
+
+40. Concurrency Design
+
+41. Security Design
+
+42. Testing Design
+
+43. Build and Packaging Design
+
+44. CI/CD Design
+
+45. Detailed Module Design
+
+46. Data Flow Designs
+
+47. Sequence Designs
+
+48. Key Algorithms
+
+49. Technical Interfaces
+
+50. File and Directory Structure
+
+51. Implementation Phases
+
+52. Risks and Technical Mitigations
+
+53. Future Technical Evolution
+
+54. Appendix A: Python Data Models
+
+55. Appendix B: Interface Definitions
+
+56. Appendix C: Configuration Examples
+
+57. Appendix D: Composition Examples
+
+58. Appendix E: Processing Examples
+
+# 1. Introduction
+
+The Solfège Voice Synthesizer (SVS), is a Python-based software solution designed to synthesize digital vocal audio from musical note events.
+
+Unlike a general-purpose text-to-speech or lyric-based singing system, SVS is specifically designed to convert musical notes into vocalized Solfège syllables.
+
+The initial vocabulary is:
+
+Do
+
+Re
+
+Mi
+
+Fa
+
+Sol
+
+La
+
+Ti
+
+The primary technical transformation implemented by the system is:
+
+Musical Input
+
+```
+      │
+      ▼
+```
+
+Note Normalization
+
+```
+      │
+      ▼
+```
+
+Pitch Resolution
+
+```
+      │
+      ▼
+```
+
+Solfège Mapping
+
+```
+      │
+      ▼
+```
+
+Phonetic Resolution
+
+```
+      │
+      ▼
+```
+
+Vocal Source Synthesis
+
+```
+      │
+      ▼
+```
+
+Formant and Timbre Processing
+
+```
+      │
+      ▼
+```
+
+Expressive DSP
+
+```
+      │
+      ▼
+```
+
+Mixing
+
+```
+      │
+      ▼
+```
+
+Audio Output
+
+This Technical Design Document defines how the architecture and requirements established in the previous Step-by-Step Guide, PRD, SRS, and SAD will be translated into implementable Python components, interfaces, data models, algorithms, and processing flows.
+
+# 2. Purpose
+
+The purpose of this TDD is to provide a sufficiently detailed technical blueprint for implementing the SVS platform.
+
+This document defines:
+
+- Python package organization.
+- Internal component responsibilities.
+- Class and interface design.
+- Data structures.
+- Processing pipelines.
+- Core algorithms.
+- Audio processing strategies.
+- Voice configuration structures.
+- MIDI event handling.
+- Composition rendering.
+- Error handling.
+- Testing strategies.
+- Performance considerations.
+- Implementation sequencing.
+
+The intended audience includes:
+
+- Software architects.
+- Python developers.
+- Audio/DSP engineers.
+- QA engineers.
+- Technical leads.
+- Future maintainers of the SVS platform.
+
+# 3. Scope
+
+This document covers the technical design for the following SVS capabilities:
+
+## 3.1 Musical Processing
+
+- Note parsing.
+- MIDI note processing.
+- Pitch-class resolution.
+- Octave resolution.
+- Frequency calculation.
+- Note duration processing.
+
+## 3.2 Solfège Processing
+
+- Fixed Do mapping.
+- Extensible mapping architecture.
+- Future chromatic mapping support.
+- Future Movable Do support.
+
+## 3.3 Phonetic Processing
+
+- Syllable decomposition.
+- Consonant onset processing.
+- Vowel sustain processing.
+- Final consonant processing.
+
+## 3.4 Vocal Synthesis
+
+- Fundamental generation.
+- Harmonic generation.
+- Additive synthesis.
+- Formant filtering.
+- Envelope generation.
+- Vibrato.
+- Breathiness.
+- Reverb.
+
+## 3.5 Voice Processing
+
+- Voice profiles.
+- Soprano.
+- Alto.
+- Tenor.
+- Bass.
+- Voice range validation.
+- Timbre configuration.
+
+## 3.6 Composition Processing
+
+- JSON composition input.
+- Validation.
+- Track processing.
+- Event scheduling.
+- Multi-voice rendering.
+
+## 3.7 Audio
+
+- Internal audio buffers.
+- Mono voice generation.
+- Stereo output.
+- Mixing.
+- WAV export.
+- Future real-time playback.
+
+## 3.8 External Interfaces
+
+- Python API.
+- Command-line interface.
+- MIDI input.
+
+# 4. Relationship to Previous Documents
+
+This TDD refines the design established by the preceding documents.
+
+Step-by-Step Development Guide
+
+```
+             │
+             ▼
+            PRD
+             │
+             ▼
+            SRS
+             │
+             ▼
+            SAD
+             │
+             ▼
+            TDD
+             │
+             ▼
+```
+
+Implementation
+
+The document hierarchy is:
+
+| Document | Primary Purpose |
+|---|---|
+| Step-by-Step Guide | Development approach and implementation progression |
+| PRD | Product objectives and capabilities |
+| SRS | Functional and non-functional requirements |
+| SAD | System-level architecture |
+| TDD | Detailed implementation design |
+
+This TDD does not replace the SRS or SAD. It translates their architectural and functional requirements into technical implementation structures.
+
+# 5. Technical Design Goals
+
+## TDG-001: Clear Component Boundaries
+
+The implementation shall separate:
+
+Musical Logic
+
+Solfège Logic
+
+Phonetic Logic
+
+Synthesis Logic
+
+DSP Logic
+
+Voice Logic
+
+Audio Infrastructure
+
+External Interfaces
+
+## TDG-002: Python-First Implementation
+
+The core implementation shall be primarily Python.
+
+Python shall be used for:
+
+- Domain models.
+- Musical logic.
+- Solfège mapping.
+- Phonetic processing.
+- Application orchestration.
+- Initial DSP implementation.
+- Configuration.
+- CLI.
+- Testing.
+
+## TDG-003: Pluggable Synthesis
+
+The public application flow shall not depend on a single synthesis implementation.
+
+VocalSynthesisEngine
+
+```
+        │
+        ├── AdditiveVocalEngine
+        ├── Future SampleVocalEngine
+        └── Future NeuralVocalEngine
+```
+
+## TDG-004: Offline Rendering as the Initial Reference Path
+
+The first complete implementation shall support deterministic offline rendering.
+
+Input
+
+```
+  ↓
+```
+
+Processing Pipeline
+
+```
+  ↓
+```
+
+Audio Buffer
+
+```
+  ↓
+```
+
+WAV File
+
+The same domain and synthesis components should later be reusable by real-time playback.
+
+## TDG-005: Testable DSP Components
+
+DSP components shall be independently testable.
+
+Examples:
+
+ADSR Generator
+
+Vibrato Generator
+
+Harmonic Generator
+
+Formant Processor
+
+Mixer
+
+# 6. Design Principles
+
+## 6.1 Single Responsibility
+
+Each class or module should have one primary responsibility.
+
+Example:
+
+NoteParser
+
+```
+    → Parses notes
+```
+
+FrequencyResolver
+
+```
+    → Calculates frequency
+```
+
+FixedDoMapper
+
+```
+    → Maps pitch classes to Solfège
+```
+
+PhoneticResolver
+
+```
+    → Resolves phonetic structure
+```
+
+VocalSynthesisEngine
+
+```
+    → Produces vocal audio
+```
+
+## 6.2 Dependency Inversion
+
+Core domain logic shall depend on abstractions rather than hardware implementations.
+
+Application Service
+
+```
+        │
+        ▼
+    Interface
+        ▲
+        │
+```
+
+MIDI / Audio / File Adapter
+
+## 6.3 Immutable Domain Events
+
+Normalized musical and synthesis events should be immutable.
+
+Benefits include:
+
+- Reduced side effects.
+- Easier testing.
+- Safer concurrent processing.
+- Improved debugging.
+
+Python `dataclass(frozen=True)` is recommended for these models.
+
+## 6.4 Configuration-Driven Voice Behavior
+
+Voice-specific behavior shall primarily be represented by data.
+
+The system should avoid:
+
+if voice == "soprano":
+
+```
+    ...
+```
+
+elif voice == "alto":
+
+```
+    ...
+```
+
+Instead:
+
+Voice ID
+
+```
+   │
+   ▼
+```
+
+Voice Registry
+
+```
+   │
+   ▼
+```
+
+Voice Profile
+
+```
+   │
+   ▼
+```
+
+Configured Synthesis Parameters
+
+## 6.5 Pure Functions Where Practical
+
+Functions such as:
+
+- Note conversion.
+- Frequency calculation.
+- Solfège mapping.
+- Range validation.
+
+should be deterministic and free of external dependencies.
+
+# 7. System Overview
+
+The detailed implementation consists of the following major layers.
+
+```
+┌─────────────────────────────────────────────┐
+│          External Interface Layer           │
+│                                             │
+│     Python API │ CLI │ MIDI Adapter         │
+└──────────────────────┬──────────────────────┘
+                       ▼
+┌─────────────────────────────────────────────┐
+│            Application Layer                │
+│                                             │
+│ Render │ Synthesis │ Performance Services   │
+└──────────────────────┬──────────────────────┘
+                       ▼
+┌─────────────────────────────────────────────┐
+│               Domain Layer                  │
+│                                             │
+│ Notes │ Pitch │ Events │ Validation         │
+└──────────────────────┬──────────────────────┘
+                       ▼
+┌─────────────────────────────────────────────┐
+│         Musical and Phonetic Layer          │
+│                                             │
+│ Solfège Mapper │ Phonetic Resolver          │
+└──────────────────────┬──────────────────────┘
+                       ▼
+┌─────────────────────────────────────────────┐
+│            Synthesis and DSP Layer          │
+│                                             │
+│ Source │ Harmonics │ Formants │ Envelope    │
+│ Vibrato │ Breathiness │ Effects             │
+└──────────────────────┬──────────────────────┘
+                       ▼
+┌─────────────────────────────────────────────┐
+│              Audio Layer                    │
+│                                             │
+│ Buffers │ Mixer │ Playback │ WAV            │
+└─────────────────────────────────────────────┘
+```
+
+# 8. Technical Architecture Summary
+
+The primary rendering service shall coordinate the following sequence:
+
+Render Request
+
+```
+      │
+      ▼
+```
+
+Input Validation
+
+```
+      │
+      ▼
+```
+
+Musical Event Normalization
+
+```
+      │
+      ▼
+```
+
+Pitch Resolution
+
+```
+      │
+      ▼
+```
+
+Solfège Mapping
+
+```
+      │
+      ▼
+```
+
+Phonetic Resolution
+
+```
+      │
+      ▼
+```
+
+Voice Profile Resolution
+
+```
+      │
+      ▼
+```
+
+Vocal Synthesis
+
+```
+      │
+      ▼
+```
+
+DSP Processing
+
+```
+      │
+      ▼
+```
+
+Voice Buffer
+
+```
+      │
+      ▼
+```
+
+Mixing
+
+```
+      │
+      ▼
+```
+
+Output Adapter
+
+A recommended application service is:
+
+```
+class SynthesisService:
+    def synthesize_note(self, request: SynthesisRequest) -> AudioBuffer:
+        ...
+```
+
+The service coordinates components but should not contain low-level DSP algorithms.
+
+# 9. Technology Stack
+
+The following technology categories are recommended.
+
+| Layer | Recommended Technology |
+|---|---|
+| Language | Python |
+| Models | dataclasses |
+| Type system | Python type hints |
+| Numerical processing | NumPy or equivalent |
+| Configuration | JSON |
+| Optional configuration | YAML |
+| CLI | Python CLI framework |
+| Testing | pytest-compatible framework |
+| Mocking | Python mock tooling |
+| Audio files | WAV-compatible Python library |
+| MIDI | Cross-platform Python MIDI library |
+| Logging | Python logging |
+| Packaging | pyproject.toml |
+
+Specific third-party package selection should remain a detailed implementation decision, allowing compatibility and licensing to be evaluated before dependency commitment.
+
+# 10. Detailed Component Design
+
+The major components are:
+
+InputGateway
+
+MusicalNoteParser
+
+FrequencyResolver
+
+SolfègeMapper
+
+PhoneticResolver
+
+VoiceRegistry
+
+VoiceRangeValidator
+
+VocalSynthesisEngine
+
+HarmonicGenerator
+
+FormantProcessor
+
+EnvelopeGenerator
+
+VibratoProcessor
+
+BreathinessProcessor
+
+EffectsProcessor
+
+VoiceManager
+
+AudioMixer
+
+CompositionParser
+
+CompositionScheduler
+
+MidiInputAdapter
+
+WavOutputAdapter
+
+AudioPlaybackAdapter
+
+Each component is described in the following sections.
+
+# 11. Core Domain Model
+
+## 11.1 MusicalNote
+
+```
+@dataclass(frozen=True)
+class MusicalNote:
+    midi_number: int
+    note_name: str
+    pitch_class: str
+    octave: int
+    frequency: float
+```
+
+### Responsibilities
+
+Represents a fully normalized musical note.
+
+### Invariants
+
+0 <= midi_number <= 127
+
+frequency > 0
+
+pitch_class is valid
+
+octave is valid
+
+## 11.2 MusicalEvent
+
+```
+@dataclass(frozen=True)
+class MusicalEvent:
+    note: MusicalNote
+    start_time_seconds: float
+    duration_seconds: float
+    velocity: float
+```
+
+### Validation
+
+start_time_seconds >= 0
+
+duration_seconds > 0
+
+0.0 <= velocity <= 1.0
+
+## 11.3 SolfègeResult
+
+```
+@dataclass(frozen=True)
+class SolfegeResult:
+    syllable: str
+    source_pitch_class: str
+    mapping_mode: str
+```
+
+## 11.4 PhoneticEvent
+
+```
+@dataclass(frozen=True)
+class PhoneticEvent:
+    syllable: str
+    onset: str | None
+    vowel: str
+    ending: str | None
+    duration_seconds: float
+    onset_duration_seconds: float = 0.0
+    ending_duration_seconds: float = 0.0
+```
+
+## 11.5 SingingEvent
+
+```
+@dataclass(frozen=True)
+class SingingEvent:
+    musical_event: MusicalEvent
+    solfege: SolfegeResult
+    phonetics: PhoneticEvent
+    voice_id: str
+```
+
+This model represents the complete event immediately before synthesis.
+
+# 12. Musical Note Processing Design
+
+## 12.1 NoteParser
+
+The parser shall support note names such as:
+
+C4
+
+D4
+
+E4
+
+F#4
+
+Bb3
+
+Conceptual interface:
+
+```
+class NoteParser:
+    def parse(self, value: str) -> MusicalNote:
+        ...
+```
+
+The parser shall:
+
+- Validate the input.
+- Extract pitch class.
+- Extract accidental.
+- Extract octave.
+- Calculate MIDI number.
+- Calculate frequency.
+- Return a normalized `MusicalNote`.
+
+## 12.2 Parsing Flow
+
+"C4"
+
+```
+ │
+ ▼
+```
+
+Lexical Validation
+
+```
+ │
+ ▼
+```
+
+Pitch Class = C
+
+Octave = 4
+
+```
+ │
+ ▼
+```
+
+MIDI Number = 60
+
+```
+ │
+ ▼
+```
+
+Frequency Resolver
+
+```
+ │
+ ▼
+```
+
+261.625565 Hz
+
+```
+ │
+ ▼
+```
+
+MusicalNote
+
+## 12.3 Invalid Input
+
+Examples:
+
+Invalid:
+
+H4
+
+C##
+
+4C
+
+C
+
+-2
+
+The parser shall raise a domain-specific validation error rather than returning an incomplete model.
+
+# 13. Pitch and Frequency Calculation Design
+
+## 13.1 FrequencyResolver
+
+```
+class FrequencyResolver:
+    A4_FREQUENCY = 440.0
+    A4_MIDI = 69
+
+    def resolve(self, midi_number: int) -> float:
+        return self.A4_FREQUENCY * (
+            2  ((midi_number - self.A4_MIDI) / 12)
+        )
+```
+
+The mathematical model is:
+
+frequency = 440 × 2^((midi_note - 69) / 12)
+
+## 13.2 MIDI Conversion
+
+A note parser shall convert normalized note information into a MIDI number.
+
+Conceptually:
+
+MIDI = (Octave + 1) × 12 + SemitoneOffset
+
+Example:
+
+C4
+
+= (4 + 1) × 12 + 0
+
+= 60
+
+# 14. Solfège Mapping Design
+
+## 14.1 Interface
+
+```
+class SolfegeMapper(ABC):
+
+    @abstractmethod
+    def map(self, note: MusicalNote) -> SolfegeResult:
+        pass
+```
+
+## 14.2 FixedDoMapper
+
+The MVP implementation shall use:
+
+```
+C → Do
+D → Re
+E → Mi
+F → Fa
+G → Sol
+A → La
+B → Ti
+```
+
+Implementation concept:
+
+```
+class FixedDoMapper(SolfegeMapper):
+
+    MAPPING = {
+        "C": "Do",
+        "D": "Re",
+        "E": "Mi",
+        "F": "Fa",
+        "G": "Sol",
+        "A": "La",
+        "B": "Ti",
+    }
+
+    def map(self, note: MusicalNote) -> SolfegeResult:
+        syllable = self.MAPPING[note.pitch_class]
+        return SolfegeResult(
+            syllable=syllable,
+            source_pitch_class=note.pitch_class,
+            mapping_mode="fixed_do"
+        )
+```
+
+## 14.3 Future Mapping Strategies
+
+The interface supports:
+
+SolfègeMapper
+
+```
+     │
+     ├── FixedDoMapper
+     ├── ChromaticSolfègeMapper
+     └── MovableDoMapper
+```
+
+The application service shall receive the mapper through dependency injection or configuration.
+
+# 15. Phonetic Processing Design
+
+The phonetic resolver translates Solfège syllables into synthesis-oriented units.
+
+## 15.1 Phonetic Mapping
+
+Initial conceptual mapping:
+
+| Syllable | Onset | Vowel | Ending |
+|---|---|---|---|
+| Do | d | o | None |
+| Re | r | e | None |
+| Mi | m | i | None |
+| Fa | f | a | None |
+| Sol | s | o | l |
+| La | l | a | None |
+| Ti | t | i | None |
+
+## 15.2 Interface
+
+```
+class PhoneticResolver:
+
+    def resolve(
+        self,
+        solfege: SolfegeResult,
+        duration_seconds: float
+    ) -> PhoneticEvent:
+        ...
+```
+
+## 15.3 Duration Allocation
+
+A simple initial policy is:
+
+Total Duration
+
+```
+     │
+     ├── Onset = short percentage
+     ├── Vowel = majority
+     └── Ending = short percentage, if present
+```
+
+For example:
+
+1.0 second "Sol"
+
+Onset:  0.08 s
+
+Vowel:  0.84 s
+
+Ending: 0.08 s
+
+The exact allocation shall be configurable.
+
+# 16. Vocal Synthesis Engine Design
+
+## 16.1 Base Interface
+
+```
+class VocalSynthesisEngine(ABC):
+
+    @abstractmethod
+    def synthesize(
+        self,
+        event: SingingEvent,
+        voice_profile: VoiceProfile,
+        sample_rate: int
+    ) -> AudioBuffer:
+        pass
+```
+
+## 16.2 Initial Engine
+
+The MVP shall implement:
+
+AdditiveVocalSynthesisEngine
+
+Processing:
+
+Phonetic Event
+
+```
+      │
+      ▼
+```
+
+Fundamental Frequency
+
+```
+      │
+      ▼
+```
+
+Harmonic Generation
+
+```
+      │
+      ▼
+```
+
+Vocal Source Signal
+
+```
+      │
+      ▼
+```
+
+Formant Processing
+
+```
+      │
+      ▼
+```
+
+Envelope
+
+```
+      │
+      ▼
+```
+
+Expressive Processing
+
+```
+      │
+      ▼
+```
+
+Audio Buffer
+
+# 17. Harmonic Synthesis Design
+
+The harmonic generator shall produce a fundamental and multiple partials.
+
+Mathematically:
+
+signal(t) =
+
+Σ amplitude(n) × sin(2π × n × f × t)
+
+Where:
+
+n = harmonic number
+
+f = fundamental frequency
+
+amplitude(n) = harmonic amplitude
+
+## 17.1 Interface
+
+```
+class HarmonicGenerator:
+
+    def generate(
+        self,
+        frequency: float,
+        duration_seconds: float,
+        sample_rate: int,
+        harmonic_profile: list[float]
+    ):
+        ...
+```
+
+## 17.2 Processing
+
+Example:
+
+Fundamental: f
+
+Harmonic 1: 1 × f
+
+Harmonic 2: 2 × f
+
+Harmonic 3: 3 × f
+
+Harmonic 4: 4 × f
+
+A voice profile can define relative amplitudes:
+
+```
+{
+  "harmonics": [
+    1.0,
+    0.6,
+    0.4,
+    0.25,
+    0.15
+  ]
+}
+```
+
+# 18. Formant Processing Design
+
+Formants are used to shape the harmonic signal toward a vocal vowel character.
+
+## 18.1 Design
+
+Harmonic Signal
+
+```
+      │
+      ▼
+```
+
+Vowel Formant Configuration
+
+```
+      │
+      ▼
+```
+
+Formant Filter Bank
+
+```
+      │
+      ▼
+```
+
+Vowel-Shaped Signal
+
+## 18.2 Interface
+
+```
+class FormantProcessor:
+
+    def process(
+        self,
+        samples,
+        vowel: str,
+        voice_profile: VoiceProfile,
+        sample_rate: int
+    ):
+        ...
+```
+
+## 18.3 Configuration
+
+A voice profile may provide vowel formant data conceptually as:
+
+```
+{
+  "formants": {
+    "a": [800, 1150, 2900],
+    "e": [500, 1700, 2500],
+    "i": [300, 2200, 3000],
+    "o": [500, 900, 2400]
+  }
+}
+```
+
+These values shall be treated as configurable synthesis parameters rather than embedded directly into orchestration logic.
+
+# 19. ADSR Envelope Design
+
+## 19.1 Interface
+
+```
+class EnvelopeGenerator:
+
+    def generate(
+        self,
+        duration_seconds: float,
+        sample_rate: int,
+        attack_seconds: float,
+        decay_seconds: float,
+        sustain_level: float,
+        release_seconds: float
+    ):
+        ...
+```
+
+## 19.2 Envelope Model
+
+Amplitude
+
+```
+    ▲
+    │       ┌──────────────
+    │      /               \
+    │     /                 \
+    │____/                   \____
+         A   D       S         R
+──────────────────────────────────▶ Time
+```
+
+## 19.3 Validation
+
+The implementation shall ensure:
+
+Attack >= 0
+
+Decay >= 0
+
+Release >= 0
+
+0 <= Sustain <= 1
+
+Duration > 0
+
+If ADSR segments exceed total duration, the generator shall proportionally adjust or reject the configuration according to the selected validation policy.
+
+# 20. Vibrato Design
+
+Vibrato shall produce periodic frequency variation.
+
+## 20.1 Parameters
+
+Rate
+
+Depth
+
+Delay
+
+Enabled
+
+## 20.2 Conceptual Formula
+
+f(t) = f_base × (1 + depth × sin(2π × rate × t))
+
+## 20.3 Interface
+
+```
+class VibratoProcessor:
+
+    def generate_frequency_curve(
+        self,
+        base_frequency: float,
+        duration_seconds: float,
+        rate_hz: float,
+        depth: float,
+        sample_rate: int
+    ):
+        ...
+```
+
+The resulting frequency curve may be supplied to the oscillator.
+
+# 21. Breathiness Design
+
+Breathiness shall introduce a configurable noise contribution.
+
+Filtered Noise
+
+```
+      │
+      ▼
+```
+
+Gain Control
+
+```
+      │
+      ▼
+```
+
+Signal Blend
+
+```
+      ▲
+      │
+```
+
+Vocal Signal
+
+## 21.1 Interface
+
+```
+class BreathinessProcessor:
+
+    def process(
+        self,
+        vocal_samples,
+        amount: float,
+        sample_rate: int
+    ):
+        ...
+```
+
+Validation:
+
+0.0 <= amount <= 1.0
+
+# 22. Effects and Reverb Design
+
+The effects layer shall use an effect chain.
+
+Input
+
+```
+  │
+  ▼
+```
+
+Effect 1
+
+```
+  │
+  ▼
+```
+
+Effect 2
+
+```
+  │
+  ▼
+```
+
+Effect N
+
+```
+  │
+  ▼
+```
+
+Output
+
+## 22.1 Interface
+
+```
+class AudioEffect(ABC):
+
+    @abstractmethod
+    def process(self, samples, sample_rate: int):
+        pass
+```
+
+Initial implementation:
+
+ReverbEffect
+
+Future implementations:
+
+DelayEffect
+
+ChorusEffect
+
+EqualizerEffect
+
+CompressorEffect
+
+# 23. Voice Profile Design
+
+## 23.1 Model
+
+```
+@dataclass(frozen=True)
+class VoiceProfile:
+    voice_id: str
+    display_name: str
+    minimum_frequency: float
+    maximum_frequency: float
+    harmonic_profile: tuple[float, ...]
+    formants: dict
+    attack_seconds: float
+    decay_seconds: float
+    sustain_level: float
+    release_seconds: float
+    vibrato_enabled: bool
+    vibrato_rate_hz: float
+    vibrato_depth: float
+    breathiness: float
+    brightness: float
+    reverb_amount: float
+```
+
+## 23.2 Voice Registry
+
+```
+class VoiceRegistry:
+
+    def get(self, voice_id: str) -> VoiceProfile:
+        ...
+
+    def list(self) -> list[VoiceProfile]:
+        ...
+```
+
+## 23.3 Initial Profiles
+
+soprano
+
+alto
+
+tenor
+
+bass
+
+The registry shall load profiles from configuration files or equivalent configuration sources.
+
+# 24. Voice Range Validation Design
+
+```
+class VoiceRangeValidator:
+
+    def validate(
+        self,
+        frequency: float,
+        profile: VoiceProfile
+    ) -> None:
+        ...
+```
+
+Validation:
+
+minimum_frequency <= frequency <= maximum_frequency
+
+Failure behavior shall raise:
+
+VoiceRangeError
+
+The error should include:
+
+- Requested frequency.
+- Requested note.
+- Voice ID.
+- Supported minimum.
+- Supported maximum.
+
+# 25. Polyphony and Voice Allocation Design
+
+The `VoiceManager` shall track active synthesis instances.
+
+Note Event
+
+```
+    │
+    ▼
+```
+
+Voice Manager
+
+```
+    │
+    ├── Active Voice 1
+    ├── Active Voice 2
+    ├── Active Voice 3
+    └── Active Voice N
+```
+
+## 25.1 Active Voice Model
+
+```
+@dataclass
+class ActiveVoice:
+    note_id: str
+    singing_event: SingingEvent
+    voice_profile: VoiceProfile
+    state: str
+    start_time: float
+```
+
+States:
+
+ATTACK
+
+DECAY
+
+SUSTAIN
+
+RELEASE
+
+COMPLETE
+
+## 25.2 Allocation Policy
+
+The initial implementation may use:
+
+First Available
+
+Future policies:
+
+Oldest Voice Stealing
+
+Quietest Voice Stealing
+
+Priority-Based Allocation
+
+# 26. Choir Synthesis and Mixing Design
+
+A choir is represented by multiple voice tracks or multiple simultaneous voice instances.
+
+Composition
+
+```
+    │
+    ├── Soprano Track
+    ├── Alto Track
+    ├── Tenor Track
+    └── Bass Track
+```
+
+Each track produces an audio buffer.
+
+```
+Buffer A ─┐
+Buffer B ─┼──▶ Mixer ───▶ Master Buffer
+Buffer C ─┤
+Buffer D ─┘
+```
+
+## 26.1 Mixer Interface
+
+```
+class AudioMixer:
+
+    def mix(
+        self,
+        buffers: list[AudioBuffer]
+    ) -> AudioBuffer:
+        ...
+```
+
+The mixer shall:
+
+- Align buffers by timeline.
+- Sum samples.
+- Apply gain.
+- Apply pan when stereo output is enabled.
+- Detect or prevent clipping.
+
+# 27. Composition Processing Design
+
+## 27.1 Processing Pipeline
+
+JSON File
+
+```
+   │
+   ▼
+```
+
+CompositionParser
+
+```
+   │
+   ▼
+```
+
+Schema Validation
+
+```
+   │
+   ▼
+```
+
+Composition Model
+
+```
+   │
+   ▼
+```
+
+Track Scheduler
+
+```
+   │
+   ▼
+```
+
+Musical Events
+
+```
+   │
+   ▼
+```
+
+Synthesis Pipeline
+
+## 27.2 Composition Model
+
+```
+@dataclass(frozen=True)
+class Composition:
+    title: str
+    tempo_bpm: float
+    tracks: tuple
+@dataclass(frozen=True)
+class Track:
+    track_id: str
+    voice_id: str
+    events: tuple
+```
+
+# 28. JSON Composition Format
+
+A recommended initial structure is:
+
+```
+{
+  "title": "Solfège Example",
+  "tempo_bpm": 120,
+  "tracks": [
+    {
+      "track_id": "soprano_1",
+      "voice": "soprano",
+      "events": [
+        {
+          "note": "C4",
+          "start": 0.0,
+          "duration": 1.0,
+          "velocity": 0.8
+        },
+        {
+          "note": "D4",
+          "start": 1.0,
+          "duration": 1.0,
+          "velocity": 0.8
+        }
+      ]
+    }
+  ]
+}
+```
+
+The parser shall separate:
+
+File Parsing
+
+from:
+
+Domain Validation
+
+and:
+
+Synthesis
+
+# 29. MIDI Processing Design
+
+## 29.1 MIDI Adapter
+
+```
+class MidiInputAdapter(ABC):
+
+    @abstractmethod
+    def start(self) -> None:
+        pass
+
+    @abstractmethod
+    def stop(self) -> None:
+        pass
+```
+
+The adapter converts hardware/library-specific events into internal events.
+
+## 29.2 Internal MIDI Event
+
+```
+@dataclass(frozen=True)
+class MidiEvent:
+    event_type: str
+    note_number: int
+    velocity: int
+    timestamp: float
+```
+
+Supported initial events:
+
+NOTE_ON
+
+NOTE_OFF
+
+## 29.3 Conversion
+
+MIDI NOTE_ON
+
+```
+      │
+      ▼
+```
+
+MidiEvent
+
+```
+      │
+      ▼
+```
+
+MusicalNote
+
+```
+      │
+      ▼
+```
+
+Solfège Pipeline
+
+Velocity normalization:
+
+normalized_velocity = midi_velocity / 127.0
+
+# 30. Audio Buffer Design
+
+## 30.1 Model
+
+```
+@dataclass
+class AudioBuffer:
+    samples: object
+    sample_rate: int
+    channels: int
+```
+
+The implementation should use a numerical array representation internally.
+
+## 30.2 Buffer Requirements
+
+The buffer shall support:
+
+Length
+
+Sample Rate
+
+Channel Count
+
+Duration
+
+Peak Amplitude
+
+Duration calculation:
+
+duration_seconds =
+
+sample_count / sample_rate
+
+for mono data.
+
+# 31. Audio Mixing Design
+
+Mixing steps:
+
+Voice Buffers
+
+```
+      │
+      ▼
+```
+
+Timeline Alignment
+
+```
+      │
+      ▼
+```
+
+Channel Normalization
+
+```
+      │
+      ▼
+```
+
+Sample Summation
+
+```
+      │
+      ▼
+```
+
+Gain Management
+
+```
+      │
+      ▼
+```
+
+Clipping Protection
+
+```
+      │
+      ▼
+```
+
+Master Buffer
+
+Potential clipping strategies:
+
+Peak Normalization
+
+Soft Limiting
+
+Hard Clipping
+
+Configurable Limiter
+
+The MVP should select one deterministic strategy and expose the behavior through configuration.
+
+# 32. WAV Export Design
+
+## 32.1 Interface
+
+```
+class WavOutputAdapter:
+
+    def write(
+        self,
+        buffer: AudioBuffer,
+        path: str
+    ) -> None:
+        ...
+```
+
+## 32.2 Processing
+
+AudioBuffer
+
+```
+    │
+    ▼
+```
+
+Validate
+
+```
+    │
+    ▼
+```
+
+Sample Conversion
+
+```
+    │
+    ▼
+```
+
+WAV Encoder
+
+```
+    │
+    ▼
+```
+
+File Write
+
+The output implementation shall validate:
+
+- Valid sample rate.
+- Non-empty samples.
+- Supported channel count.
+- Writable output path.
+
+# 33. Real-Time Audio Design
+
+Real-time operation is a future extension, but the design shall support it.
+
+MIDI Input Thread
+
+```
+       │
+       ▼
+```
+
+Event Queue
+
+```
+       │
+       ▼
+```
+
+Audio Processing Thread
+
+```
+       │
+       ▼
+```
+
+Output Buffer
+
+```
+       │
+       ▼
+```
+
+Audio Device
+
+The design should avoid:
+
+- File I/O in audio callbacks.
+- Logging at high sample frequency.
+- Large dynamic allocations in the audio callback.
+- Blocking network operations.
+
+# 34. Python API Design
+
+The public API shall expose application-level operations.
+
+Example:
+
+synth = SolfegeVoiceSynthesizer()
+
+audio = synth.synthesize_note(
+
+```
+    note="C4",
+    duration=1.5,
+    voice="alto"
+```
+
+)
+
+synth.export_wav(
+
+```
+    audio=audio,
+    path="output.wav"
+```
+
+)
+
+The public API should provide:
+
+synthesize_note()
+
+render_composition()
+
+render_file()
+
+export_wav()
+
+list_voices()
+
+get_voice()
+
+validate_note()
+
+Low-level DSP classes should not normally be required by API consumers.
+
+# 35. Command-Line Interface Design
+
+Suggested commands:
+
+svs sing
+
+svs render
+
+svs validate
+
+svs voices
+
+## 35.1 Example
+
+svs sing \
+
+```
+  --note C4 \
+  --duration 1.5 \
+  --voice alto \
+  --output do.wav
+```
+
+Processing:
+
+CLI
+
+```
+ │
+ ▼
+```
+
+Argument Parser
+
+```
+ │
+ ▼
+```
+
+Request Object
+
+```
+ │
+ ▼
+```
+
+Application Service
+
+```
+ │
+ ▼
+```
+
+SVS Pipeline
+
+The CLI shall not directly invoke low-level synthesis algorithms.
+
+# 36. Configuration Design
+
+Configuration categories:
+
+System
+
+Voice
+
+Audio
+
+Solfège
+
+Effects
+
+Runtime
+
+Example:
+
+```
+{
+  "audio": {
+    "sample_rate": 44100,
+    "channels": 2
+  },
+  "synthesis": {
+    "engine": "additive"
+  },
+  "solfege": {
+    "mapping": "fixed_do"
+  }
+}
+```
+
+Configuration precedence:
+
+Default
+
+```
+   ↓
+```
+
+Configuration File
+
+```
+   ↓
+```
+
+Environment
+
+```
+   ↓
+```
+
+Runtime Override
+
+# 37. Error Handling Design
+
+## 37.1 Base Error
+
+```
+class SVSError(Exception):
+    pass
+```
+
+Hierarchy:
+
+SVSError
+
+```
+│
+├── ValidationError
+│   ├── InvalidNoteError
+│   ├── InvalidDurationError
+│   └── InvalidCompositionError
+│
+├── SolfegeMappingError
+├── PhoneticResolutionError
+├── VoiceRangeError
+├── VoiceNotFoundError
+├── SynthesisError
+├── AudioError
+├── MidiError
+└── ConfigurationError
+```
+
+## 37.2 Error Translation
+
+Low-Level Exception
+
+```
+       │
+       ▼
+```
+
+Infrastructure Adapter
+
+```
+       │
+       ▼
+```
+
+Application Error
+
+```
+       │
+       ▼
+```
+
+Public API / CLI Error
+
+Raw dependency-specific exceptions should be wrapped when they cross architectural boundaries.
+
+# 38. Logging Design
+
+The application shall use centralized Python logging.
+
+Log categories:
+
+svs.domain
+
+svs.solfege
+
+svs.phonetics
+
+svs.synthesis
+
+svs.dsp
+
+svs.audio
+
+svs.midi
+
+svs.application
+
+Recommended levels:
+
+DEBUG
+
+INFO
+
+WARNING
+
+ERROR
+
+CRITICAL
+
+Example:
+
+INFO:
+
+Rendering composition "Solfège Example"
+
+DEBUG:
+
+Resolved C4 to MIDI 60
+
+DEBUG:
+
+Mapped pitch class C to Do
+
+WARNING:
+
+Requested note exceeds preferred voice range
+
+ERROR:
+
+Unable to write WAV output
+
+Sample-by-sample logging shall be prohibited in normal operation.
+
+# 39. Performance and Optimization Design
+
+## 39.1 Primary Performance Targets
+
+Performance-sensitive operations include:
+
+- Sample generation.
+- Harmonic summation.
+- Formant filtering.
+- Mixing.
+- Polyphonic rendering.
+
+## 39.2 Optimization Sequence
+
+Correctness
+
+```
+    ↓
+```
+
+Measurement
+
+```
+    ↓
+```
+
+Profiling
+
+```
+    ↓
+```
+
+Identify Bottleneck
+
+```
+    ↓
+```
+
+Optimize Algorithm
+
+```
+    ↓
+```
+
+Optimize Memory
+
+```
+    ↓
+```
+
+Evaluate Acceleration
+
+Premature optimization shall be avoided.
+
+## 39.3 Vectorized Processing
+
+Where practical, operations should process blocks of samples.
+
+Preferred conceptual model:
+
+Audio Array
+
+```
+   │
+   ▼
+```
+
+Vectorized DSP Operation
+
+```
+   │
+   ▼
+```
+
+Processed Audio Array
+
+rather than:
+
+For every sample:
+
+```
+    perform high-level Python object operations
+```
+
+# 40. Concurrency Design
+
+The initial offline renderer may operate synchronously.
+
+Future concurrent processing may include:
+
+Main Application
+
+```
+      │
+      ├── MIDI Input
+      ├── Event Scheduling
+      └── Audio Processing
+```
+
+Concurrency shall not be introduced into core domain calculations unless required.
+
+Potential future areas:
+
+- Parallel track rendering.
+- Independent choir voice rendering.
+- Background WAV rendering.
+
+Concurrency design must ensure deterministic behavior when deterministic rendering is requested.
+
+# 41. Security Design
+
+The initial application is primarily local.
+
+Security controls include:
+
+## 41.1 Input Validation
+
+Validate:
+
+Notes
+
+Durations
+
+Velocities
+
+Frequencies
+
+Voice IDs
+
+JSON structures
+
+Configuration values
+
+File paths
+
+## 41.2 File Handling
+
+Output handling should:
+
+- Validate paths.
+- Return meaningful permission errors.
+- Avoid unintended code execution from composition data.
+
+## 41.3 Configuration
+
+Configuration files shall be treated as data.
+
+The implementation shall not support executable configuration content.
+
+# 42. Testing Design
+
+## 42.1 Unit Tests
+
+Test:
+
+NoteParser
+
+FrequencyResolver
+
+FixedDoMapper
+
+PhoneticResolver
+
+VoiceRegistry
+
+VoiceRangeValidator
+
+EnvelopeGenerator
+
+VibratoProcessor
+
+HarmonicGenerator
+
+CompositionParser
+
+Example:
+
+Input:
+
+C4
+
+Expected:
+
+MIDI = 60
+
+Frequency ≈ 261.625565
+
+Pitch Class = C
+
+## 42.2 Integration Tests
+
+C4
+
+```
+ ↓
+```
+
+Parse
+
+```
+ ↓
+```
+
+Resolve Frequency
+
+```
+ ↓
+```
+
+Map Do
+
+```
+ ↓
+```
+
+Resolve Phonetics
+
+```
+ ↓
+```
+
+Synthesize
+
+```
+ ↓
+```
+
+Generate Buffer
+
+## 42.3 Audio Validation Tests
+
+Validate:
+
+Buffer is non-empty
+
+No NaN samples
+
+No infinite samples
+
+Correct sample rate
+
+Expected duration
+
+Peak amplitude is valid
+
+Expected dominant fundamental is approximately correct
+
+## 42.4 Composition Tests
+
+JSON
+
+```
+ ↓
+```
+
+Parse
+
+```
+ ↓
+```
+
+Validate
+
+```
+ ↓
+```
+
+Schedule
+
+```
+ ↓
+```
+
+Render
+
+```
+ ↓
+```
+
+WAV
+
+# 43. Build and Packaging Design
+
+The project shall use a Python package layout.
+
+Primary build configuration:
+
+pyproject.toml
+
+The build shall support:
+
+Installation
+
+Dependency Management
+
+Testing
+
+Package Distribution
+
+CLI Entry Points
+
+# 44. CI/CD Design
+
+Recommended pipeline:
+
+Source Commit
+
+```
+     │
+     ▼
+```
+
+Formatting Check
+
+```
+     │
+     ▼
+```
+
+Linting
+
+```
+     │
+     ▼
+```
+
+Type Checking
+
+```
+     │
+     ▼
+```
+
+Unit Tests
+
+```
+     │
+     ▼
+```
+
+Integration Tests
+
+```
+     │
+     ▼
+```
+
+Audio Regression Tests
+
+```
+     │
+     ▼
+```
+
+Package Build
+
+```
+     │
+     ▼
+```
+
+Artifact Publication
+
+# 45. Detailed Module Design
+
+## 45.1 domain
+
+models.py
+
+events.py
+
+pitch.py
+
+validation.py
+
+errors.py
+
+Responsibilities:
+
+- Core domain models.
+- Musical validation.
+- Pitch calculations.
+
+## 45.2 solfege
+
+base.py
+
+fixed_do.py
+
+chromatic.py
+
+movable_do.py
+
+Responsibilities:
+
+- Mapping interfaces.
+- Solfège strategies.
+
+## 45.3 phonetics
+
+models.py
+
+resolver.py
+
+mapping.py
+
+Responsibilities:
+
+- Syllable decomposition.
+- Phonetic event generation.
+
+## 45.4 synthesis
+
+base.py
+
+additive.py
+
+oscillator.py
+
+harmonics.py
+
+vocal_engine.py
+
+Responsibilities:
+
+- Vocal source generation.
+- Harmonic generation.
+- Engine implementations.
+
+## 45.5 dsp
+
+envelope.py
+
+formants.py
+
+vibrato.py
+
+breathiness.py
+
+effects.py
+
+reverb.py
+
+Responsibilities:
+
+- Signal transformation.
+
+## 45.6 voices
+
+models.py
+
+registry.py
+
+validator.py
+
+loader.py
+
+Responsibilities:
+
+- Voice profiles.
+- Loading.
+- Lookup.
+- Range validation.
+
+## 45.7 composition
+
+models.py
+
+parser.py
+
+validator.py
+
+scheduler.py
+
+Responsibilities:
+
+- Composition data.
+- Parsing.
+- Validation.
+- Event scheduling.
+
+## 45.8 audio
+
+buffer.py
+
+mixer.py
+
+wav.py
+
+playback.py
+
+Responsibilities:
+
+- Audio representation.
+- Mixing.
+- File output.
+- Playback abstraction.
+
+## 45.9 midi
+
+events.py
+
+adapter.py
+
+mapper.py
+
+Responsibilities:
+
+- Hardware adaptation.
+- MIDI normalization.
+
+## 45.10 application
+
+synthesis_service.py
+
+render_service.py
+
+performance_service.py
+
+Responsibilities:
+
+- Application orchestration.
+- Use-case implementation.
+
+# 46. Data Flow Designs
+
+## 46.1 Single Note
+
+SynthesisRequest
+
+```
+       │
+       ▼
+```
+
+NoteParser
+
+```
+       │
+       ▼
+```
+
+MusicalNote
+
+```
+       │
+       ▼
+```
+
+FixedDoMapper
+
+```
+       │
+       ▼
+```
+
+SolfègeResult
+
+```
+       │
+       ▼
+```
+
+PhoneticResolver
+
+```
+       │
+       ▼
+```
+
+PhoneticEvent
+
+```
+       │
+       ▼
+```
+
+VoiceRegistry
+
+```
+       │
+       ▼
+```
+
+VoiceProfile
+
+```
+       │
+       ▼
+```
+
+VocalSynthesisEngine
+
+```
+       │
+       ▼
+```
+
+Raw Samples
+
+```
+       │
+       ▼
+```
+
+DSP Pipeline
+
+```
+       │
+       ▼
+```
+
+AudioBuffer
+
+## 46.2 Composition
+
+Composition File
+
+```
+       │
+       ▼
+```
+
+Parser
+
+```
+       │
+       ▼
+```
+
+Validator
+
+```
+       │
+       ▼
+```
+
+Composition
+
+```
+       │
+       ▼
+```
+
+Scheduler
+
+```
+       │
+       ▼
+```
+
+Singing Events
+
+```
+       │
+       ├──────────┐
+       ▼          ▼
+```
+
+Synthesis A    Synthesis B
+
+```
+       │          │
+       └────┬─────┘
+            ▼
+          Mixer
+            │
+            ▼
+       Master Buffer
+```
+
+# 47. Sequence Designs
+
+## 47.1 synthesize_note()
+
+Client
+
+```
+  │
+  │ synthesize_note()
+  ▼
+```
+
+SynthesisService
+
+```
+  │
+  ├── NoteParser.parse()
+  │
+  ├── SolfegeMapper.map()
+  │
+  ├── PhoneticResolver.resolve()
+  │
+  ├── VoiceRegistry.get()
+  │
+  ├── VoiceRangeValidator.validate()
+  │
+  ├── VocalSynthesisEngine.synthesize()
+  │
+  └── return AudioBuffer
+  │
+  ▼
+```
+
+Client
+
+## 47.2 Composition Rendering
+
+Client
+
+```
+  │
+  ▼
+```
+
+RenderService
+
+```
+  │
+  ├── CompositionParser.parse()
+  │
+  ├── CompositionValidator.validate()
+  │
+  ├── CompositionScheduler.schedule()
+  │
+  ├── Render each event
+  │
+  ├── AudioMixer.mix()
+  │
+  └── WavOutputAdapter.write()
+  │
+  ▼
+```
+
+WAV File
+
+# 48. Key Algorithms
+
+## 48.1 MIDI to Frequency
+
+```
+def midi_to_frequency(midi_note: int) -> float:
+    return 440.0 * (2  ((midi_note - 69) / 12))
+```
+
+## 48.2 Velocity to Gain
+
+```
+def velocity_to_gain(velocity: float) -> float:
+    return max(0.0, min(1.0, velocity))
+```
+
+Future implementations may use nonlinear velocity curves.
+
+## 48.3 Harmonic Generation
+
+Conceptually:
+
+signal = zeros(sample_count)
+
+for harmonic_index, amplitude in enumerate(
+
+```
+    harmonic_profile,
+    start=1
+```
+
+):
+
+```
+    harmonic_frequency = (
+        fundamental_frequency * harmonic_index
+    )
+
+    signal += amplitude * sine(
+        harmonic_frequency
+    )
+```
+
+The production implementation should use vectorized numerical operations where appropriate.
+
+## 48.4 Buffer Duration
+
+sample_count = int(
+
+```
+    duration_seconds * sample_rate
+```
+
+)
+
+The implementation shall define and consistently apply rounding behavior.
+
+# 49. Technical Interfaces
+
+## 49.1 Synthesis Engine
+
+```
+class VocalSynthesisEngine(ABC):
+
+    @abstractmethod
+    def synthesize(
+        self,
+        event: SingingEvent,
+        voice_profile: VoiceProfile,
+        sample_rate: int
+    ) -> AudioBuffer:
+        pass
+```
+
+## 49.2 Solfège Mapper
+
+```
+class SolfegeMapper(ABC):
+
+    @abstractmethod
+    def map(
+        self,
+        note: MusicalNote
+    ) -> SolfegeResult:
+        pass
+```
+
+## 49.3 Audio Effect
+
+```
+class AudioEffect(ABC):
+
+    @abstractmethod
+    def process(
+        self,
+        samples,
+        sample_rate: int
+    ):
+        pass
+```
+
+## 49.4 Audio Output
+
+```
+class AudioOutputAdapter(ABC):
+
+    @abstractmethod
+    def output(
+        self,
+        buffer: AudioBuffer
+    ) -> None:
+        pass
+```
+
+# 50. File and Directory Structure
+
+```
+solfege-voice-synthesizer/
+│
+├── pyproject.toml
+├── README.md
+├── LICENSE
+│
+├── docs/
+│   ├── development-guide.md
+│   ├── PRD.md
+│   ├── SRS.md
+│   ├── SAD.md
+│   └── TDD.md
+│
+├── config/
+│   ├── system.json
+│   ├── voices/
+│   │   ├── soprano.json
+│   │   ├── alto.json
+│   │   ├── tenor.json
+│   │   └── bass.json
+│   └── mappings/
+│       └── fixed_do.json
+│
+├── examples/
+│   ├── api/
+│   └── compositions/
+│
+├── src/
+│   └── svs/
+│       ├── __init__.py
+│       │
+│       ├── domain/
+│       ├── solfege/
+│       ├── phonetics/
+│       ├── synthesis/
+│       ├── dsp/
+│       ├── voices/
+│       ├── composition/
+│       ├── midi/
+│       ├── audio/
+│       ├── application/
+│       ├── api/
+│       ├── cli/
+│       ├── configuration/
+│       └── infrastructure/
+│
+└── tests/
+    ├── unit/
+    ├── integration/
+    ├── regression/
+    └── e2e/
+```
+
+# 51. Implementation Phases
+
+## Phase 1: Core Domain
+
+Implement:
+
+MusicalNote
+
+NoteParser
+
+MIDI conversion
+
+FrequencyResolver
+
+Validation
+
+Success criterion:
+
+C4 correctly resolves to MIDI 60
+
+and its calculated frequency.
+
+## Phase 2: Solfège and Phonetics
+
+Implement:
+
+FixedDoMapper
+
+SolfègeResult
+
+PhoneticResolver
+
+PhoneticEvent
+
+Success criterion:
+
+```
+C4 → Do → d + o
+```
+
+## Phase 3: Basic Audio Synthesis
+
+Implement:
+
+AudioBuffer
+
+Oscillator
+
+HarmonicGenerator
+
+AdditiveVocalSynthesisEngine
+
+WAV Output
+
+Success criterion:
+
+A valid WAV file is generated from a note.
+
+## Phase 4: Vocal Timbre
+
+Implement:
+
+Formants
+
+Voice Profiles
+
+ADSR
+
+Success criterion:
+
+The same note can produce distinguishable
+
+configured voice characteristics.
+
+## Phase 5: Expression
+
+Implement:
+
+Vibrato
+
+Breathiness
+
+Reverb
+
+Velocity-based dynamics
+
+## Phase 6: Composition
+
+Implement:
+
+Composition Models
+
+JSON Parser
+
+Validator
+
+Scheduler
+
+Multi-track Rendering
+
+## Phase 7: Choir and Polyphony
+
+Implement:
+
+VoiceManager
+
+Multiple Active Voices
+
+Mixer
+
+Stereo Processing
+
+Clipping Protection
+
+## Phase 8: MIDI and Real-Time Processing
+
+Implement:
+
+MidiInputAdapter
+
+NOTE_ON
+
+NOTE_OFF
+
+Real-Time Event Scheduling
+
+Playback Adapter
+
+# 52. Risks and Technical Mitigations
+
+| Risk | Technical Mitigation |
+|---|---|
+| Synthetic sound is not sufficiently vocal | Iteratively refine formants and harmonic profiles |
+| High CPU consumption | Profile DSP and use block/vectorized operations |
+| Clipping | Implement deterministic gain management |
+| MIDI differences between systems | Use adapter abstraction |
+| Audio device platform differences | Isolate playback behind adapters |
+| Unstable dependencies | Minimize dependency coupling |
+| Hard-to-test audio | Test measurable signal characteristics |
+| Voice profiles become hard-coded | Use external configuration |
+| Real-time latency (Future; 50 ms target per SRS-PERF-003 is non-binding for the MVP) | Keep control and audio paths separate |
+| Future neural backend incompatible | Preserve synthesis engine abstraction |
+
+# 53. Future Technical Evolution
+
+The design supports future additions without requiring replacement of the core musical pipeline.
+
+Potential extensions include:
+
+Fixed Do
+
+```
+   ↓
+```
+
+Chromatic Solfège
+
+```
+   ↓
+```
+
+Movable Do
+
+Additive DSP Engine
+
+```
+   ↓
+```
+
+Advanced Source-Filter Engine
+
+```
+   ↓
+```
+
+Hybrid Sample Engine
+
+```
+   ↓
+```
+
+Neural Vocal Engine
+
+Additional future capabilities may include:
+
+- GUI.
+- Web interface.
+- REST API.
+- WebSocket performance API.
+- BLE MIDI.
+- Advanced MIDI controllers.
+- Distributed offline rendering.
+- Additional audio formats.
+- Custom voice profile authoring.
+
+# Appendix A: Python Data Models
+
+```
+from dataclasses import dataclass
+from typing import Optional
+
+@dataclass(frozen=True)
+class MusicalNote:
+    midi_number: int
+    note_name: str
+    pitch_class: str
+    octave: int
+    frequency: float
+
+@dataclass(frozen=True)
+class MusicalEvent:
+    note: MusicalNote
+    start_time_seconds: float
+    duration_seconds: float
+    velocity: float
+
+@dataclass(frozen=True)
+class SolfegeResult:
+    syllable: str
+    source_pitch_class: str
+    mapping_mode: str
+
+@dataclass(frozen=True)
+class PhoneticEvent:
+    syllable: str
+    onset: str | None
+    vowel: str
+    ending: str | None
+    duration_seconds: float
+    onset_duration_seconds: float = 0.0
+    ending_duration_seconds: float = 0.0
+@dataclass(frozen=True)
+class SingingEvent:
+    musical_event: MusicalEvent
+    solfege: SolfegeResult
+    phonetics: PhoneticEvent
+    voice_id: str
+
+@dataclass(frozen=True)
+class VoiceProfile:
+    voice_id: str
+    display_name: str
+    minimum_frequency: float
+    maximum_frequency: float
+    harmonic_profile: tuple
+    formants: dict
+    attack_seconds: float
+    decay_seconds: float
+    sustain_level: float
+    release_seconds: float
+    vibrato_enabled: bool
+    vibrato_rate_hz: float
+    vibrato_depth: float
+    breathiness: float
+    brightness: float
+    reverb_amount: float
+```
+
+# Appendix B: Interface Definitions
+
+```
+from abc import ABC, abstractmethod
+
+class SolfegeMapper(ABC):
+
+    @abstractmethod
+    def map(self, note):
+        pass
+
+class VocalSynthesisEngine(ABC):
+
+    @abstractmethod
+    def synthesize(
+        self,
+        event,
+        voice_profile,
+        sample_rate
+    ):
+        pass
+
+class AudioEffect(ABC):
+
+    @abstractmethod
+    def process(
+        self,
+        samples,
+        sample_rate
+    ):
+        pass
+
+class AudioOutputAdapter(ABC):
+
+    @abstractmethod
+    def output(self, buffer):
+        pass
+
+class MidiInputAdapter(ABC):
+
+    @abstractmethod
+    def start(self):
+        pass
+
+    @abstractmethod
+    def stop(self):
+        pass
+```
+
+# Appendix C: Configuration Examples
+
+## System Configuration
+
+```
+{
+  "audio": {
+    "sample_rate": 44100,
+    "channels": 2
+  },
+  "synthesis": {
+    "engine": "additive"
+  },
+  "solfege": {
+    "mapping": "fixed_do"
+  }
+}
+```
+
+## Voice Configuration
+
+```
+{
+  "voice_id": "alto",
+  "display_name": "Alto",
+  "minimum_frequency": 174.61,
+  "maximum_frequency": 698.46,
+  "harmonics": [
+    1.0,
+    0.7,
+    0.45,
+    0.25,
+    0.1
+  ],
+  "adsr": {
+    "attack_seconds": 0.05,
+    "decay_seconds": 0.10,
+    "sustain_level": 0.8,
+    "release_seconds": 0.20
+  },
+  "vibrato": {
+    "enabled": true,
+    "rate_hz": 5.0,
+    "depth": 0.01
+  },
+  "breathiness": 0.1,
+  "brightness": 0.5,
+  "reverb_amount": 0.2
+}
+```
+
+# Appendix D: Composition Example
+
+```
+{
+  "title": "Ascending Solfege",
+  "tempo_bpm": 120,
+  "tracks": [
+    {
+      "track_id": "alto_line",
+      "voice": "alto",
+      "events": [
+        {
+          "note": "C4",
+          "start": 0.0,
+          "duration": 1.0,
+          "velocity": 0.8
+        },
+        {
+          "note": "D4",
+          "start": 1.0,
+          "duration": 1.0,
+          "velocity": 0.8
+        },
+        {
+          "note": "E4",
+          "start": 2.0,
+          "duration": 1.0,
+          "velocity": 0.8
+        },
+        {
+          "note": "F4",
+          "start": 3.0,
+          "duration": 1.0,
+          "velocity": 0.8
+        }
+      ]
+    }
+  ]
+}
+```
+
+Expected conceptual output:
+
+```
+C4 → Do
+D4 → Re
+E4 → Mi
+F4 → Fa
+```
+
+# Appendix E: Complete Processing Example
+
+Input:
+
+Note: C4
+
+Duration: 1.5 seconds
+
+Voice: Alto
+
+Velocity: 0.8
+
+Processing:
+
+"C4"
+
+```
+  │
+  ▼
+```
+
+NoteParser
+
+```
+  │
+  ▼
+```
+
+Pitch Class: C
+
+Octave: 4
+
+MIDI: 60
+
+Frequency: 261.625565 Hz
+
+```
+  │
+  ▼
+```
+
+FixedDoMapper
+
+```
+  │
+  ▼
+```
+
+Do
+
+```
+  │
+  ▼
+```
+
+PhoneticResolver
+
+```
+  │
+  ▼
+```
+
+Onset: d
+
+Vowel: o
+
+```
+  │
+  ▼
+```
+
+VoiceRegistry
+
+```
+  │
+  ▼
+```
+
+Alto Profile
+
+```
+  │
+  ▼
+```
+
+Range Validation
+
+```
+  │
+  ▼
+```
+
+Harmonic Generation
+
+```
+  │
+  ▼
+```
+
+Formant Processing
+
+```
+  │
+  ▼
+```
+
+ADSR
+
+```
+  │
+  ▼
+```
+
+Vibrato
+
+```
+  │
+  ▼
+```
+
+Breathiness
+
+```
+  │
+  ▼
+```
+
+Reverb
+
+```
+  │
+  ▼
+```
+
+AudioBuffer
+
+```
+  │
+  ▼
+```
+
+WAV Export
+
+Output:
+
+A synthesized digital vocal sound
+
+performing the Solfège syllable:
+
+Do
+
+# Conclusion
+
+This Technical Design Document provides the implementation-level design for the **Solfège Voice Synthesizer (SVS)**.
+
+The system is structured around a modular transformation pipeline:
+
+Musical Note
+
+```
+      ↓
+```
+
+Normalized Musical Event
+
+```
+      ↓
+```
+
+Pitch and Frequency
+
+```
+      ↓
+```
+
+Solfège Mapping
+
+```
+      ↓
+```
+
+Phonetic Event
+
+```
+      ↓
+```
+
+Voice Profile
+
+```
+      ↓
+```
+
+Vocal Synthesis
+
+```
+      ↓
+```
+
+Formant and Harmonic Processing
+
+```
+      ↓
+```
+
+Expressive DSP
+
+```
+      ↓
+```
+
+Polyphony / Choir Mixing
+
+```
+      ↓
+```
+
+Audio Buffer
+
+```
+      ↓
+```
+
+Playback or WAV Output
+
+The design establishes concrete Python-oriented modules, interfaces, data models, algorithms, configuration structures, and implementation phases while preserving extensibility for future Solfège systems, advanced vocal engines, additional voice profiles, real-time MIDI performance, BLE MIDI, graphical interfaces, network services, and future neural vocal synthesis implementations.
+
+End of Document
