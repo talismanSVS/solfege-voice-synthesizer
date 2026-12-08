@@ -11,3 +11,7 @@ class ValidationError(SVSError):
 
 class InvalidNoteError(ValidationError):
     """A note name or MIDI number is not valid."""
+
+
+class ConfigurationError(SVSError):
+    """A configuration value is invalid."""

@@ -522,6 +522,7 @@ Recommended baseline audio settings:
 | Bit Depth | Configurable; default 16-bit PCM |
 | Reference Tuning | A4 = 440 Hz |
 | Frequency Calculation | Equal-tempered MIDI frequency formula |
+| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz |
 | Rendering Mode | Offline |
 | Sample Representation | Floating-point during internal processing |
 
@@ -1016,6 +1017,61 @@ C5 = MIDI 72
 
 - Invalid input is rejected.
 - No invalid frequency is propagated to the synthesis engine.
+
+### TC-FREQ-007 — Verify Configurable Reference Pitch
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Unit |
+| Component | FrequencyResolver, NoteParser |
+| Requirement(s) Covered | SRS-NOTE-005 |
+| Automation | Automated |
+| Status | Approved (Product Owner, 2026-12-07) |
+
+**Test Data**
+
+Reference frequencies: 440.0 (default), 415.0, 432.0, 442.0
+
+MIDI notes: 60, 69, 72
+
+**Steps**
+
+- Create a resolver with no argument and confirm A4 = 440 Hz.
+- Create a resolver with each configured reference and resolve A4 (MIDI 69).
+- Resolve MIDI 60 and 72 and compare with f = r × 2^((n − 69) / 12).
+- Parse C4 and A4 with a NoteParser using the configured resolver.
+
+**Expected Results**
+
+- A4 equals the configured reference frequency.
+- All results match the formula within the tolerance in section 7.3.
+- Octave doubling and the semitone ratio are preserved.
+- Note name, pitch class, octave, and MIDI number do not change with the reference.
+- The resolver's reference frequency cannot be changed after construction.
+
+### TC-FREQ-008 — Verify Invalid Reference Pitch
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Negative / Boundary |
+| Component | FrequencyResolver |
+| Requirement(s) Covered | SRS-NOTE-005 |
+| Automation | Automated |
+| Status | Approved (Product Owner, 2026-12-07) |
+
+**Test Data**
+
+Accepted: 400.0, 480.0
+
+Rejected: 399.99, 480.01, 0, -440.0, NaN, infinity, "440", None, True
+
+**Expected Results**
+
+- Boundary values 400.0 and 480.0 are accepted.
+- Every rejected value raises `ConfigurationError` at construction, and the message identifies the value.
+- No resolver with an invalid reference is created.
 
 ## 10.3 Solfège Mapping
 
@@ -3672,7 +3728,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Requirement Area | Primary Test Cases | Coverage |
 |---|---|---|
 | Musical Note Parsing | TC-NOTE-001 to TC-NOTE-006 | Valid, invalid, boundary, normalization |
-| Frequency Resolution | TC-FREQ-001 to TC-FREQ-006 | Formula, tuning, boundaries |
+| Frequency Resolution | TC-FREQ-001 to TC-FREQ-008 | Formula, tuning, boundaries |
 | Fixed-Do Mapping | TC-SOL-001 to TC-SOL-005 | Complete mapping, octave independence |
 | Phonetic Resolution | TC-PHON-001 to TC-PHON-004 | Syllable decomposition and validation |
 | Voice Profiles | TC-VOICE-001 to TC-VOICE-007 | Loading, validation, range |
@@ -4211,7 +4267,7 @@ The following inventory provides a compact reference for the test cases defined 
 | Test Group | Test Case Range | Primary Coverage |
 |---|---|---|
 | Musical Notes | TC-NOTE-001–006 | Parsing, normalization, MIDI boundaries |
-| Frequency | TC-FREQ-001–006 | Frequency calculation and validation |
+| Frequency | TC-FREQ-001–008 | Frequency calculation and validation |
 | Solfège | TC-SOL-001–005 | Fixed-Do mapping |
 | Phonetics | TC-PHON-001–004 | Phonetic decomposition |
 | Voices | TC-VOICE-001–007 | Voice profiles and ranges |

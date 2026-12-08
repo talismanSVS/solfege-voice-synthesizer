@@ -904,6 +904,20 @@ B#3 → C4
 
 Note names are case-sensitive, and only scientific pitch notation is accepted (for example, `Do4` is rejected).
 
+### SRS-NOTE-005: Configurable Reference Pitch
+
+*Status: Approved by the Product Owner, 2026-12-07 (Grace review incorporated). Reference range 400.0-480.0 Hz confirmed.*
+
+The system shall support a configurable reference frequency for A4 (MIDI 69), defaulting to 440.0 Hz.
+
+When a reference frequency `r` is configured, frequency calculation shall use:
+
+f = r × 2^((n - 69) / 12)
+
+The reference frequency shall be a finite number in the inclusive range 400.0 Hz to 480.0 Hz. A value outside this range, a non-numeric value, or a boolean shall be rejected with a `ConfigurationError`.
+
+The reference frequency affects frequency only. It shall not alter note names, MIDI numbers, or Solfège mapping.
+
 # 19. Vocal Synthesis Requirements
 
 ### SRS-SYN-001: Fundamental Frequency
@@ -1563,7 +1577,7 @@ Audio quality requirements may require both:
 | Fixed Do | SRS-SOL-001 through SRS-SOL-003 |
 | Chromatic Support | SRS-SOL-004 |
 | Movable Do | SRS-SOL-005 |
-| Pitch Processing | SRS-NOTE-001 through SRS-NOTE-004 |
+| Pitch Processing | SRS-NOTE-001 through SRS-NOTE-005 |
 | Vocal Synthesis | SRS-SYN-001 through SRS-SYN-005 |
 | Phonetics | SRS-PHON-001 through SRS-PHON-004 |
 | Voice Profiles | SRS-VOICE-001 through SRS-VOICE-005 |

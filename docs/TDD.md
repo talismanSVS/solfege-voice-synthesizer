@@ -988,6 +988,30 @@ The mathematical model is:
 
 frequency = 440 × 2^((midi_note - 69) / 12)
 
+### 13.1.1 Configurable Reference Pitch (Approved, SRS-NOTE-005)
+
+*Status: Approved by the Product Owner, 2026-12-07 (Grace review incorporated). Reference range 400.0-480.0 Hz confirmed.*
+
+```
+class FrequencyResolver:
+    DEFAULT_REFERENCE_FREQUENCY = 440.0
+    MIN_REFERENCE_FREQUENCY = 400.0
+    MAX_REFERENCE_FREQUENCY = 480.0
+    A4_MIDI = 69
+
+    def __init__(self, reference_frequency: float = 440.0) -> None: ...
+    @property
+    def reference_frequency(self) -> float: ...
+    def resolve(self, midi_number: int) -> float: ...
+```
+
+- The reference frequency is set at construction and is immutable for the life of the resolver. Changing pitch means creating a new resolver.
+- `resolve` returns `reference_frequency * 2 ** ((midi_number - A4_MIDI) / 12)`.
+- A reference frequency that is not a finite real number (booleans excluded), or lies outside 400.0-480.0 Hz inclusive, raises `ConfigurationError` at construction.
+- `NoteParser` accepts an optional `FrequencyResolver` (default: one with 440 Hz), so `MusicalNote.frequency` follows the configured pitch. Note name, pitch class, octave, and MIDI number are unaffected.
+- The existing `A4_FREQUENCY` constant is replaced by `DEFAULT_REFERENCE_FREQUENCY`; callers use `reference_frequency`.
+- Surfacing the setting through voice profiles, composition files, or the CLI is out of scope until separately approved.
+
 ## 13.2 MIDI Conversion
 
 A note parser shall convert normalized note information into a MIDI number.

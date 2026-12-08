@@ -45,3 +45,86 @@ The SRS change makes canonical spelling and case handling explicit observable re
 **Applied in:** `docs/SRS.md` (SRS-NOTE-004), `docs/TDD.md` (section 12.1), `docs/RTM.md`, `tests/unit/test_note_parser.py` (TC-NOTE-006), `src/svs/domain/note_parser.py`.  
 **Review basis:** Grace's review of the TDD and RTM changes (2026-12-07); her case-sensitivity finding was addressed by adding lowercase cases to TC-NOTE-006.  
 **Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Final Verification — Configurable Reference Pitch
+
+**Date:** 2026-12-07  
+**Scope:** Approved PRD FR-029 / SRS-NOTE-005 implementation, TDD, RTM, QA cases, FrequencyResolver, and NoteParser integration.  
+**Result:** Implementation and executable tests meet the approved criteria, with two documentation cleanups outstanding.
+
+## Verification
+
+- The resolver defaults to 440 Hz, validates the approved inclusive 400–480 Hz reference range, and calculates frequency from the configured reference.
+- `NoteParser` uses the supplied resolver while preserving note identity.
+- RTM and QA inventories include TC-FREQ-007/008, and the updated default-reference constant assertion is covered.
+- Ran focused FrequencyResolver and NoteParser tests: **500 passed**. Pytest reported one cache-directory warning; it did not affect the result.
+
+## Remaining cleanup
+
+1. SRS-NOTE-005 is marked approved, but its final range sentence still says the range is proposed and awaits confirmation. Remove or update that sentence in `docs/SRS.md`.
+2. The header of `tests/unit/test_frequency_resolver.py` still says the file covers only TC-FREQ-001–006, describes the removed `A4_FREQUENCY` constant, and says tolerance approval is pending. Update it to reflect TC-FREQ-007/008 and the approved design.
+
+# Grace Review — FrequencyResolver (Colin and Carl)
+
+**Date:** 2026-12-07  
+**Scope:** Current `FrequencyResolver` implementation and tests, plus related TDD, QA Test Plan, RTM, and PRD criteria.  
+**Recommendation:** Accept the core implementation, with traceability correction and documentation cleanup. Review was by inspection; tests were not run.
+
+## Review
+
+- **Carl — implementation:** `FrequencyResolver` applies the specified equal-temperament formula for MIDI 0–127 and rejects out-of-range values, non-integers, and booleans. `NoteParser` now delegates frequency calculation to it, keeping both paths consistent.
+- **Colin — tests:** The new tests cover A4 and C4 reference values, the formula across the MIDI range, semitone ratio, octave doubling, finite positive boundary results, and invalid inputs.
+
+## Findings and recommendations
+
+1. **Correct the RTM / PRD mismatch.** The RTM describes PRD-FR-008 as configurable reference pitch and notes there is no QA case. In the current PRD, FR-008 is Harmonic Generation. The FrequencyResolver and TDD specify fixed A4 = 440 Hz. Reconcile the RTM trace with the actual PRD before treating configurable reference pitch as an acceptance criterion. If configurability is intended, establish the requirement and design explicitly, then add a QA case.
+2. **Document the numerical tolerance.** The QA plan calls for a project-defined floating-point tolerance but does not state one. Colin's tests use relative and absolute tolerances; document the accepted values in the QA plan or TDD so verification is reproducible.
+3. **Refresh the test header.** `tests/unit/test_frequency_resolver.py` still labels the tests “RED” despite the implementation now being present. Update the status when the work is finalized.
+
+
+---
+
+# Review Request — Configurable Reference Pitch (Proposed)
+
+**Date:** 2026-12-07  
+**Requested by:** Tim Fuller, Product Owner  
+**Status:** Awaiting Grace's review, then Tim's approval. No tests or code written yet.  
+**Proposed artifacts:** `docs/PRD.md` FR-029; `docs/SRS.md` SRS-NOTE-005; `docs/TDD.md` section 13.1.1; `docs/QA_TEST_PLAN.md` TC-FREQ-007 and TC-FREQ-008; `docs/RTM.md` (PRD-FR-008 row, SRS-NOTE-005, TDD-003).  
+**Open decisions for review:**
+1. Accepted range 400.0–480.0 Hz (proposed).
+2. Invalid reference raises `ConfigurationError` (CD section 3 has no better fit; it is currently documented for config files).
+3. Reference is fixed at construction (immutable resolver) and `NoteParser` takes an optional resolver.
+4. Replaces the `A4_FREQUENCY` constant with `DEFAULT_REFERENCE_FREQUENCY`, which would require updating the existing FrequencyResolver tests.
+5. Exposure through voice profiles, compositions, or the CLI is out of scope.
+
+---
+
+# Grace Review — Configurable Reference Pitch Proposal
+
+**Date:** 2026-12-07  
+**Scope:** Proposed PRD FR-029, SRS-NOTE-005, TDD 13.1.1, QA cases TC-FREQ-007/008, and related RTM updates.  
+**Recommendation:** Approve the proposal for Tim's decision after resolving traceability issues. The range and feature remain proposed; implementation and executable tests are not yet present.
+
+## Review
+
+The PRD, SRS, TDD, and QA cases describe a coherent design: A4 defaults to 440 Hz; a configured reference changes frequencies without changing note identity; and values outside 400–480 Hz are rejected. The range remains proposed and requires Tim's confirmation. Tolerance values are now explicit and align with the proposed QA comparisons.
+
+## Findings and recommendations
+
+1. **Resolve requirement ID conflicts.** The RTM labels the feature `PRD-FR-008`, but PRD FR-008 is Harmonic Generation and the new PRD requirement is FR-029. The RTM already uses `PRD-FR-029` for configurable mapping. Reconcile identifiers so each trace points to the correct requirement.
+2. **Refresh coverage summaries.** The QA matrix includes TC-FREQ-007/008, while Appendix A lists only TC-FREQ-001–006. The RTM test-to-component table still lists the reference-pitch gap and only TC-FREQ-001–005 for FrequencyResolver. Update these after the proposal is approved.
+3. **Update the existing constant assertion.** The TDD proposes replacing `A4_FREQUENCY` with `DEFAULT_REFERENCE_FREQUENCY`, while the current TC-FREQ-001 test asserts that `FrequencyResolver.A4_FREQUENCY` exists. Update the test or preserve a compatibility alias during implementation.
+
+Keep the PRD/SRS/TDD/QA changes marked Proposed until Tim confirms the range and requirement.
+
+---
+
+# Owner Decision — Configurable Reference Pitch
+
+**Date:** 2026-12-07  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved Grace's recommendations and the proposed requirement, design, and QA cases (PRD FR-029, SRS-NOTE-005, TDD 13.1.1, TC-FREQ-007/008), including the 400.0–480.0 Hz range, `ConfigurationError`, and a resolver fixed at construction.  
+**Applied:** "Proposed" status removed from all documents. RTM-local `PRD-FR-nnn` numbering clarified (RTM PRD-FR-008 sources from PRD FR-029). RTM and QA coverage summaries refreshed. Colin wrote the failing tests and updated the `A4_FREQUENCY` assertion to `DEFAULT_REFERENCE_FREQUENCY`; Carl implemented `ConfigurationError`, the configurable `FrequencyResolver`, and an optional resolver on `NoteParser`. 500 tests pass.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.

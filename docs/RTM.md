@@ -114,6 +114,8 @@ Requirements use the following identifiers.
 
 # 7. Product-to-Software Requirements Traceability
 
+*Note: the `PRD-FR-nnn` identifiers in this RTM are RTM-local sequence numbers and do not match the `FR-nnn` headings in the PRD (for example, RTM PRD-FR-008 is configurable reference pitch, sourced from PRD FR-029; RTM PRD-FR-029 is configurable mapping). Each row names its PRD source where the two differ. A full renumbering is a separate change.*
+
 ## 7.1 Core Musical Input and Note Processing
 
 | PRD ID | Product Requirement | SRS ID | Architecture / Design | Implementation | Verification | Test ID | Status |
@@ -123,9 +125,9 @@ Requirements use the following identifiers.
 | PRD-FR-003 | System shall support octave notation | SRS-FR-003 | ARC-NORMALIZE | NoteParser | TEST | TC-NOTE-006 | Approved |
 | PRD-FR-004 | System shall support MIDI note numbers | SRS-NOTE-001 | ARC-INPUT | MidiNoteAdapter | TEST | TC-NOTE-003, TC-NOTE-004, TC-NOTE-005 | Approved |
 | PRD-FR-005 | System shall validate note input | SRS-FR-002 | ARC-VALIDATION | ValidationService | TEST | TC-NOTE-002 | Approved |
-| PRD-FR-006 | System shall resolve notes to pitch frequencies | SRS-NOTE-002, SRS-NOTE-003 | ARC-PITCH | FrequencyResolver | ANA/TEST | TC-FREQ-001, TC-FREQ-002, TC-FREQ-003, TC-FREQ-004, TC-FREQ-005 | Approved |
+| PRD-FR-006 | System shall resolve notes to pitch frequencies | SRS-NOTE-002, SRS-NOTE-003 | ARC-PITCH | FrequencyResolver | ANA/TEST | TC-FREQ-001, TC-FREQ-002, TC-FREQ-003, TC-FREQ-004, TC-FREQ-005, TC-FREQ-006 | Approved |
 | PRD-FR-007 | System shall use A4 = 440 Hz by default | SRS-NOTE-002 | ARC-PITCH | FrequencyResolver | TEST | TC-FREQ-001 | Approved |
-| PRD-FR-008 | System shall support configurable reference pitch | SRS-NOTE-002 | ARC-PITCH | FrequencyResolver | TEST | GAP (no QA case) | Approved |
+| PRD-FR-008 | System shall support configurable reference pitch (source: PRD section 11, FR-029) | SRS-NOTE-005 | ARC-PITCH | FrequencyResolver (TDD 13.1.1) | TEST | TC-FREQ-007, TC-FREQ-008 | Approved |
 | PRD-FR-009 | System shall preserve note timing | SRS-COMP-002 | ARC-COMPOSITION | MusicalEvent | TEST | TC-NOTE-001 | Approved |
 | PRD-FR-010 | System shall support note duration | SRS-COMP-002 | ARC-COMPOSITION | MusicalEvent.duration | TEST | TC-SCHED-004 | Approved |
 | PRD-FR-011 | System shall support note velocity | SRS-MIDI-003 | ARC-COMPOSITION | MusicalEvent.velocity | TEST | TC-COMP-004 | Approved |
@@ -505,7 +507,7 @@ The following table maps requirements to the major architectural layers defined 
 |---|---|---|
 | TDD-001 | Musical Note Domain Model | SRS-FR-001, SRS-FR-002, SRS-FR-003, SRS-NOTE-001, SRS-NOTE-002, SRS-NOTE-003, SRS-NOTE-004, SRS-COMP-002, SRS-MIDI-003 |
 | TDD-002 | Note Parsing | SRS-FR-001, SRS-FR-002, SRS-FR-003, SRS-NOTE-001, SRS-NOTE-004 |
-| TDD-003 | Frequency Resolution | SRS-NOTE-002, SRS-NOTE-003 |
+| TDD-003 | Frequency Resolution | SRS-NOTE-002, SRS-NOTE-003, SRS-NOTE-005 |
 | TDD-004 | Solfège Mapper Interface | SRS-SOL-001, SRS-SOL-002, SRS-SOL-003, SRS-SOL-004 |
 | TDD-005 | Fixed-Do Mapper | SRS-SOL-001, SRS-SOL-002 |
 | TDD-006 | Phonetic Resolver | SRS-PHON-001, SRS-PHON-002, SRS-PHON-003, SRS-PHON-004 |
@@ -722,9 +724,9 @@ WAV / Playback Output
 | TC-NOTE-003, TC-NOTE-004, TC-NOTE-005 | MIDI parser | SRS-NOTE-001 |
 | TC-NOTE-006 | Canonical sharp-spelling normalization | SRS-NOTE-004 |
 | TC-NOTE-002 | Input validator | SRS-FR-002 |
-| TC-FREQ-001, TC-FREQ-002, TC-FREQ-003, TC-FREQ-004, TC-FREQ-005 | Frequency resolver | SRS-NOTE-002, SRS-NOTE-003 |
+| TC-FREQ-001, TC-FREQ-002, TC-FREQ-003, TC-FREQ-004, TC-FREQ-005, TC-FREQ-006 | Frequency resolver | SRS-NOTE-002, SRS-NOTE-003 |
 | TC-FREQ-001 | A4 frequency | SRS-NOTE-002 |
-| GAP (no QA case) | Reference pitch | SRS-NOTE-002 |
+| TC-FREQ-007, TC-FREQ-008 | Reference pitch | SRS-NOTE-005 |
 | TC-SOL-005 | Solfège mapper | SRS-SOL-001 |
 | TC-SOL-001, TC-SOL-003 | Fixed-Do mappings | SRS-SOL-001 |
 | TC-SOL-002 | Octave invariance | SRS-SOL-002 |
@@ -1396,7 +1398,7 @@ Minimum regression set:
 
 TC-NOTE-001
 
-TC-FREQ-001, TC-FREQ-002, TC-FREQ-003, TC-FREQ-004, TC-FREQ-005
+TC-FREQ-001, TC-FREQ-002, TC-FREQ-003, TC-FREQ-004, TC-FREQ-005, TC-FREQ-006, TC-FREQ-007, TC-FREQ-008
 
 TC-SOL-001, TC-SOL-003
 
@@ -2306,6 +2308,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-NOTE-002 | Frequency Calculation | TC-FREQ-001, TC-FREQ-002, TC-FREQ-003, TC-FREQ-004, TC-FREQ-005, TC-FREQ-006 | Covered |
 | SRS-NOTE-003 | Frequency Precision | TC-FREQ-001, TC-FREQ-002, TC-FREQ-003, TC-FREQ-004, TC-FREQ-005 | Covered |
 | SRS-NOTE-004 | Note Name Resolution (canonical sharp spelling) | TC-NOTE-006 | Covered |
+| SRS-NOTE-005 | Configurable Reference Pitch | TC-FREQ-007, TC-FREQ-008 | Covered |
 | SRS-SYN-001 | Fundamental Frequency | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005, TC-VOC-003 | Covered |
 | SRS-SYN-002 | Harmonic Content | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005 | Covered |
 | SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003 | Covered |

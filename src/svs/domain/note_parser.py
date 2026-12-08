@@ -9,6 +9,7 @@ never changed by normalization. Parsing is case-sensitive and strict.
 import re
 
 from svs.domain.errors import InvalidNoteError
+from svs.domain.frequency_resolver import FrequencyResolver
 from svs.domain.musical_note import MusicalNote
 
 _PITCH_CLASSES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
@@ -18,11 +19,14 @@ _NOTE_PATTERN = re.compile(r"([A-G])([#b]?)(-?\d+)")
 
 _MIN_MIDI = 0
 _MAX_MIDI = 127
-_A4_MIDI = 69
-_A4_HZ = 440.0
 
 
 class NoteParser:
+    def __init__(self, frequency_resolver: FrequencyResolver | None = None) -> None:
+        self._frequencies = (
+            frequency_resolver if frequency_resolver is not None else FrequencyResolver()
+        )
+
     def parse(self, value: str) -> MusicalNote:
         if not isinstance(value, str):
             raise InvalidNoteError(f"Note must be a string, got {value!r}")
@@ -51,5 +55,5 @@ class NoteParser:
             note_name=f"{pitch_class}{octave}",
             pitch_class=pitch_class,
             octave=octave,
-            frequency=_A4_HZ * 2 ** ((midi_number - _A4_MIDI) / 12),
+            frequency=self._frequencies.resolve(midi_number),
         )
