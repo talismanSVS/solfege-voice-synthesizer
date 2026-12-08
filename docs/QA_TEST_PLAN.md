@@ -1493,6 +1493,29 @@ Sol at 0.05 s; Do at 0.02 s; every syllable at 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 
 
 The exact frequency boundaries and timbral parameters must be taken from the approved voice profile configuration; this test does not prescribe new ranges.
 
+### TC-VOICE-008 — Verify Voice Registry Load Validation
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Negative |
+| Component | VoiceRegistry |
+| Requirement(s) Covered | Canonical Definitions section 1 and VPC_Spec section 8 (invalid profile files raise ConfigurationError); no SRS ID |
+| Automation | Automated |
+| Status | Approved (Product Owner, 2026-12-08) |
+
+**Test Data**
+
+Missing directory; malformed JSON; each required key removed; `name` in place of `display_name`; duplicate `voice_id`; valid JSON whose top level is not an object; profiles with wrong nested types (for example a string for a frequency, a boolean for a number, a non-object `adsr`, a wrong-length formant triple, a non-boolean `vibrato.enabled`).
+
+**Expected Results**
+
+- Every case raises ConfigurationError at registry construction.
+- The message identifies the offending file or key.
+- One invalid file rejects the whole load; no partial registry is created.
+- Non-JSON files in the directory are ignored.
+- Value-bound checks (for example minimum below maximum, ratios within 0 to 1) are covered by TC-VOICE-004, not this case.
+
 # 11. Audio Generation and DSP Test Case Suite
 
 ## 11.1 Audio Buffer
@@ -3796,7 +3819,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Frequency Resolution | TC-FREQ-001 to TC-FREQ-008 | Formula, tuning, boundaries |
 | Fixed-Do Mapping | TC-SOL-001 to TC-SOL-005 | Complete mapping, octave independence |
 | Phonetic Resolution | TC-PHON-001 to TC-PHON-007 | Syllable decomposition, timing, and validation |
-| Voice Profiles | TC-VOICE-001 to TC-VOICE-007 | Loading, validation, range |
+| Voice Profiles | TC-VOICE-001 to TC-VOICE-008 | Loading, validation, range |
 | Audio Buffer | TC-AUDIO-001 to TC-AUDIO-005 | Integrity and metadata |
 | Oscillator and Harmonics | TC-OSC-001 to TC-OSC-005 | Pitch, amplitude, harmonics |
 | Vocal Synthesis | TC-VOC-001 to TC-VOC-006 | Note synthesis and parameter validation |
@@ -4335,7 +4358,7 @@ The following inventory provides a compact reference for the test cases defined 
 | Frequency | TC-FREQ-001–008 | Frequency calculation and validation |
 | Solfège | TC-SOL-001–005 | Fixed-Do mapping |
 | Phonetics | TC-PHON-001–007 | Phonetic decomposition, timing, duration validation |
-| Voices | TC-VOICE-001–007 | Voice profiles and ranges |
+| Voices | TC-VOICE-001–008 | Voice profiles and ranges |
 | Audio Buffer | TC-AUDIO-001–005 | Buffer integrity |
 | Oscillator | TC-OSC-001–005 | Oscillation and harmonics |
 | Vocal Synthesis | TC-VOC-001–006 | Note synthesis |

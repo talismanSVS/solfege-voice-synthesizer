@@ -1,0 +1,49 @@
+{
+  "voice_id": "soprano",
+  "display_name": "Soprano",
+  "minimum_frequency": 261.63,
+  "maximum_frequency": 880.0,
+  "harmonics": [
+    1.0,
+    0.75,
+    0.5,
+    0.3,
+    0.15
+  ],
+  "formants": {
+    "a": [
+      800,
+      1150,
+      2900
+    ],
+    "e": [
+      500,
+      1700,
+      2500
+    ],
+    "i": [
+      300,
+      2200,
+      3000
+    ],
+    "o": [
+      500,
+      900,
+      2400
+    ]
+  },
+  "adsr": {
+    "attack_seconds": 0.05,
+    "decay_seconds": 0.1,
+    "sustain_level": 0.8,
+    "release_seconds": 0.2
+  },
+  "vibrato": {
+    "enabled": true,
+    "rate_hz": 5.8,
+    "depth": 0.008
+  },
+  "breathiness": 0.1,
+  "brightness": 0.6,
+  "reverb_amount": 0.2
+}

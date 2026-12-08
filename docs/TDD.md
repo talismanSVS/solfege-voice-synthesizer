@@ -1589,6 +1589,17 @@ class VoiceRegistry:
         ...
 ```
 
+## 23.2.1 Registry Contract Details (Approved 2026-12-08)
+
+*Status: Approved by the Product Owner, 2026-12-08 (Grace review incorporated).*
+
+- Module layout: `VoiceProfile` is in `svs.domain.voice_profile`; `VoiceRegistry` is in `svs.voices.registry`.
+- `VoiceRegistry(voices_directory)` always receives its directory explicitly (there is no implicit default location). The shipped MVP profiles are the JSON files in `config/voices/` (`soprano`, `alto`, `tenor`, `bass`).
+- The registry loads every `*.json` file in the directory at construction and ignores other files. Profile files use the JSON keys in the Canonical Definitions section 1; `harmonics`, `adsr.*`, and `vibrato.*` map to the `VoiceProfile` fields of the same meaning, and `formants` is stored as a read-only mapping of vowel to an (F1, F2, F3) tuple.
+- `voice_id` lookup is exact and case-sensitive; `get("Alto")` does not return `alto`. An unknown, empty, or non-string identifier raises `VoiceNotFoundError`, and no profile is substituted.
+- A missing directory, malformed JSON, a top-level value that is not an object, a missing required key (including the retired `name` key in place of `display_name`), a wrong nested structure or value type (booleans are not numbers), or a duplicate `voice_id` raises `ConfigurationError` naming the file or key. One invalid file rejects the whole load.
+- `list()` returns a new list on every call.
+
 ## 23.3 Initial Profiles
 
 soprano

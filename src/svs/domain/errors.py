@@ -27,3 +27,7 @@ class InvalidDurationError(ValidationError):
 
 class PhoneticResolutionError(SVSError):
     """A syllable cannot be resolved to phonetic components."""
+
+
+class VoiceNotFoundError(SVSError):
+    """A requested voice_id is not registered."""

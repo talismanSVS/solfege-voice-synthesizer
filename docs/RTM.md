@@ -1061,6 +1061,7 @@ SRS-AUDIO-002, SRS-AUDIO-003, SRS-PERF-001, SRS-AUDIO-004
 | TC-COMP-005 | Velocity < 0.0 | Validation failure |
 | TC-SOL-004, TC-ERR-004 | Unknown Solfège mapping | SolfegeMappingError |
 | TC-VOICE-003 | Unknown voice | Validation/voice error |
+| TC-VOICE-008 | Invalid voice profile file | ConfigurationError |
 | TC-VOICE-006, TC-ERR-003 | Note outside voice range | VoiceRangeError |
 | TC-ADSR-005 | Invalid ADSR sustain | ValidationError |
 | TC-VIB-005 | Invalid vibrato depth | ValidationError |
@@ -2321,7 +2322,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-PHON-003 | Vowel Sustain | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
 | SRS-PHON-004 | Sol Ending | TC-PHON-002, TC-PHON-005 | Covered |
 | SRS-VOICE-001 | Minimum Voice Profiles | TC-VOICE-001, TC-VOICE-007 | Covered |
-| SRS-VOICE-002 | Extensible Profiles | TC-VOICE-001, TC-VOICE-002 | Covered |
+| SRS-VOICE-002 | Extensible Profiles | TC-VOICE-001, TC-VOICE-002, TC-VOICE-008 | Covered |
 | SRS-VOICE-003 | Independent Configuration | TC-VOICE-004, TC-VOC-004 | Covered |
 | SRS-VOICE-004 | Range Validation | TC-VOICE-005, TC-VOICE-006, TC-ERR-003 | Covered |
 | SRS-VOICE-005 | Range Policies | TC-VOICE-006 | Covered |

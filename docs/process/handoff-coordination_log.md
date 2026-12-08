@@ -48,6 +48,9 @@ The SRS change makes canonical spelling and case handling explicit observable re
 
 ---
 
+
+---
+
 # Grace Final Verification — Configurable Reference Pitch
 
 **Date:** 2026-12-07  
@@ -317,3 +320,106 @@ TC-PHON-005–007 are now in the QA plan and RTM, covering canonical segment tim
 Final checks on Windows / Python 3.14.2 confirmed **719 tests passed** (one non-failing pytest cache warning), Ruff lint passed, Ruff format check passed for all 17 Python files, and Pyright reported zero diagnostics. TC-PHON-005–007 are now included in the QA plan and RTM.
 
 One discrepancy remains: the owner decision above says the test header was updated, but the current `tests/unit/test_phonetic_resolver.py` still says “TDD status: RED” and “Written before the implementation exists.” Update those lines to match the verified implementation state.
+
+---
+
+# Grace Review — VoiceRegistry Tests
+
+**Date:** 2026-12-08  
+**Scope:** Colin's `tests/unit/test_voice_registry.py`, reviewed against TC-VOICE-001/002/003/007, SRS-VOICE-001/002, the Voice-Profile Configuration Specification, and Canonical Definitions section 1.  
+**Recommendation:** Good coverage for the stated registry cases, with contract assumptions and validation gaps to resolve before treating the suite as complete. Review was static; the implementation and `config/voices/` data are not present, so the tests were not run.
+
+## Review
+
+- The tests cover loading shipped and custom profiles, required fields, unique identifiers, list isolation, lookup behavior, unknown voices, error inheritance, and the four MVP profile identities/ranges/harmonics.
+- They check preservation of configured values, defaults and optional fields, immutable profiles/formants, profile usability, timbral distinction, and descending range order. The expected MVP ranges/harmonics and Profile A formants align with the canonical definitions.
+- Load-failure tests cover a missing directory, malformed JSON, missing required keys, retired `name` in place of `display_name`, duplicate IDs, and ignoring non-JSON files.
+- Ruff lint on the new test file passed.
+
+## Recommendations
+
+1. **Settle registry API and lookup semantics.** The test header marks constructor paths/behavior and case-sensitive `voice_id` lookup as assumptions. Record in TDD whether the directory is always passed or has a default, and whether identifiers are case-sensitive, before implementation is accepted.
+2. **Complete invalid-file coverage.** The canonical definition says invalid profile files raise `ConfigurationError`. The current tests cover syntax errors and missing keys, but not valid JSON with the wrong top-level type or malformed nested structures/types. Add these cases to the profile-validation test set (TC-VOICE-004 or a supplemental registry-load case) and keep the error type/message expectations explicit.
+3. **Provide the shipped fixture data.** `config/voices/` is currently absent, while `test_voice_001_shipped_profiles_load` and TC-VOICE-007 depend on soprano, alto, tenor, and bass JSON files there. Include those approved profile files with Carl's implementation so those tests can run.
+
+
+---
+
+# Owner Decision — VoiceRegistry Contract and Load Validation
+
+**Date:** 2026-12-08  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved QA case TC-VOICE-008 and the TDD 23.2.1 registry contract (module paths `svs.domain.voice_profile` and `svs.voices.registry`, explicit directory argument, case-sensitive lookup, `ConfigurationError` for invalid profile files), as recommended in Grace's test review.  
+**Applied:** "Proposed" status removed from `docs/QA_TEST_PLAN.md`, `docs/TDD.md`, `docs/RTM.md`, and the test header. Carl implemented `VoiceNotFoundError`, `VoiceProfile`, and `VoiceRegistry`, and created the shipped MVP profiles in `config/voices/` (soprano, alto, tenor, bass). Ranges, harmonics, and formants come from the Canonical Definitions; ADSR, vibrato, breathiness, brightness, and reverb values were chosen by Carl from the VPC Spec guidance and are **awaiting review by Grace and Tim**. Ruff, Pyright, and 803 tests pass.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Final Verification — VoiceRegistry
+
+**Date:** 2026-12-08  
+**Scope:** Final review of Carl's `VoiceRegistry`, `VoiceProfile`, shipped MVP voice profiles, approved TDD registry contract, TC-VOICE-008, and RTM/QA traceability.  
+**Status:** Implementation is usable for the covered happy paths and structural-error cases, but final acceptance has open validation gaps and the complete test run could not finish cleanly in this environment.
+
+## Findings
+
+- Registry construction loads the four shipped profiles; lookup is exact and case-sensitive; `list()` returns a copy; formant mappings are read-only; duplicate IDs and malformed JSON/object shapes raise `ConfigurationError`. Ruff lint, Ruff formatting, and Pyright checks pass.
+- **Contract gap — empty identifiers and labels:** VPC section 3.1 requires non-empty `voice_id` and `display_name`; TDD 23.2.1 says `get("")` raises `VoiceNotFoundError`. The loader currently accepts empty strings, and a configured empty `voice_id` can make `get("")` succeed. Reject empty values (at minimum) during profile load and add a TC-VOICE-008 assertion. Confirm/implement the slug character rule if “slug” is intended to constrain more than non-emptiness.
+- **Schema gap — formant vowel keys:** VPC section 3.1 specifies vowel keys `a`, `e`, `i`, and `o`. The loader validates that each provided value has three numbers but accepts missing vowel keys and arbitrary keys. Require the approved key set (and reject unsupported keys), or clarify the spec if partial/custom vowel maps are intended; add coverage to TC-VOICE-008.
+- Numeric range and finiteness checks are explicitly deferred in the TDD loader docstring and TC-VOICE-008 to TC-VOICE-004. Ensure TC-VOICE-004 and implementation separately enforce the VPC section 8 bounds; this review did not treat that planned separation as a registry blocker.
+
+## Verification
+
+- `.venv\Scripts\python.exe -m ruff check .` — passed.
+- `.venv\Scripts\python.exe -m ruff format --check .` — passed (21 files already formatted).
+- `.venv\Scripts\python.exe -m pyright` — passed (0 errors, 0 warnings, 0 informations).
+- Full pytest collected 803 tests. The initial run completed 750 and produced 53 setup errors because pytest could not enumerate the restricted host temp directory. A rerun with a workspace-local `--basetemp` again encountered `PermissionError` accessing the pytest temp root; fixture setup errors prevented a clean full-suite result. The collected tests that ran before setup failures passed. Re-run pytest in an environment with a writable pytest temp root for final green evidence.
+
+## Recommendation
+
+Address the two schema mismatches (non-empty identity strings and required formant vowel keys), add regression cases, then rerun the complete test suite in an environment where pytest can create and enumerate temporary directories. Until then, record final verification as conditional rather than fully accepted.
+
+**Entry recorded by:** Grace.
+
+---
+
+## Colin and Carl Response — VoiceRegistry Final Verification
+
+**Date:** 2026-12-08
+
+- **Empty identifiers:** `voice_id` and `display_name` that are empty or whitespace-only now raise `ConfigurationError` at load, so `get("")` can never succeed. Four TC-VOICE-008 regression cases added.
+- **Formant vowel keys:** `formants` must define exactly `a`, `e`, `i`, `o`; a missing vowel, an extra vowel, or an empty mapping raises `ConfigurationError`. Three regression cases added.
+- **Slug character rule:** not implemented. VPC section 3.1 says "non-empty, unique slug" without defining allowed characters; awaiting a Product Owner decision.
+- **TC-VOICE-004:** numeric range and finiteness checks remain for that test set.
+- **Test run:** Colin and Carl's environment ran the full suite cleanly (810 passed, Ruff and Pyright clean). Grace's environment could not create pytest temp directories; the registry tests use `tmp_path`, so they need a writable temp root.
+
+
+---
+
+# Grace Re-verification: VoiceRegistry
+
+**Date:** 2026-12-08  
+**Scope:** Follow-up verification of the two findings in Grace's prior VoiceRegistry final review, the corresponding TC-VOICE-008 cases, shipped profiles, and static checks.  
+**Result:** The two identified schema gaps are resolved in the current working tree. The slug character policy remains unspecified by the VPC text, and this environment still cannot run pytest cases requiring `tmp_path`.
+
+## Review
+
+- `_non_empty_string()` rejects empty and whitespace-only `voice_id` and `display_name` values. TC-VOICE-008 includes empty/blank regression cases, preventing `get("")` from resolving a loaded profile.
+- The registry now requires exactly the vowel keys `a`, `e`, `i`, and `o`; TC-VOICE-008 covers an empty map, a missing vowel, and an extra vowel.
+- All four shipped JSON profiles provide non-empty IDs and display names and the exact approved vowel key set. Lookup, immutable formant mapping, duplicate detection, and malformed structure handling remain consistent with the approved TDD contract.
+- The VPC wording unique slug still does not specify an allowed character set. No slug-character validation was added; resolve the character policy with the Product Owner if stricter syntax is required.
+- Value-bound validation remains assigned to TC-VOICE-004, as documented previously.
+
+## Verification
+
+- Ruff lint on `registry.py`, `voice_profile.py`, and `test_voice_registry.py`: passed.
+- Ruff format check on those three files: passed (all formatted).
+- Pyright: passed (0 errors, 0 warnings, 0 informations).
+- Local VoiceRegistry pytest attempt: 31 passed; 60 errored during fixture setup because pytest could not access its temporary directory. Errors occurred on `tmp_path` setup before test execution, so these are environment failures, not observed assertion failures. The full suite could not be independently confirmed in this environment.
+- Colin and Carl's preceding handoff reports a clean full suite of 810 passed, with Ruff and Pyright clean. That result is noted as their environment's evidence; this re-verification could not reproduce it due to the temp-directory restriction.
+
+## Recommendation
+
+The two previous blocking schema findings can be closed. Treat VoiceRegistry verification as conditionally complete based on the reported clean 810-test run and current static checks; for independent confirmation, rerun the full suite with a pytest temp root that is readable and writable in Grace's execution environment. Product Owner clarification is only needed if the project wants a defined slug character set.
+
+**Entry recorded by:** Grace.
