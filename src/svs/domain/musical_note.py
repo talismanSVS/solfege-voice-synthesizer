@@ -1,4 +1,5 @@
 """MusicalNote domain model (TDD section 11.1)."""
+
 from dataclasses import dataclass
 
 

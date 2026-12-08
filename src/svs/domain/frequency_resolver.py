@@ -4,6 +4,11 @@ Equal temperament: f = r * 2 ** ((midi_number - 69) / 12), where r is the
 reference frequency of A4 (default 440 Hz, configurable within 400-480 Hz;
 SRS-NOTE-005). The reference is fixed at construction.
 """
+
+# Public methods validate untyped runtime input (SRS-ERR-001), so the isinstance
+# checks on annotated parameters are intentional.
+# pyright: reportUnnecessaryIsInstance=false
+
 import math
 from numbers import Real
 
@@ -25,9 +30,7 @@ class FrequencyResolver:
             or not isinstance(reference_frequency, Real)
             or not math.isfinite(reference_frequency)
             or not (
-                self.MIN_REFERENCE_FREQUENCY
-                <= reference_frequency
-                <= self.MAX_REFERENCE_FREQUENCY
+                self.MIN_REFERENCE_FREQUENCY <= reference_frequency <= self.MAX_REFERENCE_FREQUENCY
             )
         ):
             raise ConfigurationError(

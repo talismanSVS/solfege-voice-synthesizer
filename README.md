@@ -2,7 +2,7 @@
 
 A Python platform that turns musical input (MIDI notes or structured events) into sung **Solfège** syllables (Do, Re, Mi, Fa, Sol, La, Ti) using formant-based vocal synthesis.
 
-> **Project status: early implementation.** The specification set and team governance are in place, and development has begun test-first. Implemented so far: `NoteParser` and `FrequencyResolver` (note names or MIDI numbers to normalized notes and frequencies, with a configurable A4 reference pitch). There is no synthesis, CLI, or packaging yet (`pyproject.toml` is an empty placeholder). The rest of this document describes the planned product unless stated otherwise.
+> **Project status: early implementation.** The specification set and team governance are in place, and development has begun test-first. Implemented so far: `NoteParser` and `FrequencyResolver` (note names or MIDI numbers to normalized notes and frequencies, with a configurable A4 reference pitch). There is no synthesis, CLI, or packaging yet (`pyproject.toml` holds tool configuration only; project metadata and dependencies are not defined yet). The rest of this document describes the planned product unless stated otherwise.
 
 ## Planned capabilities (MVP)
 
@@ -54,10 +54,10 @@ Requires Python 3.10 or later. Run all commands from the repository root.
 ```
 python -m venv .venv
 .venv\Scripts\activate          # Windows (macOS/Linux: source .venv/bin/activate)
-python -m pip install pytest
+python -m pip install pytest ruff pyright
 ```
 
-`pyproject.toml` is not populated yet, so dependencies are not pinned and the package is not installable. [tests/conftest.py](tests/conftest.py) puts `src/` on the import path, so no install step is needed to run the tests.
+`pyproject.toml` currently holds only Ruff and Pyright configuration. Project metadata and dependencies are not defined yet, so dependencies are not pinned and the package is not installable. [tests/conftest.py](tests/conftest.py) puts `src/` on the import path, so no install step is needed to run the tests.
 
 ### Running the functional tests
 
@@ -72,9 +72,22 @@ Current suite (500 tests, all passing): `tests/unit/test_note_parser.py` (TC-NOT
 
 Tests are written before the code they verify (see [Team and governance](#team-and-governance)): a new test file should fail first (red), then the implementation makes it pass (green). A pytest cache-directory warning on locked-down Windows machines is harmless; add `-p no:cacheprovider` to silence it.
 
-### Linting and static analysis
+### Linting, formatting, and type checking
 
-No linter, formatter, or type checker is configured yet. The [QA plan](docs/QA_TEST_PLAN.md) (section 7.1) and the [QMP](docs/QMP.md) call for a Python formatter, linter, and type checker, but the tools have not been selected, and there is no lint configuration or CI pipeline. Until the Product Owner approves a toolset, there is no lint command to run. This section will be updated, and tool versions pinned in `pyproject.toml`, once the tools are chosen.
+The toolset is [Ruff](https://docs.astral.sh/ruff/) for linting and formatting, and [Pyright](https://microsoft.github.io/pyright/) for type checking. Pyright was chosen over mypy because the project has no mypy plugin needs. Configuration lives in the `[tool.ruff]` and `[tool.pyright]` sections of [pyproject.toml](pyproject.toml).
+
+```
+python -m pip install ruff pyright
+
+python -m ruff check .            # lint (add --fix for safe auto-fixes)
+python -m ruff format --check .   # verify formatting (validation, changes nothing)
+python -m ruff format .           # reformat files in place (modifies files)
+python -m pyright                 # type check
+```
+
+- **Ruff** covers `src/` and `tests/` only (line length 100, Python 3.10 target; rule sets E, W, F, I, B, UP, SIM, N). Documentation is not formatted.
+- **Pyright** runs in `strict` mode for `src/` and `standard` mode for `tests/`. It is configured to use the project virtual environment (`.venv` in the repository root), so create the environment there as shown above; this is how it finds pytest. It needs Node.js; the `pyright` package downloads it on first run.
+- Before submitting work, run the validation checks (`ruff check .`, `ruff format --check .`, `pyright`) and the test suite; all must pass cleanly. `ruff format .` is for fixing formatting, not a check. Tool versions are not pinned yet (they were Ruff 0.17.6 and Pyright 1.1.414 when configured) and will be pinned in `pyproject.toml` with the project dependencies. There is no CI pipeline yet.
 
 ## Roadmap
 

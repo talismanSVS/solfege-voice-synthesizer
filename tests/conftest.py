@@ -1,8 +1,9 @@
 """Shared pytest configuration for the SVS test suite.
 
 Makes the ``src/`` layout importable before the project is packaged
-(pyproject.toml is not yet populated). Remove once the package is installable.
+(pyproject.toml defines no project metadata yet). Remove once the package is installable.
 """
+
 import sys
 from pathlib import Path
 

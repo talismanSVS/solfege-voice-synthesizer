@@ -6,6 +6,11 @@ Normalization (SRS-NOTE-004): every note is re-derived from its MIDI number
 and spelled with sharps, so "Db4" -> "C#4" and "Cb4" -> "B3". Pitch is
 never changed by normalization. Parsing is case-sensitive and strict.
 """
+
+# Public methods validate untyped runtime input (SRS-ERR-001), so the isinstance
+# checks on annotated parameters are intentional.
+# pyright: reportUnnecessaryIsInstance=false
+
 import re
 
 from svs.domain.errors import InvalidNoteError
@@ -34,11 +39,7 @@ class NoteParser:
         if match is None:
             raise InvalidNoteError(f"Invalid note: {value!r}")
         letter, accidental, octave = match.groups()
-        midi = (
-            12 * (int(octave) + 1)
-            + _NATURAL_SEMITONES[letter]
-            + _ACCIDENTAL_OFFSET[accidental]
-        )
+        midi = 12 * (int(octave) + 1) + _NATURAL_SEMITONES[letter] + _ACCIDENTAL_OFFSET[accidental]
         if not _MIN_MIDI <= midi <= _MAX_MIDI:
             raise InvalidNoteError(f"Note out of MIDI range 0-127: {value!r}")
         return self.from_midi(midi)

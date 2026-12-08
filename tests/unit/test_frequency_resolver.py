@@ -24,7 +24,9 @@ Numerical tolerance (QA_TEST_PLAN section 7.3): relative 1e-9 for formula
 checks, absolute 1e-6 Hz for 6-decimal references, absolute 5e-4 Hz for the
 rounded section 8.1 table.
 """
+
 import math
+from itertools import pairwise
 
 import pytest
 
@@ -114,14 +116,12 @@ def test_freq_004_c5_is_double_c4(resolver):
 
 @pytest.mark.parametrize("midi", range(0, 116))
 def test_freq_004_octave_doubling_everywhere(resolver, midi):
-    assert resolver.resolve(midi + 12) == pytest.approx(
-        2 * resolver.resolve(midi), rel=REL_TOL
-    )
+    assert resolver.resolve(midi + 12) == pytest.approx(2 * resolver.resolve(midi), rel=REL_TOL)
 
 
 def test_freq_004_strictly_monotonic(resolver):
     freqs = [resolver.resolve(m) for m in range(128)]
-    assert all(a < b for a, b in zip(freqs, freqs[1:]))
+    assert all(a < b for a, b in pairwise(freqs))
 
 
 # --------------------------------------------------------------------------
@@ -147,9 +147,7 @@ def test_freq_006_reject_out_of_range(resolver, bad):
     assert str(bad) in str(excinfo.value)
 
 
-@pytest.mark.parametrize(
-    "bad", [60.5, 60.0, "60", None, True, False, float("nan"), float("inf")]
-)
+@pytest.mark.parametrize("bad", [60.5, 60.0, "60", None, True, False, float("nan"), float("inf")])
 def test_freq_006_reject_non_integer(resolver, bad):
     # bool is an int subclass; it must not silently become MIDI 0/1.
     with pytest.raises(InvalidNoteError):
@@ -208,9 +206,7 @@ def test_freq_007_octave_and_semitone_relationships_preserved():
     resolver = FrequencyResolver(reference_frequency=432.0)
 
     assert resolver.resolve(72) == pytest.approx(2 * resolver.resolve(60), rel=REL_TOL)
-    assert resolver.resolve(61) / resolver.resolve(60) == pytest.approx(
-        2 ** (1 / 12), rel=REL_TOL
-    )
+    assert resolver.resolve(61) / resolver.resolve(60) == pytest.approx(2 ** (1 / 12), rel=REL_TOL)
 
 
 def test_freq_007_reference_is_immutable():
@@ -256,8 +252,20 @@ def test_freq_008_boundaries_accepted(reference):
 
 @pytest.mark.parametrize(
     "bad",
-    [399.99, 480.01, 0, -440.0, float("nan"), float("inf"), float("-inf"),
-     "440", None, True, False, [440.0]],
+    [
+        399.99,
+        480.01,
+        0,
+        -440.0,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        "440",
+        None,
+        True,
+        False,
+        [440.0],
+    ],
 )
 def test_freq_008_invalid_reference_rejected(bad):
     with pytest.raises(ConfigurationError) as excinfo:

@@ -23,6 +23,7 @@ record this in the SRS/TDD.
 
 Conventions: scientific pitch notation, C4 = MIDI 60, A4 = 440 Hz (CD 5).
 """
+
 import dataclasses
 import math
 

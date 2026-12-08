@@ -128,3 +128,38 @@ Keep the PRD/SRS/TDD/QA changes marked Proposed until Tim confirms the range and
 **Decision:** Approved Grace's recommendations and the proposed requirement, design, and QA cases (PRD FR-029, SRS-NOTE-005, TDD 13.1.1, TC-FREQ-007/008), including the 400.0–480.0 Hz range, `ConfigurationError`, and a resolver fixed at construction.  
 **Applied:** "Proposed" status removed from all documents. RTM-local `PRD-FR-nnn` numbering clarified (RTM PRD-FR-008 sources from PRD FR-029). RTM and QA coverage summaries refreshed. Colin wrote the failing tests and updated the `A4_FREQUENCY` assertion to `DEFAULT_REFERENCE_FREQUENCY`; Carl implemented `ConfigurationError`, the configurable `FrequencyResolver`, and an optional resolver on `NoteParser`. 500 tests pass.  
 **Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Review — Developer Tooling and Setup Changes
+
+**Date:** 2026-12-08  
+**Scope:** Latest README, `pyproject.toml`, formatting, and static-analysis changes.  
+**Recommendation:** Request changes before treating the tooling setup as ready.
+
+## Findings
+
+1. **Pyright cannot resolve pytest.** Running `python -m pyright` reports `reportMissingImports` in both `tests/unit/test_frequency_resolver.py` and `tests/unit/test_note_parser.py`, although pytest is installed in `.venv`. Configure Pyright to use the project virtual environment or otherwise make test dependencies visible. The documented “all checks must pass” workflow currently fails.
+2. **Clarify the README setup description.** It says `pyproject.toml` is “not populated yet,” but it now contains Ruff and Pyright configuration. State that project metadata and dependencies are not yet defined instead.
+3. **Separate formatting from validation.** `ruff format .` changes files; describe it as a formatting action. `ruff format --check .` is the verification step.
+
+## Checks performed
+
+- Ruff lint: passed.
+- Ruff format check: passed; all nine Python files were already formatted.
+- Pyright: failed with two unresolved `pytest` imports.
+- The test suite was not rerun in this review.
+
+---
+
+# Grace Follow-up Review — Developer Tooling Fixes
+
+**Date:** 2026-12-08  
+**Scope:** Colin's fixes to the README setup guidance and Ruff/Pyright configuration.  
+**Recommendation:** Approved.
+
+Colin addressed all three findings from the prior review: Pyright now targets the repository `.venv`, the README correctly describes `pyproject.toml` as tooling-only without project metadata/dependencies, and `ruff format .` is identified as a file-changing action while `ruff format --check .` is the validation command.
+
+**Verification:** Ruff lint passed; Ruff format check passed for all nine Python files; Pyright completed with 0 errors, warnings, or information messages. Functional tests were not rerun in this review.
+
+**Future recommendation:** Pin Ruff and Pyright versions when project dependencies are formalized.
