@@ -1131,6 +1131,16 @@ class PhoneticResolver:
         ...
 ```
 
+## 15.2.1 Resolver Contract Details (Approved 2026-12-08)
+
+*Status: Approved by the Product Owner, 2026-12-08 (Grace review incorporated).*
+
+- Module layout: `PhoneticEvent` is in `svs.domain.phonetic_event`; `PhoneticResolver` is in `svs.phonetics.resolver`.
+- `resolve` is stateless and returns an immutable `PhoneticEvent` that echoes the syllable and total duration.
+- Syllable names are case-sensitive. An unsupported syllable (such as `Di`, `sol`, or an empty string), or an argument that is not a `SolfegeResult`, raises `PhoneticResolutionError`; the message identifies the offending value.
+- A duration that is not a positive finite real number (booleans excluded) raises `InvalidDurationError` (SRS-ERR-002).
+- Onset and ending durations follow the Canonical Definitions section 7 formula (clamped percentage per synthesis category, with the 40% short-note fallback); the vowel receives the remainder.
+
 ## 15.3 Duration Allocation
 
 A simple initial policy is:

@@ -252,3 +252,68 @@ On Windows with Python 3.14.2:
 - Pyright: passed with 0 errors, warnings, or informational messages.
 
 The corrected TC-SOL-003 expectation counts 75 natural notes and 53 sharps across MIDI 0–127. Tests cover all natural pitch classes, octave independence, accidental rejection with `SolfegeMappingError`, invalid inputs, error recovery, immutable results, and mapper interface substitutability. The module paths, fixed-do mode, and pre-chromatic rejection behavior are recorded in the TDD/SRS and owner decision.
+
+---
+
+# Grace Review — PhoneticResolver Tests
+
+**Date:** 2026-12-08  
+**Scope:** Colin's `tests/unit/test_phonetic_resolver.py`, reviewed against QA cases TC-PHON-001–004, SRS-PHON-001–004, TDD sections 11.4/15, Canonical Definitions section 7, and SPV Specification section 6.  
+**Recommendation:** The four numbered QA cases are well covered. Keep the supplemental timing and duration tests clearly provisional until their requirements and traceability are approved. Review was static; the PhoneticResolver implementation is not present, so the tests were not run.
+
+## Review
+
+- TC-PHON-001–004 cover decomposition, all seven syllables, supported phonetic inventory and order, unsupported syllables, and sequence integrity.
+- Additional tests exercise immutable `PhoneticEvent` output, statelessness, end-to-end compatibility with `FixedDoMapper`, duration validation, and error inheritance.
+- Supplemental timing tests cover the canonical worked examples, consonant-category clamping, Sol's ending, proportional short-note fallback, and timing invariants. The duration edge set includes zero, negatives, non-finite values, booleans, and wrong types.
+- Ruff lint on the new test file passed.
+
+## Recommendations
+
+1. **Formalize the supplemental acceptance cases.** Timing and duration tests go beyond QA cases TC-PHON-001–004. The test header itself proposes TC-PHON-005–007. Add those cases to `docs/QA_TEST_PLAN.md` and map them in the RTM before treating these assertions as release acceptance criteria; obtain Tim's approval for any resulting observable scope changes.
+2. **Trace duration validation explicitly.** The supplemental invalid-duration tests cite SRS-ERR-002 in the header, but TC-PHON-001–004 do not cover it and the test cases are not yet in the QA/RTM trace. Give duration validation its own QA case and trace to SRS-ERR-002.
+3. **Confirm the resolver contract assumptions.** The tests require case-sensitive syllable names, `PhoneticResolutionError` for unsupported syllables and non-`SolfegeResult` input, and `InvalidDurationError` for non-positive/non-finite/non-real durations. Record these API/error details in the approved TDD/QA contract. The module paths are also listed as assumptions and should be settled before implementation.
+4. **Keep the timing expectations aligned with the canonical formula.** The examples, category constants, and 40% short-note fallback currently match CD section 7 and SPV section 6.1. Preserve those sources as the authority if the timing policy is revised.
+
+---
+
+# Grace Final Verification — PhoneticResolver
+
+**Date:** 2026-12-08  
+**Scope:** Approved PhoneticResolver design, timing and validation cases, implementation, and RTM traceability.  
+**Result:** Accepted with one minor test-header cleanup.
+
+## Verification results
+
+On Windows with Python 3.14.2:
+
+- `pytest tests`: **719 passed**, with one non-failing `PytestCacheWarning` about an existing cache path.
+- Ruff lint: passed.
+- Ruff format check: passed; all 17 Python files are formatted.
+- Pyright: passed with 0 errors, warnings, or informational messages.
+
+TC-PHON-005–007 are now in the QA plan and RTM, covering canonical segment timing, short-note fallback/invariants, and invalid-duration handling. The resolver behavior and test expectations align with the approved TDD contract and Canonical Definitions timing formula by inspection.
+
+## Remaining cleanup
+
+`tests/unit/test_phonetic_resolver.py` still says “TDD status: RED” and “Written before the implementation exists.” Update this header to reflect that the implementation exists and the suite passes.
+
+---
+
+# Owner Decision — PhoneticResolver Contract and Timing Cases
+
+**Date:** 2026-12-08  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved QA cases TC-PHON-005 to 007 (syllable timing, short-note fallback, invalid duration), the TDD 15.2.1 resolver contract, and the module paths `svs.domain.phonetic_event` and `svs.phonetics.resolver`, as recommended in Grace's test review.  
+**Applied:** "Proposed" status removed from `docs/QA_TEST_PLAN.md`, `docs/TDD.md`, `docs/RTM.md`, and the test header; Colin's tests renamed to the TC-PHON-005 to 007 IDs. Carl implemented `InvalidDurationError`, `PhoneticResolutionError`, `PhoneticEvent`, and `PhoneticResolver`. Ruff, Pyright, and 719 tests pass.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+## Grace Verification Addendum — PhoneticResolver
+
+**Date:** 2026-12-08
+
+Final checks on Windows / Python 3.14.2 confirmed **719 tests passed** (one non-failing pytest cache warning), Ruff lint passed, Ruff format check passed for all 17 Python files, and Pyright reported zero diagnostics. TC-PHON-005–007 are now included in the QA plan and RTM.
+
+One discrepancy remains: the owner decision above says the test header was updated, but the current `tests/unit/test_phonetic_resolver.py` still says “TDD status: RED” and “Written before the implementation exists.” Update those lines to match the verified implementation state.

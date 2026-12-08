@@ -731,6 +731,8 @@ WAV / Playback Output
 | TC-SOL-001, TC-SOL-003 | Fixed-Do mappings | SRS-SOL-001 |
 | TC-SOL-002 | Octave invariance | SRS-SOL-002 |
 | TC-PHON-002, TC-PHON-001 | Phonetic mappings | SRS-PHON-001, SRS-PHON-002, SRS-PHON-003, SRS-PHON-004 |
+| TC-PHON-005, TC-PHON-006 | Syllable timing | SRS-PHON-002, SRS-PHON-003, SRS-PHON-004 |
+| TC-PHON-007 | Phonetic duration validation | SRS-ERR-002 |
 | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004 | Oscillator/harmonics | SRS-SYN-001, SRS-SYN-002 |
 | TC-VOICE-001, TC-VOICE-002, TC-VOICE-005, TC-VOICE-006, TC-VOICE-007, TC-VOICE-004, TC-VOC-004, TC-FORM-001 | Voice profile | SRS-VOICE-001, SRS-VOICE-002, SRS-VOICE-004, SRS-VOICE-005, SRS-VOICE-003, SRS-SYN-002, SRS-SYN-003, SRS-EXP-001, SRS-EXP-002, SRS-EXP-005, SRS-EXP-003 |
 | TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | ADSR | SRS-EXP-001 |
@@ -2315,9 +2317,9 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005 | Covered |
 | SRS-SYN-005 | Offline Determinism | TC-RENDER-005 | Covered |
 | SRS-PHON-001 | Phonetic Representation | TC-PHON-001, TC-PHON-002, TC-PHON-003, TC-PHON-004 | Covered |
-| SRS-PHON-002 | Consonant Attack | TC-PHON-001 | Covered |
-| SRS-PHON-003 | Vowel Sustain | TC-PHON-001 | Covered |
-| SRS-PHON-004 | Sol Ending | TC-PHON-002 | Covered |
+| SRS-PHON-002 | Consonant Attack | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
+| SRS-PHON-003 | Vowel Sustain | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
+| SRS-PHON-004 | Sol Ending | TC-PHON-002, TC-PHON-005 | Covered |
 | SRS-VOICE-001 | Minimum Voice Profiles | TC-VOICE-001, TC-VOICE-007 | Covered |
 | SRS-VOICE-002 | Extensible Profiles | TC-VOICE-001, TC-VOICE-002 | Covered |
 | SRS-VOICE-003 | Independent Configuration | TC-VOICE-004, TC-VOC-004 | Covered |
@@ -2356,7 +2358,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-CLI-003 | Composition Command | TC-CLI-002, TC-CLI-003 | Covered |
 | SRS-CLI-004 | Voice Listing | TC-CLI-004 | Covered |
 | SRS-ERR-001 | Invalid Notes | TC-NOTE-002, TC-NOTE-005, TC-FREQ-006, TC-WAV-005, TC-CLI-005, TC-ERR-002 | Covered |
-| SRS-ERR-002 | Invalid Duration | TC-VOC-006, TC-COMP-004 | Covered |
+| SRS-ERR-002 | Invalid Duration | TC-VOC-006, TC-COMP-004, TC-PHON-007 | Covered |
 | SRS-ERR-003 | Unknown Voice | TC-VOICE-003 | Covered |
 | SRS-ERR-004 | Invalid Composition | TC-COMP-002, TC-ERR-001 | Covered |
 | SRS-ERR-005 | MIDI Device Failure | GAP | GAP |

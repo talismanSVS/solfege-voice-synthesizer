@@ -1282,6 +1282,71 @@ Do → d + o
 - Phonetic sequences are complete and valid.
 - No components are duplicated or omitted unexpectedly.
 
+### TC-PHON-005 — Verify Syllable Timing Allocation
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Unit |
+| Component | PhoneticResolver |
+| Requirement(s) Covered | SRS-PHON-002, SRS-PHON-003, SRS-PHON-004 (timing per CD section 7) |
+| Automation | Automated |
+| Status | Approved (Product Owner, 2026-12-08) |
+
+**Test Data**
+
+Sol at 1.0 s; Do at 0.5 s; Sol at 0.25 s; each syllable at 0.5 s and 100 s.
+
+**Expected Results**
+
+- Worked examples match CD section 7: Sol at 1.0 s = 80 / 840 / 80 ms; Do at 0.5 s = 20 / 480 ms; Sol at 0.25 s = 20 / 210 / 20 ms (onset / vowel / ending).
+- Each onset equals clamp(pct × T, min, max) for its synthesis category (transient d, t; noise-based f, s; nasal m; resonant l; modulated r).
+- The Sol ending follows the resonant l category.
+- Vowel duration equals total duration minus onset and ending durations.
+
+### TC-PHON-006 — Verify Short-Note Fallback and Timing Invariants
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Boundary |
+| Component | PhoneticResolver |
+| Requirement(s) Covered | SRS-PHON-002, SRS-PHON-003 (timing per CD section 7) |
+| Automation | Automated |
+| Status | Approved (Product Owner, 2026-12-08) |
+
+**Test Data**
+
+Sol at 0.05 s; Do at 0.02 s; every syllable at 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, and 4.0 s.
+
+**Expected Results**
+
+- When onset + ending exceeds 40% of the note, both are scaled proportionally so their sum equals 40% of the note.
+- Onset and ending are never negative, and onset + ending never exceeds 40% of the note.
+- The vowel always receives at least 60% of the note.
+- Ending duration is 0 exactly when the syllable has no ending.
+
+### TC-PHON-007 — Verify Invalid Duration Input
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Negative |
+| Component | PhoneticResolver |
+| Requirement(s) Covered | SRS-ERR-002 |
+| Automation | Automated |
+| Status | Approved (Product Owner, 2026-12-08) |
+
+**Test Data**
+
+0, -1.0, NaN, infinity, "1.0", None, True, [1.0]
+
+**Expected Results**
+
+- Any duration that is not a positive finite real number (booleans excluded) raises InvalidDurationError.
+- The error message identifies the offending value.
+- Positive integers are accepted.
+
 ## 10.5 Voice Profiles and Validation
 
 ### TC-VOICE-001 — Load Default Voice Profiles
@@ -3730,7 +3795,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Musical Note Parsing | TC-NOTE-001 to TC-NOTE-006 | Valid, invalid, boundary, normalization |
 | Frequency Resolution | TC-FREQ-001 to TC-FREQ-008 | Formula, tuning, boundaries |
 | Fixed-Do Mapping | TC-SOL-001 to TC-SOL-005 | Complete mapping, octave independence |
-| Phonetic Resolution | TC-PHON-001 to TC-PHON-004 | Syllable decomposition and validation |
+| Phonetic Resolution | TC-PHON-001 to TC-PHON-007 | Syllable decomposition, timing, and validation |
 | Voice Profiles | TC-VOICE-001 to TC-VOICE-007 | Loading, validation, range |
 | Audio Buffer | TC-AUDIO-001 to TC-AUDIO-005 | Integrity and metadata |
 | Oscillator and Harmonics | TC-OSC-001 to TC-OSC-005 | Pitch, amplitude, harmonics |
@@ -4269,7 +4334,7 @@ The following inventory provides a compact reference for the test cases defined 
 | Musical Notes | TC-NOTE-001–006 | Parsing, normalization, MIDI boundaries |
 | Frequency | TC-FREQ-001–008 | Frequency calculation and validation |
 | Solfège | TC-SOL-001–005 | Fixed-Do mapping |
-| Phonetics | TC-PHON-001–004 | Phonetic decomposition |
+| Phonetics | TC-PHON-001–007 | Phonetic decomposition, timing, duration validation |
 | Voices | TC-VOICE-001–007 | Voice profiles and ranges |
 | Audio Buffer | TC-AUDIO-001–005 | Buffer integrity |
 | Oscillator | TC-OSC-001–005 | Oscillation and harmonics |

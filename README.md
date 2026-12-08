@@ -2,7 +2,7 @@
 
 A Python platform that turns musical input (MIDI notes or structured events) into sung **Solfège** syllables (Do, Re, Mi, Fa, Sol, La, Ti) using formant-based vocal synthesis.
 
-> **Project status: early implementation.** The specification set and team governance are in place, and development has begun test-first. Implemented so far: `NoteParser` and `FrequencyResolver` (note names or MIDI numbers to normalized notes and frequencies, with a configurable A4 reference pitch) and `SolfegeMapper` with `FixedDoMapper` (natural notes to Do, Re, Mi, Fa, Sol, La, Ti in any octave; accidentals are rejected with `SolfegeMappingError` until a chromatic convention is approved). There is no synthesis, CLI, or packaging yet (`pyproject.toml` holds tool configuration only; project metadata and dependencies are not defined yet). The rest of this document describes the planned product unless stated otherwise.
+> **Project status: early implementation.** The specification set and team governance are in place, and development has begun test-first. Implemented so far: `NoteParser` and `FrequencyResolver` (note names or MIDI numbers to normalized notes and frequencies, with a configurable A4 reference pitch) and `SolfegeMapper` with `FixedDoMapper` (natural notes to Do, Re, Mi, Fa, Sol, La, Ti in any octave; accidentals are rejected with `SolfegeMappingError` until a chromatic convention is approved), and `PhoneticResolver` (each syllable to onset, vowel, and ending with timed segments per the Canonical Definitions formula). There is no synthesis, CLI, or packaging yet (`pyproject.toml` holds tool configuration only; project metadata and dependencies are not defined yet). The rest of this document describes the planned product unless stated otherwise.
 
 ## Planned capabilities (MVP)
 
@@ -45,7 +45,7 @@ tests/     unit, integration, regression, e2e
 output/    rendered audio
 ```
 
-Today only `docs/`, `src/svs/domain/`, `src/svs/solfege/` and `tests/unit/` contain content.
+Today only `docs/`, `src/svs/domain/`, `src/svs/solfege/`, `src/svs/phonetics/` and `tests/unit/` contain content.
 
 ## Development setup and testing
 
@@ -68,7 +68,7 @@ python -m pytest tests -k "freq_007"                     # tests matching a name
 python -m pytest tests -v                                # verbose
 ```
 
-Current suite (606 tests, all passing): `tests/unit/test_note_parser.py` (TC-NOTE-001 to 006), `tests/unit/test_frequency_resolver.py` (TC-FREQ-001 to 008), and `tests/unit/test_solfege_mapper.py` (TC-SOL-001 to 005). Each test is named for the [QA test case](docs/QA_TEST_PLAN.md) it verifies (for example `test_note_006_...` covers TC-NOTE-006), and the mapping to requirements is in the [RTM](docs/RTM.md).
+Current suite (719 tests, all passing): `tests/unit/test_note_parser.py` (TC-NOTE-001 to 006), `tests/unit/test_frequency_resolver.py` (TC-FREQ-001 to 008), `tests/unit/test_solfege_mapper.py` (TC-SOL-001 to 005), and `tests/unit/test_phonetic_resolver.py` (TC-PHON-001 to 007). Each test is named for the [QA test case](docs/QA_TEST_PLAN.md) it verifies (for example `test_note_006_...` covers TC-NOTE-006), and the mapping to requirements is in the [RTM](docs/RTM.md).
 
 Tests are written before the code they verify (see [Team and governance](#team-and-governance)): a new test file should fail first (red), then the implementation makes it pass (green). A pytest cache-directory warning on locked-down Windows machines is harmless; add `-p no:cacheprovider` to silence it.
 

@@ -19,3 +19,11 @@ class ConfigurationError(SVSError):
 
 class SolfegeMappingError(SVSError):
     """A note cannot be mapped to a Solfege syllable (includes unsupported accidentals)."""
+
+
+class InvalidDurationError(ValidationError):
+    """A duration is not a positive finite number."""
+
+
+class PhoneticResolutionError(SVSError):
+    """A syllable cannot be resolved to phonetic components."""
