@@ -2,7 +2,7 @@
 
 A Python platform that turns musical input (MIDI notes or structured events) into sung **Solfège** syllables (Do, Re, Mi, Fa, Sol, La, Ti) using formant-based vocal synthesis.
 
-> **Project status: pre-implementation (documentation baseline).** The repository currently contains the specification set, team governance, and repository controls. There is no application source code, tests, or packaging yet (`pyproject.toml` and `LICENSE` are empty placeholders). Everything below describes the planned product, not working features.
+> **Project status: pre-implementation (documentation baseline).** The repository currently contains the specification set, team governance, and repository controls. There is no application source code, tests, or packaging yet (`pyproject.toml` is an empty placeholder). Everything below describes the planned product, not working features.
 
 ## Planned capabilities (MVP)
 
@@ -86,4 +86,4 @@ Work is assigned through the charter's workflow; unsolicited changes to requirem
 
 ## License
 
-`LICENSE` is currently empty. A license has not yet been chosen.
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for details.
