@@ -2,7 +2,7 @@
 
 A Python platform that turns musical input (MIDI notes or structured events) into sung **Solfège** syllables (Do, Re, Mi, Fa, Sol, La, Ti) using formant-based vocal synthesis.
 
-> **Project status: pre-implementation (documentation baseline).** The repository currently contains the specification set, team governance, and repository controls. There is no application source code, tests, or packaging yet (`pyproject.toml` is an empty placeholder). Everything below describes the planned product, not working features.
+> **Project status: early implementation.** The specification set and team governance are in place, and development has begun test-first. Implemented so far: `NoteParser` and `FrequencyResolver` (note names or MIDI numbers to normalized notes and frequencies, with a configurable A4 reference pitch). There is no synthesis, CLI, or packaging yet (`pyproject.toml` is an empty placeholder). The rest of this document describes the planned product unless stated otherwise.
 
 ## Planned capabilities (MVP)
 
@@ -45,7 +45,36 @@ tests/     unit, integration, regression, e2e
 output/    rendered audio
 ```
 
-Only `docs/` exists today.
+Today only `docs/`, `src/svs/domain/` and `tests/unit/` contain content.
+
+## Development setup and testing
+
+Requires Python 3.10 or later. Run all commands from the repository root.
+
+```
+python -m venv .venv
+.venv\Scripts\activate          # Windows (macOS/Linux: source .venv/bin/activate)
+python -m pip install pytest
+```
+
+`pyproject.toml` is not populated yet, so dependencies are not pinned and the package is not installable. [tests/conftest.py](tests/conftest.py) puts `src/` on the import path, so no install step is needed to run the tests.
+
+### Running the functional tests
+
+```
+python -m pytest tests                                   # whole suite
+python -m pytest tests/unit/test_note_parser.py          # one file
+python -m pytest tests -k "freq_007"                     # tests matching a name
+python -m pytest tests -v                                # verbose
+```
+
+Current suite (500 tests, all passing): `tests/unit/test_note_parser.py` (TC-NOTE-001 to 006) and `tests/unit/test_frequency_resolver.py` (TC-FREQ-001 to 008). Each test is named for the [QA test case](docs/QA_TEST_PLAN.md) it verifies (for example `test_note_006_...` covers TC-NOTE-006), and the mapping to requirements is in the [RTM](docs/RTM.md).
+
+Tests are written before the code they verify (see [Team and governance](#team-and-governance)): a new test file should fail first (red), then the implementation makes it pass (green). A pytest cache-directory warning on locked-down Windows machines is harmless; add `-p no:cacheprovider` to silence it.
+
+### Linting and static analysis
+
+No linter, formatter, or type checker is configured yet. The [QA plan](docs/QA_TEST_PLAN.md) (section 7.1) and the [QMP](docs/QMP.md) call for a Python formatter, linter, and type checker, but the tools have not been selected, and there is no lint configuration or CI pipeline. Until the Product Owner approves a toolset, there is no lint command to run. This section will be updated, and tool versions pinned in `pyproject.toml`, once the tools are chosen.
 
 ## Roadmap
 
@@ -69,7 +98,7 @@ All documents are in [docs/](docs/) (current revision v1.1, Draft, 2026-12-05).
 | [QA_TEST_PLAN.md](docs/QA_TEST_PLAN.md) | QA test plan and test cases |
 | [RTM.md](docs/RTM.md) | Requirements traceability matrix |
 | [process/TEAM_CHARTER.md](docs/process/TEAM_CHARTER.md) | Team roles and operating rules (PDF copy included) |
-| [process/handoff-coordination.log](docs/process/handoff-coordination.log) | Agent hand-off and owner-decision log |
+| [process/handoff-coordination_log.md](docs/process/handoff-coordination_log.md) | Agent hand-off and owner-decision log |
 
 ## Team and governance
 
