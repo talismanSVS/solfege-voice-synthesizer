@@ -1,0 +1,5 @@
+# Pinned developer and CI tooling (versions verified 2026-12-08).
+# Project runtime dependencies are not defined yet.
+pytest==9.2.0
+ruff==0.17.6
+pyright==1.1.414

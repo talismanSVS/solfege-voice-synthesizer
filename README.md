@@ -87,7 +87,11 @@ python -m pyright                 # type check
 
 - **Ruff** covers `src/` and `tests/` only (line length 100, Python 3.10 target; rule sets E, W, F, I, B, UP, SIM, N). Documentation is not formatted.
 - **Pyright** runs in `strict` mode for `src/` and `standard` mode for `tests/`. It is configured to use the project virtual environment (`.venv` in the repository root), so create the environment there as shown above; this is how it finds pytest. It needs Node.js; the `pyright` package downloads it on first run.
-- Before submitting work, run the validation checks (`ruff check .`, `ruff format --check .`, `pyright`) and the test suite; all must pass cleanly. `ruff format .` is for fixing formatting, not a check. Tool versions are not pinned yet (they were Ruff 0.17.6 and Pyright 1.1.414 when configured) and will be pinned in `pyproject.toml` with the project dependencies. There is no CI pipeline yet.
+- Before submitting work, run the validation checks (`ruff check .`, `ruff format --check .`, `pyright`) and the test suite; all must pass cleanly. `ruff format .` is for fixing formatting, not a check. Developer tool versions are pinned in [requirements-dev.txt](requirements-dev.txt) (`python -m pip install -r requirements-dev.txt`); project runtime dependencies are not defined yet.
+
+### Continuous integration
+
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs on pushes and pull requests to `main` and `development`. On Ubuntu with Python 3.10 and 3.14 it creates `.venv`, installs `requirements-dev.txt`, then runs `ruff check .`, `ruff format --check .`, `pyright`, and `pytest tests`. All four must pass. The actions are pinned to full commit SHAs (checkout v7.0.1, setup-python v7.1.0, both Node 24 releases), so update them deliberately. Branch protection is in place for `main` and `development`; to make CI merge-blocking, those rules must list the `CI` matrix checks (one per Python version) as required status checks, and code-owner review must be enabled separately for [CODEOWNERS](.github/CODEOWNERS) to be enforced. These are repository settings, not part of the code. Windows runners are not included yet.
 
 ## Roadmap
 

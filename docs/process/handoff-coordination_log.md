@@ -163,3 +163,43 @@ Colin addressed all three findings from the prior review: Pyright now targets th
 **Verification:** Ruff lint passed; Ruff format check passed for all nine Python files; Pyright completed with 0 errors, warnings, or information messages. Functional tests were not rerun in this review.
 
 **Future recommendation:** Pin Ruff and Pyright versions when project dependencies are formalized.
+
+---
+
+# Grace Review — CI Workflow and CODEOWNERS
+
+**Date:** 2026-12-08  
+**Scope:** `.github/workflows/ci.yml`, `.github/CODEOWNERS`, and the README's CI guidance.  
+**Recommendation:** Request changes before relying on this workflow for CI or review enforcement. Review was static; no GitHub Actions run was triggered.
+
+## Findings and recommendations
+
+1. **Update the JavaScript action versions.** The workflow uses `actions/checkout@v4` and `actions/setup-python@v5`, which use the Node 20 runtime. GitHub removed Node 20 from Actions runners on September 23, 2026; these references need Node 24 compatible releases. Update to supported releases (currently checkout v7 and setup-python v7) and preferably pin each to a verified full commit SHA. See [GitHub's Node 20 removal notice](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/), [checkout releases](https://github.com/actions/checkout/releases), [setup-python releases](https://github.com/actions/setup-python/releases), and [GitHub's action security guidance](https://docs.github.com/en/actions/reference/security/secure-use).
+2. **Verify the CODEOWNERS owner.** `.github/CODEOWNERS` assigns `@talismanSVS`. This is valid only if that handle is a GitHub user with write access. If it refers to the organization, use a write-enabled team such as `@talismanSVS/team-name` or the actual Product Owner account. GitHub skips invalid or inaccessible owners; the [CODEOWNERS syntax guide](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) documents the accepted user/team form.
+3. **Verify enforcement details in repository settings.** Tim confirmed branch protection is in place for both `main` and `development`. Confirm those rules require the appropriate matrix CI checks and code-owner approval if that is intended. The README currently calls out CI protection for `main` only; update it to cover both branches and state that code-owner review must be enabled separately.
+
+## Positive observations
+
+- The workflow has read-only `contents` permissions, a 15-minute timeout, a Python 3.10/3.14 matrix, pip caching keyed to `requirements-dev.txt`, and executes the documented lint, format, type, and test checks.
+- Concurrency cancels superseded runs for the same ref, and `fail-fast: false` preserves results from both Python versions.
+
+---
+
+# Grace Final CI Verification
+
+**Date:** 2026-12-08  
+**Scope:** Current `.github/workflows/ci.yml`, pinned action versions, local equivalents of the CI commands, and recorded branch-protection state.  
+**Result:** Local checks pass. Hosted GitHub Actions and repository settings were not independently verified from this workspace.
+
+## Verification results
+
+Ran the workflow's four commands locally on Windows with Python 3.14.2:
+
+- Ruff lint: passed.
+- Ruff format check: passed; all nine Python files are formatted.
+- Pyright: passed with 0 errors, warnings, or informational messages.
+- Pytest: **500 passed**, with one `PytestCacheWarning` about an existing cache path.
+
+The workflow now pins `actions/checkout` and `actions/setup-python` to full SHAs for Node 24 releases, addressing the prior Node 20 compatibility finding. The release SHAs were checked against [checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1) and [setup-python v7.1.0](https://github.com/actions/setup-python/releases/tag/v7.1.0). GitHub's [Node 20 removal notice](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/) records runner removal on September 23, 2026.
+
+Tim confirmed branch protection is in place for both `main` and `development`. I could not verify that the hosted runs pass on Ubuntu for both Python 3.10 and 3.14, or inspect whether the matrix checks and code-owner review are required by those rules. The `CODEOWNERS` owner `@talismanSVS` also remains to be confirmed as a valid user or a write-enabled team; GitHub's [CODEOWNERS documentation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) requires a valid `@username` or `@org/team` owner.
