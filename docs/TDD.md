@@ -1078,6 +1078,13 @@ class FixedDoMapper(SolfegeMapper):
         )
 ```
 
+### 14.2.1 Contract Details (Approved 2026-12-08)
+
+- Module layout: `SolfegeResult` is in `svs.domain.solfege_result`; `SolfegeMapper` and `FixedDoMapper` are in `svs.solfege.mapper`.
+- `SolfegeMapper` is an abstract base class; instantiating it directly raises `TypeError`. `FixedDoMapper.map` returns `SolfegeResult(mapping_mode="fixed_do")` and keeps no state.
+- Until a chromatic mapping is approved (SRS-SOL-004), `FixedDoMapper` shall reject any accidental pitch class (such as `C#`; `NoteParser` normalizes flats to sharps, so `Bb4` arrives as `A#4`) with `SolfegeMappingError`. It shall never return a natural-note syllable for an accidental.
+- An unknown pitch class, or an argument that is not a `MusicalNote`, also raises `SolfegeMappingError`. The error message identifies the offending pitch class or value.
+
 ## 14.3 Future Mapping Strategies
 
 The interface supports:

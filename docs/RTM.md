@@ -509,7 +509,7 @@ The following table maps requirements to the major architectural layers defined 
 | TDD-002 | Note Parsing | SRS-FR-001, SRS-FR-002, SRS-FR-003, SRS-NOTE-001, SRS-NOTE-004 |
 | TDD-003 | Frequency Resolution | SRS-NOTE-002, SRS-NOTE-003, SRS-NOTE-005 |
 | TDD-004 | Solfège Mapper Interface | SRS-SOL-001, SRS-SOL-002, SRS-SOL-003, SRS-SOL-004 |
-| TDD-005 | Fixed-Do Mapper | SRS-SOL-001, SRS-SOL-002 |
+| TDD-005 | Fixed-Do Mapper | SRS-SOL-001, SRS-SOL-002, SRS-SOL-004 |
 | TDD-006 | Phonetic Resolver | SRS-PHON-001, SRS-PHON-002, SRS-PHON-003, SRS-PHON-004 |
 | TDD-007 | Voice Profile Model | SRS-VOICE-001, SRS-VOICE-002, SRS-VOICE-004, SRS-VOICE-005, SRS-VOICE-003, SRS-SYN-002, SRS-SYN-003, SRS-EXP-001, SRS-EXP-002, SRS-EXP-005, SRS-EXP-003 |
 | TDD-008 | Oscillator | SRS-SYN-001, SRS-SYN-002 |

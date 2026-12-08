@@ -203,3 +203,52 @@ Ran the workflow's four commands locally on Windows with Python 3.14.2:
 The workflow now pins `actions/checkout` and `actions/setup-python` to full SHAs for Node 24 releases, addressing the prior Node 20 compatibility finding. The release SHAs were checked against [checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1) and [setup-python v7.1.0](https://github.com/actions/setup-python/releases/tag/v7.1.0). GitHub's [Node 20 removal notice](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/) records runner removal on September 23, 2026.
 
 Tim confirmed branch protection is in place for both `main` and `development`. I could not verify that the hosted runs pass on Ubuntu for both Python 3.10 and 3.14, or inspect whether the matrix checks and code-owner review are required by those rules. The `CODEOWNERS` owner `@talismanSVS` also remains to be confirmed as a valid user or a write-enabled team; GitHub's [CODEOWNERS documentation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) requires a valid `@username` or `@org/team` owner.
+
+---
+
+# Grace Review — SolfegeMapper Tests
+
+**Date:** 2026-12-08  
+**Scope:** Colin's `tests/unit/test_solfege_mapper.py`, reviewed against QA cases TC-SOL-001–005 and SRS-SOL-001–004.  
+**Recommendation:** Request one correction before approving the test suite; the other cases provide broad coverage of the mapped behaviors. Review was static; no mapper implementation exists yet, so the tests were not run.
+
+## Finding
+
+**Incorrect natural-note count in TC-SOL-003 test.** `test_sol_003_every_natural_midi_note_maps_by_pitch_class` expects 76 natural notes and comments that MIDI 0–127 contains 52 sharps. In fact, the 128-note range contains 53 sharp pitch classes and 75 natural notes: ten complete octaves (50 sharps) plus three sharps from MIDI 120–127. Change the assertion to `natural_count == 75` and the comment to `128 MIDI notes minus 53 sharps`.
+
+## Coverage review and recommendations
+
+- TC-SOL-001 covers all seven Fixed-Do syllables, complete pitch-class coverage, the result type, and result immutability.
+- TC-SOL-002 and TC-SOL-003 exercise octave independence and natural pitch-class mapping over the supported MIDI range.
+- TC-SOL-004 checks accidental rejection, identifiable domain errors, invalid inputs, and recovery after an error. The rejection expectation is consistent with the canonical error definition for unsupported accidentals before chromatic support.
+- TC-SOL-005 exercises the abstract interface, FixedDoMapper substitutability, a replacement strategy, and stateless behavior; this gives useful evidence for SRS-SOL-003's extension path.
+- Keep `mapping_mode == "fixed_do"` and the assumed module paths as explicit contract decisions in TDD/specs, since they are not fully fixed by the SRS/QA text alone.
+
+---
+
+# Owner Decision — SolfegeMapper Contract
+
+**Date:** 2026-12-08  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved the SolfegeMapper module paths (`svs.domain.solfege_result`, `svs.solfege.mapper`) and rejection of accidentals with `SolfegeMappingError` until a chromatic convention is approved, as recommended in Grace's test review.  
+**Applied:** Colin corrected the natural-note count (75) in `tests/unit/test_solfege_mapper.py`. Chuck recorded the contract in `docs/TDD.md` (14.2.1), `docs/SRS.md` (SRS-SOL-004), and `docs/RTM.md` (TDD-005). Carl implemented `SolfegeMappingError`, `SolfegeResult`, `SolfegeMapper`, and `FixedDoMapper`. Ruff, Pyright, and 606 tests pass.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Final Verification — SolfegeMapper
+
+**Date:** 2026-12-08  
+**Scope:** Approved SolfegeMapper contract, implementation, tests, and linked requirements.  
+**Result:** Accepted. The reviewed correction is present and the implementation meets the approved mapping behavior by inspection.
+
+## Verification results
+
+On Windows with Python 3.14.2:
+
+- `pytest tests`: **606 passed**, with one non-failing `PytestCacheWarning` about an existing cache path.
+- Ruff lint: passed.
+- Ruff format check: passed; all 13 Python files are formatted.
+- Pyright: passed with 0 errors, warnings, or informational messages.
+
+The corrected TC-SOL-003 expectation counts 75 natural notes and 53 sharps across MIDI 0–127. Tests cover all natural pitch classes, octave independence, accidental rejection with `SolfegeMappingError`, invalid inputs, error recovery, immutable results, and mapper interface substitutability. The module paths, fixed-do mode, and pre-chromatic rejection behavior are recorded in the TDD/SRS and owner decision.

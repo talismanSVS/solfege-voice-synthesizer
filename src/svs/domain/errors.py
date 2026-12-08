@@ -15,3 +15,7 @@ class InvalidNoteError(ValidationError):
 
 class ConfigurationError(SVSError):
     """A configuration value is invalid."""
+
+
+class SolfegeMappingError(SVSError):
+    """A note cannot be mapped to a Solfege syllable (includes unsupported accidentals)."""

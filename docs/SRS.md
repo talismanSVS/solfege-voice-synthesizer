@@ -846,6 +846,8 @@ A# → Li
 
 The exact chromatic convention shall be configurable.
 
+Until a chromatic convention is approved, the Fixed-Do mapper shall reject accidental notes with a `SolfegeMappingError` and shall not map them to a natural-note syllable.
+
 ## 17.3 Movable Do
 
 ### SRS-SOL-005: Future Movable Do Support
