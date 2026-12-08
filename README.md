@@ -101,21 +101,21 @@ python -m pyright                 # type check
 
 All documents are in [docs/](docs/) (current revision v1.1, Draft, 2026-12-05).
 
-| Document | Purpose |
-|---|---|
-| [CD.md](docs/CD.md) | **Canonical definitions**: voice-profile schema/units, `PhoneticEvent`, exception tree, formant baseline. Wins over any conflicting document |
-| [PRD.md](docs/PRD.md) | Product requirements, MVP definition, roadmap, release plan |
-| [SRS.md](docs/SRS.md) | Software requirements specification |
-| [SAD.md](docs/SAD.md) | Software architecture |
-| [TDD.md](docs/TDD.md) | Technical design |
-| [TSD.md](docs/TSD.md) | Technical specifications (tooling, dependencies) |
-| [SPV_Spec.md](docs/SPV_Spec.md) | Solfège phoneme and vowel specification |
-| [VPC_Spec.md](docs/VPC_Spec.md) | Voice-profile configuration specification |
-| [QMP.md](docs/QMP.md) | Quality management plan |
-| [QA_TEST_PLAN.md](docs/QA_TEST_PLAN.md) | QA test plan and test cases |
-| [RTM.md](docs/RTM.md) | Requirements traceability matrix |
-| [process/TEAM_CHARTER.md](docs/process/TEAM_CHARTER.md) | Team roles and operating rules (PDF copy included) |
-| [process/handoff-coordination_log.md](docs/process/handoff-coordination_log.md) | Agent hand-off and owner-decision log |
+| Document                                                                       | Purpose                                                                                                                                              |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [CD.md](docs/CD.md)                                                             | **Canonical definitions**: voice-profile schema/units, `PhoneticEvent`, exception tree, formant baseline. Wins over any conflicting document |
+| [PRD.md](docs/PRD.md)                                                           | Product requirements, MVP definition, roadmap, release plan                                                                                          |
+| [SRS.md](docs/SRS.md)                                                           | Software requirements specification                                                                                                                  |
+| [SAD.md](docs/SAD.md)                                                           | Software architecture                                                                                                                                |
+| [TDD.md](docs/TDD.md)                                                           | Technical design                                                                                                                                     |
+| [TSD.md](docs/TSD.md)                                                           | Technical specifications (tooling, dependencies)                                                                                                     |
+| [SPV_Spec.md](docs/SPV_Spec.md)                                                 | Solfège phoneme and vowel specification                                                                                                             |
+| [VPC_Spec.md](docs/VPC_Spec.md)                                                 | Voice-profile configuration specification                                                                                                            |
+| [QMP.md](docs/QMP.md)                                                           | Quality management plan                                                                                                                              |
+| [QA_TEST_PLAN.md](docs/QA_TEST_PLAN.md)                                         | QA test plan and test cases                                                                                                                          |
+| [RTM.md](docs/RTM.md)                                                           | Requirements traceability matrix                                                                                                                     |
+| [process/TEAM_CHARTER.md](docs/process/TEAM_CHARTER.md)                         | Team roles and operating rules (PDF copy included)                                                                                                   |
+| [process/handoff-coordination_log.md](docs/process/handoff-coordination_log.md) | Agent hand-off and owner-decision log                                                                                                                |
 
 ## Team and governance
 

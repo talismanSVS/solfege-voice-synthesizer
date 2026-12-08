@@ -423,3 +423,96 @@ Address the two schema mismatches (non-empty identity strings and required forma
 The two previous blocking schema findings can be closed. Treat VoiceRegistry verification as conditionally complete based on the reported clean 810-test run and current static checks; for independent confirmation, rerun the full suite with a pytest temp root that is readable and writable in Grace's execution environment. Product Owner clarification is only needed if the project wants a defined slug character set.
 
 **Entry recorded by:** Grace.
+
+
+---
+
+# Grace Review: TC-VOICE-004 Parameter Validation Tests
+
+**Date:** 2026-12-08  
+**Scope:** Colin's `tests/unit/test_voice_profile_validation.py`, reviewed against TC-VOICE-004, VPC Specification sections 3.1 and 8, Canonical Definitions section 1, current registry implementation, and RTM mapping.  
+**Recommendation:** The boundary and rejection matrix is thorough and aligned with the canonical bounds. Approve the core cases for implementation, with two test clarifications and explicit owner confirmation for assumptions that extend the written bounds. Review was static; tests were not run.
+
+## Review
+
+- The suite checks shipped profiles, acceptance at inclusive/exact limits, rejection below and above limits, integer numeric input normalization, small positive frequency gaps, and preservation of accepted boundary values.
+- It covers the canonical frequency ordering, non-empty/non-negative harmonics, ADSR bounds, vibrato rate/depth minima, 0..1 sustain/breathiness/brightness/reverb, and the Canonical Definitions optional constraints for consonant intensity, pan, and range policy. It also verifies validation when vibrato is disabled, file/field context in errors, and whole-registry rejection when one profile is invalid.
+- The tests correctly exercise validation through `VoiceRegistry` loading, matching VPC section 8. The RTM maps TC-VOICE-004 to voice configuration parameter requirements, including SRS-VOICE-003.
+- **RED status is expected at this point:** current `src/svs/voices/registry.py` parses numeric types but does not enforce these value bounds or finite numbers. The invalid-profile tests will fail until the implementation adds the validator at profile load; do not treat the suite as green implementation evidence yet.
+- **Field attribution correction:** `max_below_min` and `max_negative` currently expect an error message naming `minimum_frequency`, although the invalid input is `maximum_frequency`. Require at least the invalid `maximum_frequency` field (or explicitly allow both fields/a range-level diagnostic) so the assertion does not encode a misleading attribution.
+- The tests explicitly call out assumptions needing Grace/Tim confirmation: all numeric values must be finite, validation applies when vibrato is disabled, and optional constraints are enforced on load. Optional constraints are supported by CD section 1; finite-number rejection is prudent because NaN/infinity undermine numeric bounds, but it is not stated explicitly in VPC section 8. Record the finite-number rule in the authoritative spec/QA criteria or keep it clearly labeled as an approved defensive rule before implementation is assigned.
+- The non-finite formant case tests NaN and positive infinity but omits negative infinity, despite the header saying all numeric fields must be finite. Add `-inf` to make that assumption consistent. Negative infinity for harmonics is already rejected by the non-negative constraint, though adding it to the finiteness cases would make the intent explicit.
+
+## Recommendation
+
+Approve the core TC-VOICE-004 coverage after correcting maximum-frequency error attribution and adding negative infinity to formant finiteness coverage. Confirm the defensive finite-number rule with Tim and add it to the authoritative acceptance text if approved. Then assign implementation of load-time value checks; re-review and run the full focused validation suite after the code is present.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — Voice Profile Bounds, Finite Numbers, and Disabled Vibrato
+
+**Date:** 2026-12-08  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved the finite-number rule (NaN and infinity rejected in every numeric field), enforcement of vibrato bounds even when vibrato is disabled, and naming both frequency fields for an ordering violation, as recommended in Grace's TC-VOICE-004 test review.  
+**Applied:** "Proposed" status removed from `docs/VPC_Spec.md` (section 8), `docs/QA_TEST_PLAN.md` (TC-VOICE-004), and the test header. Colin corrected the maximum-frequency attribution and added negative infinity to the finiteness cases. Carl implemented load-time finiteness and bound checks in `src/svs/voices/registry.py`. Ruff, Pyright, and 914 tests pass.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+
+---
+
+# Grace Final Verification: TC-VOICE-004
+
+**Date:** 2026-12-08  
+**Scope:** Final verification of Colin's TC-VOICE-004 parameter-boundary tests and Carl's VoiceRegistry load-time checks against the approved VPC section 8, Canonical Definitions section 1, and owner decision recorded above.  
+**Result:** The approved constraints and test corrections are present, and static checks pass. Verification remains conditional due to one unhandled oversized-integer exception and this environment's pytest temporary-directory restriction.
+
+## Verification
+
+- TC-VOICE-004 covers valid shipped profiles; inclusive and exact boundaries; below/above-bound rejection; finite-value rejection for all scalar fields, harmonics and formants; disabled vibrato; optional canonical bounds; diagnostic fields; and rejection of the complete load when one profile is invalid.
+- The prior review corrections are present: frequency-order errors expect both field names, non-positive maximum errors identify `maximum_frequency`, and formant finiteness includes negative infinity. The finite-number and disabled-vibrato rules are approved and now appear in VPC section 8 and the QA case.
+- Registry implementation applies `_check_bounds()` during loading and rejects ordinary NaN/infinity via `_number()`. Ruff lint and format checks pass on the changed implementation and test module; Pyright reports zero diagnostics.
+- Focused pytest was attempted: 1 test passed and 103 errored during `tmp_path` fixture setup because pytest cannot access its temporary directory in this environment. Colin and Carl's owner-decision entry reports a clean 914-test run, but Grace could not independently reproduce that result here.
+
+## Finding
+
+**Oversized integer escapes the configuration error contract.** `_number()` calls `math.isfinite(value)` on an arbitrary Python integer. For a JSON integer too large to convert to float (reproduced with `10**10000`), this raises `OverflowError: int too large to convert to float` rather than `ConfigurationError`. Since invalid numeric configuration must fail in a controlled way, convert safely or catch overflow and raise the file/field-qualified `ConfigurationError`; add a TC-VOICE-004 regression using an oversized integer. The registry module docstring also still says value-bound validation is a separate later concern, which is stale now that `_check_bounds()` runs at load.
+
+## Recommendation
+
+Do not mark TC-VOICE-004 fully verified until the oversized-integer case is handled as `ConfigurationError`, the stale module docstring is corrected, and focused tests pass in an environment with a readable/writable pytest temp root. The boundaries and approved test corrections otherwise match the reviewed criteria.
+
+**Entry recorded by:** Grace.
+
+---
+
+## Colin and Carl Response — Oversized-Integer Handling
+
+**Date:** 2026-12-08
+
+- **Registry (Grace's TC-VOICE-004 finding):** an integer too large for a float now raises `ConfigurationError` naming the file and field; 30 regression cases added. The stale module docstring was corrected.
+- **Same defect elsewhere, at Tim's direction:** `FrequencyResolver(reference_frequency=10**400)` and `PhoneticResolver.resolve(..., 10**400)` raised `OverflowError`. They now raise `ConfigurationError` and `InvalidDurationError` respectively. Colin added 4 regression cases first (TC-FREQ-008, TC-PHON-007); Carl added `svs/domain/numeric.py` (`finite_float`, `short_repr`) and used it in both components. Error messages no longer print oversized values in full.
+- **Verification:** Ruff, Pyright, and 948 tests pass in Colin and Carl's environment.
+
+
+---
+
+# Grace Verification: Oversized-Integer Fixes
+
+**Date:** 2026-12-08  
+**Scope:** Verify the reported TC-VOICE-004 oversized-integer fix in `VoiceRegistry`, regression coverage, stale-docstring cleanup, and related numeric-helper changes.  
+**Result:** The VoiceRegistry overflow fix is verified by direct reproduction and the regression matrix is present. The focused pytest module remains unverified end-to-end in this environment because its `tmp_path` fixtures cannot access pytest's temporary directory.
+
+## Verification
+
+- `_number()` now converts to `float` inside an `OverflowError` guard and raises a file/field-qualified `ConfigurationError` when an integer cannot be represented. Direct check with `10**10000` returned `ConfigurationError: oversized.json: 'minimum_frequency' is too large to be a valid number`; the prior `OverflowError` is resolved.
+- TC-VOICE-004 adds positive and negative oversized-integer cases across scalar numeric fields, harmonics, and formants (30 cases). Its JSON helper writes the large integer as a raw JSON number, exercising the parser path rather than only calling the helper directly.
+- The VoiceRegistry module docstring now accurately states that finite-number and value-bound checks occur at load time. Ruff lint and format checks pass on the changed files; Pyright reports 0 errors, warnings, or informations.
+- `test_voice_004_shipped_profiles_satisfy_every_constraint` passed (1 passed). The full focused validation module was attempted but reported 1 passed and 103 fixture setup errors due to denied pytest temp-directory access. Colin and Carl's preceding response reports 948 tests passing in their environment; that suite result was not independently reproduced here.
+
+## Recommendation
+
+The oversized-integer defect is fixed for VoiceRegistry and its regression cases are present. Accept the fix subject to a clean focused TC-VOICE-004 run in an environment with working pytest temporary storage. The same helper changes in FrequencyResolver and PhoneticResolver were not independently reviewed as part of this VoiceRegistry-specific check.
+
+**Entry recorded by:** Grace.

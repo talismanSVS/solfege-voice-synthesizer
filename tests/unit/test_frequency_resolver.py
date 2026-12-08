@@ -279,3 +279,10 @@ def test_freq_008_configuration_error_belongs_to_documented_tree():
     from svs.domain.errors import SVSError
 
     assert issubclass(ConfigurationError, SVSError)
+
+
+# Integers too large to convert to a float must fail in a controlled way.
+@pytest.mark.parametrize("huge", [10**400, -(10**400)], ids=["positive", "negative"])
+def test_freq_008_oversized_integer_rejected_as_configuration_error(huge):
+    with pytest.raises(ConfigurationError):
+        FrequencyResolver(reference_frequency=huge)

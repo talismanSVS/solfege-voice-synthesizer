@@ -9,10 +9,8 @@ SRS-NOTE-005). The reference is fixed at construction.
 # checks on annotated parameters are intentional.
 # pyright: reportUnnecessaryIsInstance=false
 
-import math
-from numbers import Real
-
 from svs.domain.errors import ConfigurationError, InvalidNoteError
+from svs.domain.numeric import finite_float, short_repr
 
 MIN_MIDI = 0
 MAX_MIDI = 127
@@ -25,20 +23,16 @@ class FrequencyResolver:
     A4_MIDI = 69
 
     def __init__(self, reference_frequency: float = DEFAULT_REFERENCE_FREQUENCY) -> None:
-        if (
-            isinstance(reference_frequency, bool)
-            or not isinstance(reference_frequency, Real)
-            or not math.isfinite(reference_frequency)
-            or not (
-                self.MIN_REFERENCE_FREQUENCY <= reference_frequency <= self.MAX_REFERENCE_FREQUENCY
-            )
+        number = finite_float(reference_frequency)
+        if number is None or not (
+            self.MIN_REFERENCE_FREQUENCY <= number <= self.MAX_REFERENCE_FREQUENCY
         ):
             raise ConfigurationError(
                 f"Reference frequency must be a number from "
                 f"{self.MIN_REFERENCE_FREQUENCY} to {self.MAX_REFERENCE_FREQUENCY} Hz, "
-                f"got {reference_frequency!r}"
+                f"got {short_repr(reference_frequency)}"
             )
-        self._reference_frequency = float(reference_frequency)
+        self._reference_frequency = number
 
     @property
     def reference_frequency(self) -> float:

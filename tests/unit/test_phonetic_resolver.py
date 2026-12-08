@@ -302,3 +302,10 @@ def test_phon_007_error_belongs_to_documented_tree():
 
 def test_phon_007_integer_duration_accepted(resolver):
     assert resolver.resolve(solfege("Do"), 2).duration_seconds == 2
+
+
+# Integers too large to convert to a float must fail in a controlled way.
+@pytest.mark.parametrize("huge", [10**400, -(10**400)], ids=["positive", "negative"])
+def test_phon_007_oversized_integer_duration_rejected(resolver, huge):
+    with pytest.raises(InvalidDurationError):
+        resolver.resolve(solfege("Do"), huge)

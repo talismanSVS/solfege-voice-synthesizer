@@ -1431,6 +1431,7 @@ Sol at 0.05 s; Do at 0.02 s; every syllable at 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 
 
 - All values conform to documented parameter constraints.
 - Invalid profile configurations are rejected.
+- Approved (Product Owner, 2026-12-08): non-finite numbers (NaN, infinity) are rejected in every numeric field, vibrato bounds are enforced even when vibrato is disabled, and a frequency-ordering violation names both frequency fields.
 
 ### TC-VOICE-005 — Verify Voice Range Acceptance
 

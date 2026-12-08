@@ -2,8 +2,9 @@
 
 The registry reads every ``*.json`` file in a directory at construction. Any
 invalid file raises ``ConfigurationError`` naming the file, and one bad file
-rejects the whole load. Value-bound validation (for example minimum below
-maximum) is a separate, later concern.
+rejects the whole load. Numeric fields must be finite, and the value bounds
+from VPC_Spec section 8 (for example minimum frequency below maximum) are
+enforced at load time.
 """
 
 # Public methods validate untyped runtime input, so isinstance checks on
@@ -11,6 +12,7 @@ maximum) is a separate, later concern.
 # pyright: reportUnnecessaryIsInstance=false
 
 import json
+import math
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast
@@ -46,7 +48,14 @@ def _number(value: Any, name: str, file: str) -> float:
     # bool is an int subclass but is not a valid number here.
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise _fail(file, f"'{name}' must be a number, got {value!r}")
-    return float(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        # An integer too large to represent as a float.
+        raise _fail(file, f"'{name}' is too large to be a valid number") from None
+    if not math.isfinite(number):
+        raise _fail(file, f"'{name}' must be a finite number, got {value!r}")
+    return number
 
 
 def _boolean(value: Any, name: str, file: str) -> bool:
@@ -68,6 +77,56 @@ def _number_list(value: Any, name: str, file: str) -> list[float]:
 
 
 _VOWELS = ("a", "e", "i", "o")
+
+
+_RANGE_POLICIES = ("strict", "octave_shift", "pitch_clamp")
+
+
+def _check_bounds(profile: VoiceProfile, file: str) -> None:
+    """Enforce the VPC_Spec section 8 / Canonical Definitions section 1 bounds."""
+    if not profile.minimum_frequency > 0:
+        raise _fail(file, "'minimum_frequency' must be greater than 0")
+    if not profile.minimum_frequency < profile.maximum_frequency:
+        raise _fail(file, "'minimum_frequency' must be less than 'maximum_frequency'")
+    if not profile.harmonic_profile:
+        raise _fail(file, "'harmonics' must not be empty")
+    if any(weight < 0 for weight in profile.harmonic_profile):
+        raise _fail(file, "'harmonics' values must be 0 or greater")
+
+    non_negative = {
+        "adsr.attack_seconds": profile.attack_seconds,
+        "adsr.decay_seconds": profile.decay_seconds,
+        "adsr.release_seconds": profile.release_seconds,
+        "vibrato.depth": profile.vibrato_depth,
+        "consonant_intensity": profile.consonant_intensity,
+    }
+    for name, value in non_negative.items():
+        if value < 0:
+            raise _fail(file, f"'{name}' must be 0 or greater, got {value!r}")
+
+    if not profile.vibrato_rate_hz > 0:
+        raise _fail(
+            file, f"'vibrato.rate_hz' must be greater than 0, got {profile.vibrato_rate_hz!r}"
+        )
+
+    unit_range = {
+        "adsr.sustain_level": profile.sustain_level,
+        "breathiness": profile.breathiness,
+        "brightness": profile.brightness,
+        "reverb_amount": profile.reverb_amount,
+    }
+    for name, value in unit_range.items():
+        if not 0 <= value <= 1:
+            raise _fail(file, f"'{name}' must be between 0 and 1, got {value!r}")
+
+    if not -1 <= profile.pan <= 1:
+        raise _fail(file, f"'pan' must be between -1 and 1, got {profile.pan!r}")
+    if profile.range_policy not in _RANGE_POLICIES:
+        raise _fail(
+            file,
+            f"'range_policy' must be one of {', '.join(_RANGE_POLICIES)}, "
+            f"got {profile.range_policy!r}",
+        )
 
 
 def _parse_profile(raw: Any, file: str) -> VoiceProfile:
@@ -143,6 +202,7 @@ class VoiceRegistry:
             except (OSError, ValueError) as error:
                 raise _fail(path.name, f"cannot read profile: {error}") from error
             profile = _parse_profile(raw, path.name)
+            _check_bounds(profile, path.name)
             if profile.voice_id in profiles:
                 raise _fail(path.name, f"duplicate voice_id {profile.voice_id!r}")
             profiles[profile.voice_id] = profile

@@ -10,10 +10,8 @@ consonant category, scaled proportionally so that onset + ending never exceeds
 # annotated parameters are intentional.
 # pyright: reportUnnecessaryIsInstance=false
 
-import math
-from numbers import Real
-
 from svs.domain.errors import InvalidDurationError, PhoneticResolutionError
+from svs.domain.numeric import finite_float, short_repr
 from svs.domain.phonetic_event import PhoneticEvent
 from svs.domain.solfege_result import SolfegeResult
 
@@ -54,20 +52,17 @@ class PhoneticResolver:
         parts = _DECOMPOSITION.get(solfege.syllable)
         if parts is None:
             raise PhoneticResolutionError(f"Unsupported syllable: {solfege.syllable!r}")
-        if (
-            isinstance(duration_seconds, bool)
-            or not isinstance(duration_seconds, Real)
-            or not math.isfinite(duration_seconds)
-            or duration_seconds <= 0
-        ):
+        total = finite_float(duration_seconds)
+        if total is None or total <= 0:
             raise InvalidDurationError(
-                f"Duration must be a positive finite number of seconds, got {duration_seconds!r}"
+                "Duration must be a positive finite number of seconds, "
+                f"got {short_repr(duration_seconds)}"
             )
 
         onset, vowel, ending = parts
-        onset_seconds = _consonant_duration(onset, duration_seconds)
-        ending_seconds = _consonant_duration(ending, duration_seconds) if ending else 0.0
-        limit = _MAX_CONSONANT_SHARE * duration_seconds
+        onset_seconds = _consonant_duration(onset, total)
+        ending_seconds = _consonant_duration(ending, total) if ending else 0.0
+        limit = _MAX_CONSONANT_SHARE * total
         if onset_seconds + ending_seconds > limit:
             scale = limit / (onset_seconds + ending_seconds)
             onset_seconds *= scale
@@ -78,7 +73,7 @@ class PhoneticResolver:
             onset=onset,
             vowel=vowel,
             ending=ending,
-            duration_seconds=duration_seconds,
+            duration_seconds=total,
             onset_duration_seconds=onset_seconds,
             ending_duration_seconds=ending_seconds,
         )
