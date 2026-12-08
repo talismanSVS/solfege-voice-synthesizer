@@ -899,6 +899,10 @@ The parser shall:
 - Calculate frequency.
 - Return a normalized `MusicalNote`.
 
+Normalization (SRS-NOTE-004): the parser shall derive every `MusicalNote` from its MIDI number and use a canonical sharp spelling, so flat and octave-crossing spellings convert without changing pitch (`Db4` → `C#4`, `Bb3` → `A#3`, `Cb4` → `B3`, `B#3` → `C4`). Parsing is case-sensitive and accepts scientific pitch notation only (`Do4` is rejected).
+
+A MIDI-domain entry point, `NoteParser.from_midi(midi_number: int) -> MusicalNote`, accepts integers 0–127 (booleans are rejected) and raises `InvalidNoteError` otherwise.
+
 ## 12.2 Parsing Flow
 
 "C4"

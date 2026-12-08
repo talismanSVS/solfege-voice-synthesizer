@@ -2,17 +2,24 @@
 
 Covers TC-NOTE-001 .. TC-NOTE-006.
 
-TDD status: RED. These tests are written before any implementation exists.
+TDD status: GREEN. NoteParser is implemented in src/svs/domain/ and all
+tests pass.
 
-Interface assumed (TDD section 11.1 / 12.1, CD section 3). Items marked
-ASSUMPTION are not fixed by the specs and need Grace/Tim confirmation:
+Interface (TDD section 11.1 / 12.1, CD section 3):
 
     svs.domain.musical_note.MusicalNote   frozen dataclass:
         midi_number, note_name, pitch_class, octave, frequency
     svs.domain.note_parser.NoteParser
         parse(value: str) -> MusicalNote          (TDD 12.1)
-        from_midi(midi_number: int) -> MusicalNote  # ASSUMPTION: MIDI-domain entry point name
+        from_midi(midi_number: int) -> MusicalNote
+            MIDI-domain entry point (not named in the TDD; Product Owner
+            to confirm the name).
     svs.domain.errors.InvalidNoteError < ValidationError < SVSError   (CD 3)
+
+Normalization rule (implemented; SRS-NOTE-004 leaves it to implementation):
+every note is spelled with sharps, derived from its MIDI number, so "Db4"
+becomes "C#4" and "Cb4" becomes "B3". Pending Product Owner approval to
+record this in the SRS/TDD.
 
 Conventions: scientific pitch notation, C4 = MIDI 60, A4 = 440 Hz (CD 5).
 """
@@ -180,8 +187,16 @@ def test_note_006_enharmonic_spellings_share_pitch(parser):
     assert sharp.midi_number == flat.midi_number == 61
     assert sharp.octave == flat.octave == 4
     assert sharp.frequency == pytest.approx(flat.frequency)
-    # Which spelling is canonical is undecided (SRS-NOTE-004: "documented
-    # during implementation"), so only the pitch-bearing fields are compared.
+
+
+def test_note_006_canonical_spelling_is_sharp(parser):
+    assert parser.parse("Db4").note_name == "C#4"
+    assert parser.parse("Db4").pitch_class == "C#"
+    assert parser.parse("Bb3").note_name == "A#3"
+    assert parser.parse("F#4").note_name == "F#4"
+    # Octave follows the pitch, not the written digit.
+    assert parser.parse("Cb4").note_name == "B3"
+    assert parser.parse("B#3").note_name == "C4"
 
 
 def test_note_006_octave_boundary_spelling(parser):
@@ -191,7 +206,9 @@ def test_note_006_octave_boundary_spelling(parser):
     assert parser.parse("B#3").midi_number == 60
 
 
-@pytest.mark.parametrize("alias", ["C4#", "C-sharp4", "Csharp4", "Do4", "c4 "])
+@pytest.mark.parametrize(
+    "alias", ["C4#", "C-sharp4", "Csharp4", "Do4", "c4 ", "c4", "a4", "db4", "F#4 ", "BB3"]
+)
 def test_note_006_unsupported_aliases_rejected(parser, alias):
     with pytest.raises(InvalidNoteError):
         parser.parse(alias)

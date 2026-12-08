@@ -1,0 +1,13 @@
+"""SVS exception tree (CD section 3). Only the members needed so far are defined."""
+
+
+class SVSError(Exception):
+    """Base class for all SVS errors."""
+
+
+class ValidationError(SVSError):
+    """Input failed validation."""
+
+
+class InvalidNoteError(ValidationError):
+    """A note name or MIDI number is not valid."""

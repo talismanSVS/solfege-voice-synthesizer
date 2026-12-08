@@ -892,7 +892,17 @@ Db4
 
 A4
 
-Enharmonic normalization behavior shall be documented during implementation.
+Enharmonic normalization: every accepted note shall be normalized to a canonical sharp spelling derived from its MIDI number. Flat spellings and octave-crossing spellings shall be converted without changing pitch. Examples:
+
+Db4 → C#4
+
+Bb3 → A#3
+
+Cb4 → B3
+
+B#3 → C4
+
+Note names are case-sensitive, and only scientific pitch notation is accepted (for example, `Do4` is rejected).
 
 # 19. Vocal Synthesis Requirements
 

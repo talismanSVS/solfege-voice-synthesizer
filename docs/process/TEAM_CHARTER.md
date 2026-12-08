@@ -88,7 +88,7 @@ Independent technical and quality review loses its value when agents default to 
 | Record Type | Location | Maintained By |
 | :--- | :--- | :--- |
 | Review reports and progress notes | `~/prj-scratch/` (outside repository) | Gayle and Grace |
-| Owner decisions log | Latest review report, `docs/process/handoff-coordination.log` | Gayle |
+| Owner decisions log | Latest review report, `docs/process/handoff-coordination_log.md` | Gayle |
 | Approved product & technical specifications | Repository documentation (e.g., `docs/PRD.md`, `docs/SRS.md`, `docs/TDD.md`) | Carl, Chuck, Chris, or Colin (by assignment) |
 | Project Team Charter | `docs/process/TEAM_CHARTER.md` | Chris (by assignment); Tim approves changes |
 

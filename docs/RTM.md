@@ -503,8 +503,8 @@ The following table maps requirements to the major architectural layers defined 
 
 | TDD ID | Technical Design | Related Requirements |
 |---|---|---|
-| TDD-001 | Musical Note Domain Model | SRS-FR-001, SRS-FR-002, SRS-FR-003, SRS-NOTE-001, SRS-NOTE-002, SRS-NOTE-003, SRS-COMP-002, SRS-MIDI-003 |
-| TDD-002 | Note Parsing | SRS-FR-001, SRS-FR-002, SRS-FR-003, SRS-NOTE-001 |
+| TDD-001 | Musical Note Domain Model | SRS-FR-001, SRS-FR-002, SRS-FR-003, SRS-NOTE-001, SRS-NOTE-002, SRS-NOTE-003, SRS-NOTE-004, SRS-COMP-002, SRS-MIDI-003 |
+| TDD-002 | Note Parsing | SRS-FR-001, SRS-FR-002, SRS-FR-003, SRS-NOTE-001, SRS-NOTE-004 |
 | TDD-003 | Frequency Resolution | SRS-NOTE-002, SRS-NOTE-003 |
 | TDD-004 | Solfège Mapper Interface | SRS-SOL-001, SRS-SOL-002, SRS-SOL-003, SRS-SOL-004 |
 | TDD-005 | Fixed-Do Mapper | SRS-SOL-001, SRS-SOL-002 |
@@ -720,6 +720,7 @@ WAV / Playback Output
 | TC-NOTE-001 | Note-name parser | SRS-FR-002 |
 | TC-NOTE-006 | Octave parser | SRS-FR-003 |
 | TC-NOTE-003, TC-NOTE-004, TC-NOTE-005 | MIDI parser | SRS-NOTE-001 |
+| TC-NOTE-006 | Canonical sharp-spelling normalization | SRS-NOTE-004 |
 | TC-NOTE-002 | Input validator | SRS-FR-002 |
 | TC-FREQ-001, TC-FREQ-002, TC-FREQ-003, TC-FREQ-004, TC-FREQ-005 | Frequency resolver | SRS-NOTE-002, SRS-NOTE-003 |
 | TC-FREQ-001 | A4 frequency | SRS-NOTE-002 |
@@ -2304,7 +2305,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-NOTE-001 | MIDI Range | TC-NOTE-003, TC-NOTE-004, TC-NOTE-005 | Covered |
 | SRS-NOTE-002 | Frequency Calculation | TC-FREQ-001, TC-FREQ-002, TC-FREQ-003, TC-FREQ-004, TC-FREQ-005, TC-FREQ-006 | Covered |
 | SRS-NOTE-003 | Frequency Precision | TC-FREQ-001, TC-FREQ-002, TC-FREQ-003, TC-FREQ-004, TC-FREQ-005 | Covered |
-| SRS-NOTE-004 | Note Name Resolution | TC-NOTE-006 | Covered |
+| SRS-NOTE-004 | Note Name Resolution (canonical sharp spelling) | TC-NOTE-006 | Covered |
 | SRS-SYN-001 | Fundamental Frequency | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005, TC-VOC-003 | Covered |
 | SRS-SYN-002 | Harmonic Content | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005 | Covered |
 | SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003 | Covered |
