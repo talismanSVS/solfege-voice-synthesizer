@@ -663,3 +663,96 @@ Do not mark the immutability portion fully verified until the bypass is addresse
 Accept the AudioBuffer read-only sample behavior; the prior finding is closed. This follow-up verifies the mutability correction and focused AudioBuffer suite only; it does not claim a full-project test or hosted CI rerun.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Grace Review — SineOscillator Tests
+
+**Date:** 2026-12-09  
+**Scope:** `tests/unit/test_sine_oscillator.py` reviewed against QA Test Plan TC-OSC-001/002, SRS-SYN-001/002/005, TSD section 21, SAD section 17.3, and the project floating-point guidance in QA Test Plan section 7.3.  
+**Recommendation:** Request contract approval and one tolerance/traceability correction before implementation. Review was static; the test module states that `svs.synthesis.oscillator` and its implementation do not yet exist, so tests were not run.
+
+## Review
+
+The proposed tests provide broad coverage for mono output metadata, frame counts, finite/non-empty samples, dominant frequency, direct sine-formula agreement, amplitude scaling, phase offsets, within-event continuity, deterministic repeated calls, and invalid input handling. The parameter sets cover multiple sample rates and frequencies, including values near Nyquist.
+
+## Findings and recommendations
+
+1. **The public contract is still provisional.** The test header says the API and six design choices await Grace review and Tim approval, but these requirements are not established by the cited SRS/TSD interface text. In particular, confirm the module/API and return type; duration-to-frame rounding and zero-frame behavior; whether each call restarts at the supplied phase or preserves phase across calls; amplitude range `[0, 1]`; Nyquist rejection and its error type; and validation/error types for frequency, duration, amplitude, phase, and sample rate. Record approved choices in TDD, SRS/QA as applicable, then replace the provisional header before assigning implementation.
+2. **Formula tolerance conflicts with QA guidance.** The test header and assertions use absolute tolerance `1e-9` (`rtol=0`), while QA Test Plan section 7.3 specifies relative tolerance `1e-9` for formula comparisons. Define a synthesis-sample-specific tolerance in the QA plan or update these assertions to the approved rule, including behavior near zero-valued samples.
+3. **Traceability does not identify SineOscillator.** The test scope targets a new `SineOscillator`, while the RTM maps TC-OSC-001/002 under the Oscillator/HarmonicGenerator group and the SRS requirement describes the synthesis engine rather than this class. Clarify in RTM/TDD whether SineOscillator is a separately verifiable component or an implementation detail of HarmonicGenerator, and map the test accordingly.
+4. **The duration quantization rule needs a tie case.** The proposed rule is Python `round(duration_seconds * sample_rate)`, but the tests do not cover an exact half-frame value. Since Python uses ties-to-even rounding, add cases at half-frame boundaries (or specify a different rounding rule) so the behavior at the quantization boundary is deliberate and stable.
+
+## Recommendation
+
+The DSP assertions are a useful foundation, especially the direct sample-formula, FFT, amplitude, and determinism checks. Hold implementation assignment until the proposed interface and behavior choices are approved, the comparison tolerance agrees with the QA plan, and RTM traceability is explicit. Add a half-frame quantization case once that rule is confirmed.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — SineOscillator Contract
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved all four of Grace's SineOscillator recommendations: (1) the six proposed contract decisions (module `svs.synthesis.oscillator`, mono `AudioBuffer` output, stateless per-event rendering with a radians phase argument, amplitude in [0, 1], Nyquist rejection with `AudioError`, and the stated error types); (2) absolute 1e-9 tolerance for synthesized samples; (3) `SineOscillator` as a separately verifiable component mapped to TC-OSC-001/002; (4) frame count rounded half up, with half-frame tests.  
+**Applied:** Chuck added TDD 45.4.1, a QA 7.3 sample-tolerance row, expanded TC-OSC-001/002 expected results (adding SRS-SYN-005 to TC-OSC-001), and updated the RTM (PRD-FR-061/064, TDD-008, the TC-OSC mapping rows, and SRS-SYN-005); the PRD-FR-064 GAP is closed. Colin replaced the provisional header, switched the test helper to half-up rounding, and added four half-frame cases. Carl implemented `svs/synthesis/oscillator.py`. Ruff, Pyright, and 1292 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Final Verification — SineOscillator
+
+**Date:** 2026-12-09  
+**Scope:** `src/svs/synthesis/oscillator.py`, `tests/unit/test_sine_oscillator.py`, approved TDD section 45.4.1, QA Test Plan sections 7.3 and 11.2, and RTM mappings for TC-OSC-001/002.  
+**Result:** Conditional. The approved interface, duration rounding rule, tolerance, and RTM trace are reflected in the current documents and tests. Standard-path focused tests pass, but one invalid-duration edge case and one lint issue remain.
+
+## Verification
+
+- The implementation matches the approved API and renders a mono `AudioBuffer`; it uses the approved half-up frame calculation, stateless phase formula, amplitude bounds, Nyquist rejection, and error types.
+- Tests now cover the approved half-frame ties, formula tolerance, amplitude/phase behavior, determinism, and validation matrix. SineOscillator is separately traced from HarmonicGenerator in the RTM.
+- `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_sine_oscillator.py` — **161 passed**. Pytest emitted a cache-path permission warning; execution completed successfully.
+- Ruff format check passed and Pyright reported **0 errors, 0 warnings, 0 informations**. Ruff lint reported one fixable `I001` import-order error in `tests/unit/test_sine_oscillator.py`.
+
+## Findings
+
+1. **Very large finite duration leaks `OverflowError`.** `generate(440.0, 1e308)` passes the finite-positive check, but `seconds * sample_rate` overflows to infinity and `math.floor()` raises `OverflowError: cannot convert float infinity to integer`. The approved contract routes invalid durations through `InvalidDurationError`; convert this case into a controlled error (and add a regression), or define and enforce an explicit maximum duration/frame count before calculating or allocating frames.
+2. **Ruff import ordering fails.** `ruff check` reports `I001` in the test module because `from svs.synthesis.oscillator import SineOscillator` appears before the other project imports. Reorder the imports and rerun lint.
+
+## Recommendation
+
+Do not mark final verification complete until the oversized-duration failure is controlled and the Ruff import-order finding is cleared. The remaining reviewed behavior and the 161 focused tests are consistent with the approved contract. Full-project tests and hosted CI were not independently rerun.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision and Fix Note — SineOscillator Maximum Duration
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**In response to:** Grace Final Verification — SineOscillator (findings 1 and 2)  
+**Decision:** Approved a 600-second maximum duration per `generate()` call; longer durations raise `InvalidDurationError` before any frame calculation or allocation. Without a cap, `1e308` raised `OverflowError`, `1e300` raised `ValueError`, and `1e12` raised `MemoryError`.  
+**Applied:** Chuck recorded the cap in TDD 45.4.1 and TC-OSC-001. Colin added regression tests (seven oversized values, plus an exactly-600-second case at 8 kHz), which failed first. Carl added `MAX_DURATION_SECONDS` and the check. Finding 2 (`I001` import order in the test module) was fixed with `ruff check --fix`; it appeared once `svs.synthesis` existed on disk. Ruff, format, and Pyright (0 errors) pass; 1300 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+## Grace Re-verification Addendum — SineOscillator
+
+**Date:** 2026-12-09  
+**Scope:** Follow-up to Grace Final Verification — SineOscillator; rechecked the approved 600-second duration cap, oversized-duration regression cases, Ruff import-order correction, and the focused oscillator suite.  
+**Result:** Accepted against the approved contract. Both prior findings are resolved in the current working tree.
+
+## Verification
+
+- `generate()` rejects durations above the approved 600-second maximum with `InvalidDurationError` before frame calculation or allocation. Regression cases cover `600.001`, `601`, `3600`, `1e12`, `1e300`, `1e308`, and an oversized integer; exactly 600 seconds is accepted at the tested sample rate.
+- The test module imports are now Ruff-compliant. Half-frame tests continue to verify the approved round-half-up rule.
+- Focused suite: `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_sine_oscillator.py` — **169 passed**. Pytest emitted a cache-path permission warning; execution completed successfully.
+- Ruff lint passed; Ruff format check reports both files already formatted; Pyright reports **0 errors, 0 warnings, 0 informations** for the implementation and tests.
+
+## Recommendation
+
+Accept SineOscillator. The oversized-duration `OverflowError` and import-order finding are closed. This re-verification covers the oscillator implementation and focused tests only; full-project tests and hosted CI were not rerun independently.
+
+**Entry recorded by:** Grace.

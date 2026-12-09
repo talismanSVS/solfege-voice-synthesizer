@@ -2828,6 +2828,20 @@ Responsibilities:
 - Harmonic generation.
 - Engine implementations.
 
+### 45.4.1 SineOscillator Contract (Approved 2026-12-09)
+
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated).*
+
+`SineOscillator` is a separately verifiable component (TC-OSC-001, TC-OSC-002). HarmonicGenerator (TC-OSC-003 to 005) is verified separately and may build on it.
+
+- Module and API: `svs.synthesis.oscillator.SineOscillator(sample_rate=44100)` with a read-only `sample_rate` and `generate(frequency, duration_seconds, amplitude=1.0, phase=0.0) -> AudioBuffer`.
+- Output: a mono `AudioBuffer` at the oscillator's sample rate. Sample `n` is `amplitude * sin(2*pi*frequency*n/sample_rate + phase)`, with `phase` in radians (any finite value) as the phase of the first sample.
+- Each call renders one event and keeps no state between calls, so identical inputs give bit-identical output (SRS-SYN-005). Samples are computed from their index, so no phase error accumulates in long events.
+- Frame count: `floor(duration_seconds * sample_rate + 0.5)` (round half up). A duration that yields zero frames raises `InvalidDurationError`.
+- Maximum duration: 600 seconds per `generate()` call (approved 2026-12-09). A longer duration raises `InvalidDurationError` before any frame count is computed or memory allocated, so oversized values cannot leak `OverflowError`, `ValueError` or `MemoryError`.
+- `amplitude` must be in [0.0, 1.0]; zero yields silence. Values outside the range raise `AudioError`.
+- Errors: an invalid frequency (non-numeric, boolean, non-finite, or not above zero) raises `InvalidNoteError`; a frequency at or above Nyquist (`sample_rate / 2`) raises `AudioError`; an invalid duration (non-numeric, boolean, non-finite, not above zero, or above 600 seconds) raises `InvalidDurationError`; an invalid amplitude or phase (non-numeric, boolean, or non-finite) raises `AudioError`; an invalid `sample_rate` raises `AudioError` (as `AudioBuffer`).
+
 ## 45.5 dsp
 
 envelope.py

@@ -522,7 +522,7 @@ Recommended baseline audio settings:
 | Bit Depth | Configurable; default 16-bit PCM |
 | Reference Tuning | A4 = 440 Hz |
 | Frequency Calculation | Equal-tempered MIDI frequency formula |
-| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz |
+| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Synthesized audio samples (bounded by ±1): absolute 1e-9, because relative error is meaningless near zero crossings. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz |
 | Rendering Mode | Offline |
 | Sample Representation | Floating-point during internal processing |
 
@@ -1633,7 +1633,7 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 | Priority | Critical |
 | Category | DSP |
 | Component | Oscillator |
-| Requirement(s) Covered | SRS-SYN-001, SRS-SYN-002 |
+| Requirement(s) Covered | SRS-SYN-001, SRS-SYN-002, SRS-SYN-005 |
 
 **Steps**
 
@@ -1644,8 +1644,12 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 **Expected Results**
 
 - The generated signal has the expected frequency within the configured analysis tolerance.
+- Samples match the sine formula for the configured frequency and initial phase, including the configured phase offset, within the absolute sample tolerance in section 7.3.
+- Frame count equals the duration times the sample rate rounded half up; a duration that yields zero frames, or exceeds the 600-second maximum, is rejected.
+- Identical inputs produce bit-identical output.
 - Samples are finite.
 - The output is non-empty.
+- Invalid frequency, duration, phase or sample rate, and a frequency at or above Nyquist, are rejected.
 
 ### TC-OSC-002 — Verify Oscillator Amplitude
 
@@ -1665,7 +1669,8 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 **Expected Results**
 
 - The amplitude is consistent with the configured value.
-- The output does not exceed the intended signal range.
+- The output does not exceed the configured amplitude, which must be within [0.0, 1.0]; out-of-range amplitudes are rejected.
+- Zero amplitude yields silence.
 
 ### TC-OSC-003 — Verify Harmonic Generation
 
