@@ -522,7 +522,7 @@ Recommended baseline audio settings:
 | Bit Depth | Configurable; default 16-bit PCM |
 | Reference Tuning | A4 = 440 Hz |
 | Frequency Calculation | Equal-tempered MIDI frequency formula |
-| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Synthesized audio samples (bounded by ±1): absolute 1e-9, because relative error is meaningless near zero crossings. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz |
+| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Formant peak location (a test-analysis tolerance for TC-FORM-001, not a filter-accuracy requirement): the response maximum within 8 percent of each configured formant, and a local maximum of the response. Synthesized audio samples (bounded by ±1): absolute 1e-9, because relative error is meaningless near zero crossings. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz |
 | Rendering Mode | Offline |
 | Sample Representation | Floating-point during internal processing |
 
@@ -1902,8 +1902,10 @@ Expected Solfège: Do
 
 **Expected Results**
 
-- Each vowel uses its configured formant characteristics.
-- The output is finite and valid.
+- Each vowel uses its configured formant characteristics: the frequency response (measured from a unit impulse) has a local peak within the section 7.3 tolerance of each configured formant, taken from the voice profile and not from built-in defaults.
+- The cascade has unity peak gain, and the response falls away well above the formants.
+- The output is finite and valid, has the same length as the input, and is deterministic, linear, stateless, and independent of the source's fundamental pitch.
+- A formant at or above Nyquist is omitted; if F1 is at or above Nyquist the input is rejected.
 - The processor produces distinguishable configured responses.
 
 ### TC-FORM-002 — Verify Vowel Differentiation
@@ -1923,8 +1925,8 @@ Expected Solfège: Do
 
 **Expected Results**
 
-- The vowel configurations produce distinguishable spectral characteristics.
-- Listening evaluation can identify differences consistent with the selected vowel settings.
+- The vowel configurations produce distinguishable spectral characteristics (automated: pairwise spectral separation and the ordering of F1 and F2 across vowels).
+- Listening evaluation can identify differences consistent with the selected vowel settings. The listening evaluation is a separate manual acceptance activity: the automated spectral tests do not verify perceptual vowel quality, and this case is complete only when a listening evaluation has been performed and recorded.
 
 ### TC-FORM-003 — Verify Invalid Formant Configuration
 
@@ -1942,7 +1944,7 @@ Expected Solfège: Do
 
 **Expected Results**
 
-- Invalid configuration is detected.
+- Invalid configuration is detected: an unknown vowel (`ValidationError`), a missing or malformed formant entry for the selected vowel (`ConfigurationError`), a wrong profile type (`SynthesisError`), invalid samples or sample rate (`AudioError`). Only the selected vowel is validated; whole-profile validation belongs to the voice registry.
 - A controlled error or documented default behavior is applied.
 - The system does not produce corrupted output.
 

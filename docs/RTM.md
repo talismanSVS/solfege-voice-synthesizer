@@ -737,7 +737,7 @@ WAV / Playback Output
 | TC-OSC-003, TC-OSC-004, TC-OSC-005 | HarmonicGenerator | SRS-SYN-001, SRS-SYN-002, SRS-SYN-005 |
 | TC-VOICE-001, TC-VOICE-002, TC-VOICE-005, TC-VOICE-006, TC-VOICE-007, TC-VOICE-004, TC-VOC-004, TC-FORM-001 | Voice profile | SRS-VOICE-001, SRS-VOICE-002, SRS-VOICE-004, SRS-VOICE-005, SRS-VOICE-003, SRS-SYN-002, SRS-SYN-003, SRS-EXP-001, SRS-EXP-002, SRS-EXP-005, SRS-EXP-003 |
 | TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | ADSR | SRS-EXP-001 |
-| TC-FORM-001, TC-FORM-002, TC-FORM-003 | Formants | SRS-SYN-003, SRS-VOICE-003 |
+| TC-FORM-001, TC-FORM-002, TC-FORM-003 | FormantProcessor | SRS-SYN-003, SRS-VOICE-003, SRS-SYN-005 |
 | TC-VIB-005, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-001 | Vibrato | SRS-EXP-002 |
 | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004 | Breathiness | SRS-EXP-005 |
 | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004 | Effects | SRS-EXP-003, SRS-NFR-002 |
@@ -2315,9 +2315,9 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-NOTE-005 | Configurable Reference Pitch | TC-FREQ-007, TC-FREQ-008 | Covered |
 | SRS-SYN-001 | Fundamental Frequency | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005, TC-VOC-003 | Covered |
 | SRS-SYN-002 | Harmonic Content | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005 | Covered |
-| SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003 | Partial (interim: harmonic source only; formants and envelope pending) |
+| SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003 | Partial (interim: FormantProcessor implemented but not yet integrated into the engine; envelope and the TC-FORM-002 listening evaluation pending) |
 | SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005 | Partial (interim: no envelope or release tail yet) |
-| SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001, TC-OSC-003 | Covered |
+| SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001, TC-OSC-003, TC-FORM-001 | Covered |
 | SRS-PHON-001 | Phonetic Representation | TC-PHON-001, TC-PHON-002, TC-PHON-003, TC-PHON-004 | Covered |
 | SRS-PHON-002 | Consonant Attack | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
 | SRS-PHON-003 | Vowel Sustain | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |

@@ -940,3 +940,65 @@ Accept the AdditiveVocalSynthesisEngine implementation and tests for Phase 3 har
 Accept AdditiveVocalSynthesisEngine for Phase 3 harmonic-source generation. The prior QA traceability and TDD module-list findings are closed. SRS-SYN-003/004 correctly remain partial until formant and ADSR integration is implemented and tested. Full-project tests and hosted CI were not independently rerun.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Grace Review — FormantProcessor Tests
+
+**Date:** 2026-12-09  
+**Scope:** `tests/unit/test_formant_processor.py` reviewed against QA Test Plan TC-FORM-001/002/003, TDD section 18, TSD section 22, SAD formant architecture, VPC Specification formant data, Canonical Definitions section 4, and SRS-SYN-003.  
+**Recommendation:** Request approval of the filter and signal-level contract before implementation. Review was static; `svs.dsp.formants` is not present, so tests were not run.
+
+## Review
+
+The proposed tests provide broad coverage of response peaks for all configured vowels, voice-specific overrides, spectral differentiation, input scaling, silence, determinism, no cross-call state, input preservation, common sample rates, Nyquist handling, and invalid inputs. Impulse-response analysis and a separate harmonic-source check give useful automated evidence that the configured resonances affect both the filter response and a source signal.
+
+## Findings and recommendations
+
+1. **Approve the filter model and gain contract.** TDD 18 specifies the input/output concept and profile formant frequencies, but not the proposed cascade of three second-order resonators, fixed bandwidths (80/100/120 Hz), or unity peak-gain normalization. These choices determine the sound and absolute output level. Tim should approve the filter structure, bandwidth policy, and gain normalization, or direct the tests toward a different contract; then record the decision in TDD and QA. The far-above-formant attenuation threshold (`< 0.1` of peak) should be tied to that approved response design.
+2. **Approve Nyquist and error behavior.** The tests propose omitting F2/F3 at or above Nyquist while raising `AudioError` when F1 is at or above Nyquist. TDD 18 does not define this rule or the exception contract. Approve the distinction and its exact boundary, and record how a formant set with F1 below Nyquist but F2/F3 omitted should behave.
+3. **Keep automated spectral coverage distinct from listening acceptance.** TC-FORM-002 requires a listening evaluation that can identify vowel differences. The tests quantify impulse-response separation and processed-signal differences, but do not conduct or report a listening evaluation. Retain these as automated evidence and keep the manual listening check explicit; spectral separation alone does not verify perceptual vowel quality.
+4. **Clarify response-peak tolerance.** `PEAK_TOLERANCE = 0.08` allows each measured maximum to differ by 8% from the configured center, but neither TDD nor QA defines that threshold. Approve/document the tolerance and local-maximum method so it is reproducible and does not become an accidental filter-accuracy requirement.
+5. **Align the proposed API and validation contract.** The test header proposes `svs.dsp.formants.FormantProcessor.process(samples, vowel, voice_profile, sample_rate) -> AudioBuffer`, selected-vowel-only profile validation, stateless zero-initial-condition processing, fixed input length without an appended ring-out, and specific exception types. Confirm these details in TDD/QA before implementation. In particular, the tests intentionally permit an invalid formant entry for a different vowel; make clear that this component validates only the selected vowel and relies on `VoiceRegistry` for whole-profile validation.
+
+## Recommendation
+
+The suite is a strong starting point for deterministic DSP tests, particularly its response-peak, voice-override, linearity, and Nyquist cases. Hold implementation assignment until the filter/gain and Nyquist/error decisions are approved and documented. Keep TC-FORM-002's manual listening evaluation as a separate acceptance activity alongside these spectral tests.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — FormantProcessor Contract
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved all five of Grace's FormantProcessor recommendations: (1) a cascade of three second-order resonators with fixed 80, 100 and 120 Hz bandwidths, scaled to unity peak gain; (2) formants at or above Nyquist are omitted (the remaining resonators apply, with gain computed over those used), and `AudioError` is raised only when F1 is at or above Nyquist; (3) TC-FORM-002's listening evaluation stays a separate manual acceptance activity, with the automated spectral tests as evidence only; (4) the 8 percent peak tolerance and local-maximum method are recorded as a QA test-analysis tolerance, not a filter-accuracy requirement; (5) the API `process(samples, vowel, voice_profile, sample_rate) -> AudioBuffer` (same length as the input, no ring-out, stateless, only the selected vowel validated).  
+**Applied:** Chuck added TDD 18.4, the QA 7.3 tolerance row and expanded TC-FORM-001/002/003 expected results, and updated the RTM (SRS-SYN-003 note and SRS-SYN-005 now includes TC-FORM-001). Colin rewrote the test header. Carl implemented `svs/dsp/formants.py` (NumPy only, no new dependency). Ruff, Pyright, and 1693 tests pass on Python 3.14. SRS-SYN-003 stays Partial: the processor is not yet integrated into the synthesis engine, the envelope is pending, and the TC-FORM-002 listening evaluation has not been performed.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Final Verification — FormantProcessor
+
+**Date:** 2026-12-09  
+**Scope:** `src/svs/dsp/formants.py`, `tests/unit/test_formant_processor.py`, approved TDD section 18.4, QA Test Plan TC-FORM-001/002/003 and section 7.3, and RTM formant coverage.  
+**Result:** Accepted for the standalone FormantProcessor contract. Focused tests and static checks pass. Synthesis-engine integration and manual listening acceptance remain outside this component verification.
+
+## Verification
+
+- The implementation matches the approved API and uses the selected voice profile's F1/F2/F3 values, fixed 80/100/120 Hz resonators, unity peak-gain normalization, and the approved Nyquist rules. It validates only the selected vowel, returns a same-length mono AudioBuffer, uses zero initial conditions, and does not retain state between calls.
+- Tests cover formant response peaks, unity gain, high-frequency roll-off, voice-specific and scaled formants, pairwise spectral differences and ordering, pitch-independent response, linearity, silence, deterministic behavior, state isolation, input preservation, Nyquist handling, and invalid inputs.
+- `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_formant_processor.py` — **110 passed**. Pytest emitted a cache-path warning; test execution completed successfully.
+- Ruff lint and format checks passed for the implementation and test module. Pyright reported **0 errors, 0 warnings, 0 informations** for both files.
+
+## Remaining acceptance scope
+
+- The processor is not yet integrated into `AdditiveVocalSynthesisEngine`; RTM correctly keeps SRS-SYN-003 partial pending integration and envelope processing.
+- TC-FORM-002's manual listening evaluation has not been performed. The automated spectral tests do not close that acceptance activity.
+
+## Recommendation
+
+Accept FormantProcessor as a standalone DSP component against the approved contract. Do not treat the broader voice-like timbre requirement as fully verified until formant and envelope integration is tested and the TC-FORM-002 listening evaluation is performed and recorded. Full-project tests and hosted CI were not independently rerun.
+
+**Entry recorded by:** Grace.

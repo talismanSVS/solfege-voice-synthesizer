@@ -1387,6 +1387,18 @@ A voice profile may provide vowel formant data conceptually as:
 
 These values shall be treated as configurable synthesis parameters rather than embedded directly into orchestration logic.
 
+## 18.4 FormantProcessor Contract (Approved 2026-12-09)
+
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated).*
+
+- Module and API: `svs.dsp.formants.FormantProcessor()` with `process(samples, vowel, voice_profile, sample_rate) -> AudioBuffer`. `samples` is a non-empty 1-D array-like of finite numbers; `vowel` is one of `a`, `e`, `i`, `o` (case-sensitive); `sample_rate` is a positive integer. The result is a mono `AudioBuffer` with exactly as many frames as the input; the filter's ring-out past the end of the input is not appended.
+- Processing is stateless with zero initial conditions, linear (scaling the input scales the output), deterministic (SRS-SYN-005), and does not modify its input. Silence in gives silence out.
+- Formant source: only `voice_profile.formants[vowel]`, a tuple `(F1, F2, F3)` in Hz. The Canonical Definitions section 4 baseline lives in the voice profiles, not in the processor.
+- Filter: a cascade of three second-order resonators centered on F1, F2 and F3 with fixed bandwidths of 80, 100 and 120 Hz (module constants; the voice profile has no bandwidth field). The cascade is scaled so the largest magnitude of its frequency response is exactly 1.0 (unity peak gain), computed over the resonators actually used. Above 8 kHz the response of the shipped formant sets is below 10 percent of its peak.
+- Nyquist: a formant is used only when it is below `sample_rate / 2`. A formant at or above Nyquist is omitted and the remaining resonators apply. If F1 is at or above Nyquist, `AudioError` is raised.
+- Validation scope: only the selected vowel's entry is validated; whole-profile validation is `VoiceRegistry`'s job. Errors: a vowel other than `a`, `e`, `i`, `o` raises `ValidationError`; a `voice_profile` that is not a `VoiceProfile` raises `SynthesisError`; a profile with no entry for the vowel, or an entry that is not three finite numbers above zero (booleans excluded), raises `ConfigurationError`; invalid samples or an invalid sample rate raise `AudioError`.
+- The processor is not yet part of the synthesis engine (section 16.1.1); integration is a later step.
+
 # 19. ADSR Envelope Design
 
 ## 19.1 Interface
