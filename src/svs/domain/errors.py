@@ -35,3 +35,7 @@ class VoiceNotFoundError(SVSError):
 
 class VoiceRangeError(SVSError):
     """A frequency is outside a voice's range and the policy requires rejection."""
+
+
+class AudioError(SVSError):
+    """Audio data or an audio operation is invalid."""

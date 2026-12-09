@@ -2,7 +2,7 @@
 
 A Python platform that turns musical input (MIDI notes or structured events) into sung **Solfège** syllables (Do, Re, Mi, Fa, Sol, La, Ti) using formant-based vocal synthesis.
 
-> **Project status: early implementation.** The specification set and team governance are in place, and development has begun test-first. Implemented so far: `NoteParser` and `FrequencyResolver` (note names or MIDI numbers to normalized notes and frequencies, with a configurable A4 reference pitch) and `SolfegeMapper` with `FixedDoMapper` (natural notes to Do, Re, Mi, Fa, Sol, La, Ti in any octave; accidentals are rejected with `SolfegeMappingError` until a chromatic convention is approved), and `PhoneticResolver` (each syllable to onset, vowel, and ending with timed segments per the Canonical Definitions formula). There is no synthesis, CLI, or packaging yet (`pyproject.toml` holds tool configuration only; project metadata and dependencies are not defined yet). The rest of this document describes the planned product unless stated otherwise.
+> **Project status: early implementation.** The specification set and team governance are in place, and development has begun test-first. Implemented so far: `NoteParser` and `FrequencyResolver` (note names or MIDI numbers to normalized notes and frequencies, with a configurable A4 reference pitch) and `SolfegeMapper` with `FixedDoMapper` (natural notes to Do, Re, Mi, Fa, Sol, La, Ti in any octave; accidentals are rejected with `SolfegeMappingError` until a chromatic convention is approved), `PhoneticResolver` (each syllable to onset, vowel, and ending with timed segments per the Canonical Definitions formula), `VoiceRegistry` (validated voice profiles loaded from `config/voices/*.json`), `VoiceRangeValidator` (strict, octave-shift, or pitch-clamp range policies), and `AudioBuffer` (an immutable NumPy float64 mono or stereo sample container with frame-based duration, peak, and RMS; zero-frame buffers and NaN or infinite samples are rejected with `AudioError`, and samples beyond ±1.0 are allowed as mixing headroom). There is no synthesis, CLI, or packaging yet (`pyproject.toml` holds tool configuration only; project metadata and dependencies are not defined yet). The rest of this document describes the planned product unless stated otherwise.
 
 ## Planned capabilities (MVP)
 
@@ -45,7 +45,7 @@ tests/     unit, integration, regression, e2e
 output/    rendered audio
 ```
 
-Today only `docs/`, `src/svs/domain/`, `src/svs/solfege/`, `src/svs/phonetics/` and `tests/unit/` contain content.
+Today only `docs/`, `src/svs/domain/`, `src/svs/solfege/`, `src/svs/phonetics/`, `src/svs/voices/`, `src/svs/audio/`, `config/voices/` and `tests/unit/` contain content.
 
 ## Development setup and testing
 
@@ -54,10 +54,10 @@ Requires Python 3.10 or later. Run all commands from the repository root.
 ```
 python -m venv .venv
 .venv\Scripts\activate          # Windows (macOS/Linux: source .venv/bin/activate)
-python -m pip install pytest ruff pyright
+python -m pip install -r requirements-dev.txt
 ```
 
-`pyproject.toml` currently holds only Ruff and Pyright configuration. Project metadata and dependencies are not defined yet, so dependencies are not pinned and the package is not installable. [tests/conftest.py](tests/conftest.py) puts `src/` on the import path, so no install step is needed to run the tests.
+`pyproject.toml` currently holds only Ruff and Pyright configuration. Project metadata and dependencies are not defined yet, so runtime dependencies are not declared (NumPy is pinned only in `requirements-dev.txt`) and the package is not installable. [tests/conftest.py](tests/conftest.py) puts `src/` on the import path, so no install step is needed to run the tests.
 
 ### Running the functional tests
 
@@ -68,7 +68,7 @@ python -m pytest tests -k "freq_007"                     # tests matching a name
 python -m pytest tests -v                                # verbose
 ```
 
-Current suite (719 tests, all passing): `tests/unit/test_note_parser.py` (TC-NOTE-001 to 006), `tests/unit/test_frequency_resolver.py` (TC-FREQ-001 to 008), `tests/unit/test_solfege_mapper.py` (TC-SOL-001 to 005), and `tests/unit/test_phonetic_resolver.py` (TC-PHON-001 to 007). Each test is named for the [QA test case](docs/QA_TEST_PLAN.md) it verifies (for example `test_note_006_...` covers TC-NOTE-006), and the mapping to requirements is in the [RTM](docs/RTM.md).
+Current suite (1131 tests, all passing): `tests/unit/test_note_parser.py` (TC-NOTE-001 to 006), `tests/unit/test_frequency_resolver.py` (TC-FREQ-001 to 008), `tests/unit/test_solfege_mapper.py` (TC-SOL-001 to 005), `tests/unit/test_phonetic_resolver.py` (TC-PHON-001 to 007), `tests/unit/test_voice_registry.py` and `tests/unit/test_voice_profile_validation.py` (TC-VOICE), `tests/unit/test_voice_range_validator.py` (TC-VOICE-005 and 006), and `tests/unit/test_audio_buffer.py` (TC-AUDIO-001 to 005). Each test is named for the [QA test case](docs/QA_TEST_PLAN.md) it verifies (for example `test_note_006_...` covers TC-NOTE-006), and the mapping to requirements is in the [RTM](docs/RTM.md).
 
 Tests are written before the code they verify (see [Team and governance](#team-and-governance)): a new test file should fail first (red), then the implementation makes it pass (green). A pytest cache-directory warning on locked-down Windows machines is harmless; add `-p no:cacheprovider` to silence it.
 
@@ -77,7 +77,7 @@ Tests are written before the code they verify (see [Team and governance](#team-a
 The toolset is [Ruff](https://docs.astral.sh/ruff/) for linting and formatting, and [Pyright](https://microsoft.github.io/pyright/) for type checking. Pyright was chosen over mypy because the project has no mypy plugin needs. Configuration lives in the `[tool.ruff]` and `[tool.pyright]` sections of [pyproject.toml](pyproject.toml).
 
 ```
-python -m pip install ruff pyright
+python -m pip install -r requirements-dev.txt
 
 python -m ruff check .            # lint (add --fix for safe auto-fixes)
 python -m ruff format --check .   # verify formatting (validation, changes nothing)

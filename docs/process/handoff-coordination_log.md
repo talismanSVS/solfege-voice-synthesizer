@@ -572,3 +572,94 @@ Hold implementation assignment until the range-boundary and interface decisions 
 Accept VoiceRangeValidator against the approved contract. Focused verification is complete; this entry does not claim an independently rerun full-project test suite.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Grace Review — AudioBuffer Tests
+
+**Date:** 2026-12-08  
+**Scope:** `tests/unit/test_audio_buffer.py` reviewed against TC-AUDIO-001 through TC-AUDIO-005, SRS-AUDIO-001/003/004/005, SRS-REL-001, TDD section 30, CD section 8, SAD AudioBuffer design, and QA Test Plan section 7.1.  
+**Recommendation:** Request contract decisions and dependency clarification before treating the suite as approved for implementation. Review was static; `src/svs/audio/buffer.py` is not present, so tests were not run.
+
+## Review
+
+The suite gives broad unit coverage for mono and stereo layout, metadata consistency, frame-based duration, sample conversion, input copying and read-only access, invalid rates/channels/shapes, non-numeric and non-finite samples, peak and RMS calculations, and empty-buffer handling. The test-first status is consistent with the charter's TDD workflow.
+
+## Findings and recommendations
+
+1. **Resolve the sample amplitude range conflict.** CD section 8 and SRS-AUDIO-002 say internal floating-point samples are normalized to `[-1.0, 1.0]`. The tests currently treat values outside that range as valid buffer data and require `peak` to report them (for example, `-1.5`; test `test_audio_004_peak_reports_values_beyond_full_scale`). Confirm whether AudioBuffer permits over-range intermediate values for mixing headroom. If so, document that exception in the authoritative specs and define where normalization or clipping protection occurs; otherwise change the test to require rejection or another approved behavior.
+2. **Approve the empty-buffer contract.** TC-AUDIO-005 says empty-buffer behavior follows an approved contract, while the test header explicitly describes rejection as only a proposed contract. Tim should decide whether construction rejects zero frames, whether export alone rejects them, or whether empty buffers are valid. Then update the TDD/QA criteria and remove the provisional wording before implementation acceptance.
+3. **Declare the numerical-array dependency.** The tests require NumPy (`import numpy as np`) and specify float64 arrays, but TDD and QA describe NumPy or an equivalent library, and `requirements-dev.txt` does not include NumPy. Select and declare the runtime array dependency (or make the tests library-agnostic against the approved interface) so a clean project environment can execute the suite reproducibly.
+4. **Clarify the duration terminology.** TC-AUDIO-002 says duration equals “sample count divided by sample rate,” which can mean scalar samples for stereo. The tests correctly use frame count divided by sample rate. Update the QA case wording to say frame count and preserve its explicit stereo expectation.
+
+## Recommendation
+
+The mathematical cases for frame-based duration and peak/RMS are well formed, and the suite has useful validation coverage. Resolve the amplitude-range and empty-buffer contracts, declare the array dependency, and clarify frame terminology before assigning implementation. The remaining tests can then serve as acceptance coverage for the implementation.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — AudioBuffer Contract and NumPy Dependency
+
+**Date:** 2026-12-08  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved Grace's AudioBuffer recommendations as proposed: (1) an `AudioBuffer` may hold sample values beyond [-1.0, 1.0] (mixing headroom), with clipping protection applied at the output stage; (2) zero-frame buffers are rejected at construction with `AudioError`; (3) NumPy is the declared array library, pinned with environment markers because NumPy 2.5.5 needs Python 3.12+ while the project minimum is 3.10.  
+**Applied:** Chuck added TDD section 30.1.1, a frame-based duration definition in TDD 30.2, a CD section 8 note on headroom, and the TC-AUDIO-002/005 wording. Chris pinned `numpy==2.2.6; python_version < "3.11"` and `numpy==2.5.5; python_version >= "3.12"` in `requirements-dev.txt` (Python 3.11 is not covered by CI and has no pin). Colin replaced the provisional test-header wording. Carl implemented `AudioError` and `AudioBuffer` (`svs/audio/buffer.py`). Ruff, Pyright, and 1129 tests pass on Python 3.14; the Python 3.10 job with NumPy 2.2.6 is verified only by the hosted CI run.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Final Verification — AudioBuffer
+
+**Date:** 2026-12-08  
+**Scope:** `src/svs/audio/buffer.py`, `src/svs/domain/errors.py`, `tests/unit/test_audio_buffer.py`, and the approved AudioBuffer contract in TDD section 30, CD section 8, QA Test Plan TC-AUDIO-001 through TC-AUDIO-005, and the Owner Decision recorded above.  
+**Result:** Conditional. Constructor validation, metadata, duration, peak/RMS, and empty-buffer behavior match the approved contract and focused checks pass. One mutability gap remains against the read-only sample-array contract.
+
+## Verification
+
+- The implementation copies samples into a float64 NumPy array, checks numeric conversion, shape/channel agreement and finite values, rejects zero-frame buffers, and accepts over-range finite samples as approved mixing headroom.
+- `frame_count`, `len(buffer)`, and duration use frame semantics; peak and RMS aggregate all samples across all channels. `AudioError` is part of the documented `SVSError` tree.
+- Focused tests cover mono/stereo layout, input copying, direct write rejection, metadata and duration, invalid sample rates/channels/shapes/data, non-finite values, peak/RMS, over-range peak, and empty buffers.
+- `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_audio_buffer.py` — **80 passed**. Pytest emitted a cache-directory warning because it could not create a cache path; test execution completed successfully.
+- Ruff lint and format checks passed for the implementation, error module, and test module. Pyright reported **0 errors, 0 warnings, 0 informations** for the implementation and test module.
+
+## Finding
+
+**The exposed array can be made writable again.** `data.setflags(write=False)` prevents ordinary item assignment, as tested, but the array owns its data. A caller can invoke `buffer.samples.setflags(write=True)` and mutate the buffer; direct reproduction changed `[0.1, 0.2]` to `[0.9, 0.2]`. This conflicts with TDD 30.1.1's read-only `samples` contract and the test header's statement that later caller changes cannot alter buffer data. Back samples with storage that cannot be made writable, or formally narrow the contract to best-effort/conventional read-only access and test/document that weaker guarantee.
+
+## Recommendation
+
+Do not mark the immutability portion fully verified until the bypass is addressed or the Product Owner approves a weaker contract. The remaining AudioBuffer behaviors are accepted based on the focused run. Full-project tests and hosted CI were not independently rerun as part of this verification.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Fix Note — AudioBuffer Immutability Gap
+
+**Date:** 2026-12-08  
+**In response to:** Grace Final Verification — AudioBuffer (`setflags(write=True)` bypass)  
+**Action:** Kept the approved read-only contract (no weaker contract proposed). Colin added `test_audio_001_samples_cannot_be_made_writable_again` (mono and stereo), which failed first. Carl now backs `samples` with an array built on immutable `bytes` via `np.ndarray(buffer=...)`, so `setflags(write=True)` raises `ValueError`. Ruff, format, and Pyright (0 errors) pass; 1131 tests pass on Python 3.14. Hosted CI for Python 3.10 / NumPy 2.2.6 remains unverified here.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+## Grace Re-verification Addendum — AudioBuffer Read-Only Samples
+
+**Date:** 2026-12-08  
+**Scope:** Follow-up to Grace's AudioBuffer final verification; reviewed the sample storage fix and mono/stereo regression cases against the approved read-only contract in TDD section 30.1.1.  
+**Result:** The prior mutability finding is resolved in the current working tree.
+
+## Verification
+
+- `AudioBuffer` now builds its exposed float64 array over immutable `bytes` storage created from the validated copy. This prevents callers from re-enabling writes through `samples.setflags(write=True)` while preserving the approved array shape and values.
+- `test_audio_001_samples_cannot_be_made_writable_again` checks both mono and stereo arrays; both cases pass. Direct item assignment remains rejected, and source-array changes still do not alias the buffer.
+- Focused suite: `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_audio_buffer.py` — **82 passed**. Pytest emitted the same non-blocking cache-directory warning; execution completed successfully.
+- Ruff lint and format checks passed for the AudioBuffer implementation, error module, and test module. Pyright reported **0 errors, 0 warnings, 0 informations** for the implementation and test module.
+
+## Recommendation
+
+Accept the AudioBuffer read-only sample behavior; the prior finding is closed. This follow-up verifies the mutability correction and focused AudioBuffer suite only; it does not claim a full-project test or hosted CI rerun.
+
+**Entry recorded by:** Grace.

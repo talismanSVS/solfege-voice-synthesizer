@@ -1938,6 +1938,18 @@ class AudioBuffer:
 
 The implementation should use a numerical array representation internally.
 
+## 30.1.1 Buffer Contract Details (Approved 2026-12-08)
+
+*Status: Approved by the Product Owner, 2026-12-08 (Grace review incorporated).*
+
+- Module layout: `AudioBuffer` is in `svs.audio.buffer`; errors are raised as `AudioError` (Canonical Definitions section 3).
+- Array library: NumPy. `samples` is stored as a read-only `float64` array that does not alias the caller's array. Mono data has shape `(frames,)`; stereo data has shape `(frames, 2)`. Only 1 or 2 channels are valid.
+- `sample_rate` is a positive integer (booleans excluded). An invalid sample rate, channel count, array shape, or non-numeric sample data raises `AudioError`.
+- NaN and infinite samples are rejected at construction with `AudioError`, so they cannot reach WAV export.
+- An empty buffer (zero frames) is rejected at construction with `AudioError`; every buffer therefore has a positive duration.
+- A buffer may hold sample values beyond [-1.0, 1.0] (mixing headroom). `peak` reports them, and clipping protection (SRS-AUDIO-005) is applied at the output stage before export.
+- `peak` is the largest absolute sample over all channels; `rms` is the root mean square over all samples and channels; `len(buffer)` is the frame count.
+
 ## 30.2 Buffer Requirements
 
 The buffer shall support:
@@ -1956,9 +1968,9 @@ Duration calculation:
 
 duration_seconds =
 
-sample_count / sample_rate
+frame_count / sample_rate
 
-for mono data.
+where a frame is one sample instant across all channels (a stereo buffer of N frames lasts N / sample_rate).
 
 # 31. Audio Mixing Design
 

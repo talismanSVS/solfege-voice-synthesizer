@@ -1562,7 +1562,7 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 
 **Expected Results**
 
-- Duration equals sample count divided by sample rate, using the project's channel and frame representation correctly.
+- Duration equals frame count divided by sample rate, where a frame is one sample instant across all channels (a stereo buffer of N frames lasts N / sample rate, not N / 2 / sample rate).
 
 ### TC-AUDIO-003 — Reject Invalid Audio Sample Data
 
@@ -1621,7 +1621,7 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 
 **Expected Results**
 
-- Empty-buffer behavior follows the approved contract.
+- Empty-buffer behavior follows the approved contract (approved 2026-12-08): constructing an AudioBuffer with zero frames raises AudioError, so an empty buffer can never be exported.
 - Invalid output is not generated silently.
 
 ## 11.2 Oscillator and Harmonic Generation
