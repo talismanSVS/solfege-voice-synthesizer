@@ -896,6 +896,12 @@ Example conceptual command:
 
 svs sing --voice alto --note C4 --duration 2
 
+## FR-029: Configurable Reference Pitch
+
+*Status: Approved by the Product Owner, 2026-12-07 (Grace review incorporated). Reference range 400.0-480.0 Hz confirmed.*
+
+The system shall allow the reference pitch (the frequency of A4) to be configured. The default shall remain A4 = 440 Hz. A configured reference pitch shall change the frequency of every note consistently and shall not change note names, MIDI numbers, or Solfège mapping.
+
 # 12. User Stories
 
 ## US-001: Perform a Solfège Note

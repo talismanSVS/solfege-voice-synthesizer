@@ -1,0 +1,49 @@
+{
+  "voice_id": "alto",
+  "display_name": "Alto",
+  "minimum_frequency": 174.61,
+  "maximum_frequency": 698.46,
+  "harmonics": [
+    1.0,
+    0.7,
+    0.45,
+    0.25,
+    0.1
+  ],
+  "formants": {
+    "a": [
+      800,
+      1150,
+      2900
+    ],
+    "e": [
+      500,
+      1700,
+      2500
+    ],
+    "i": [
+      300,
+      2200,
+      3000
+    ],
+    "o": [
+      500,
+      900,
+      2400
+    ]
+  },
+  "adsr": {
+    "attack_seconds": 0.05,
+    "decay_seconds": 0.1,
+    "sustain_level": 0.8,
+    "release_seconds": 0.2
+  },
+  "vibrato": {
+    "enabled": true,
+    "rate_hz": 5.0,
+    "depth": 0.01
+  },
+  "breathiness": 0.1,
+  "brightness": 0.5,
+  "reverb_amount": 0.2
+}

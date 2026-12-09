@@ -172,6 +172,8 @@ When a note event is assigned to a `VoiceProfile`, `VoiceRangeValidator` evaluat
 
 $$\text{minimum\_frequency} \le f_0 \le \text{maximum\_frequency}$$
 
+The comparison uses an absolute tolerance of 0.01 Hz at both bounds (approved 2026-12-08) so that the rounded configured bounds still contain the documented endpoint notes; a frequency within the tolerance is in range and is returned unchanged.
+
 If $f_0$ falls outside the configured range, the system applies one of three configurable range policies:
 
 - `strict (Default MVP Validation): Rejects the out-of-range note and raises a controlled VoiceRangeError containing the requested note, requested frequency, voice_id, minimum_frequency, and maximum_frequency.`
@@ -227,15 +229,19 @@ class VoiceRangeValidator:
     def validate(
         self,
         frequency: float,
-        profile: VoiceProfile
+        profile: VoiceProfile,
+        note_name: str | None = None,
     ) -> float:
-        """Validates frequency or applies range policy; raises VoiceRangeError in strict mode."""
+        """Validates frequency or applies range policy; raises VoiceRangeError in strict mode.
+
+        note_name is optional and appears in the error message when supplied."""
         ...
 ```
 
 ## 8. Validation and Testing Requirements
 
 - **Schema & Bounds Validation: Loading a voice profile JSON file must validate that 0 < minimum_frequency < maximum_frequency, attack_seconds >= 0, decay_seconds >= 0, 0 <= sustain_level <= 1, release_seconds >= 0, 0.0 <= breathiness <= 1.0, 0.0 <= brightness <= 1.0, 0.0 <= reverb_amount <= 1.0, and harmonics is non-empty. Invalid configurations must raise ConfigurationError.**
+- **Finite Numbers and Disabled Vibrato (Approved 2026-12-08):** every numeric field, including each harmonic weight and formant frequency, must be a finite number; NaN and infinity raise `ConfigurationError`. The vibrato bounds apply even when `vibrato.enabled` is false. A minimum frequency that is not below the maximum frequency raises `ConfigurationError` naming both frequency fields.
 - **Unknown Voice Handling:** Requesting an unregistered `voice_id` via `VoiceRegistry.get()`, the Python API, CLI (`--voice`), or a JSON composition track must raise a controlled `VoiceNotFoundError`.
 - **Range Enforcement Tests:** Unit tests for `VoiceRangeValidator` must verify boundary acceptance (`f == minimum_frequency` and `f == maximum_frequency`), `VoiceRangeError` raising in `strict` mode, and accurate octave transposition in `octave_shift` mode.
 - **Timbral Differentiation:** Integration tests must confirm that synthesizing the identical note and syllable (e.g., `C4` / `"Do"`) with different voice profiles (e.g., `soprano` vs. `bass`) yields measurably distinct spectral profiles while maintaining identical fundamental frequency and duration.

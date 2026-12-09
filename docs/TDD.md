@@ -899,6 +899,10 @@ The parser shall:
 - Calculate frequency.
 - Return a normalized `MusicalNote`.
 
+Normalization (SRS-NOTE-004): the parser shall derive every `MusicalNote` from its MIDI number and use a canonical sharp spelling, so flat and octave-crossing spellings convert without changing pitch (`Db4` → `C#4`, `Bb3` → `A#3`, `Cb4` → `B3`, `B#3` → `C4`). Parsing is case-sensitive and accepts scientific pitch notation only (`Do4` is rejected).
+
+A MIDI-domain entry point, `NoteParser.from_midi(midi_number: int) -> MusicalNote`, accepts integers 0–127 (booleans are rejected) and raises `InvalidNoteError` otherwise.
+
 ## 12.2 Parsing Flow
 
 "C4"
@@ -984,6 +988,30 @@ The mathematical model is:
 
 frequency = 440 × 2^((midi_note - 69) / 12)
 
+### 13.1.1 Configurable Reference Pitch (Approved, SRS-NOTE-005)
+
+*Status: Approved by the Product Owner, 2026-12-07 (Grace review incorporated). Reference range 400.0-480.0 Hz confirmed.*
+
+```
+class FrequencyResolver:
+    DEFAULT_REFERENCE_FREQUENCY = 440.0
+    MIN_REFERENCE_FREQUENCY = 400.0
+    MAX_REFERENCE_FREQUENCY = 480.0
+    A4_MIDI = 69
+
+    def __init__(self, reference_frequency: float = 440.0) -> None: ...
+    @property
+    def reference_frequency(self) -> float: ...
+    def resolve(self, midi_number: int) -> float: ...
+```
+
+- The reference frequency is set at construction and is immutable for the life of the resolver. Changing pitch means creating a new resolver.
+- `resolve` returns `reference_frequency * 2 ** ((midi_number - A4_MIDI) / 12)`.
+- A reference frequency that is not a finite real number (booleans excluded), or lies outside 400.0-480.0 Hz inclusive, raises `ConfigurationError` at construction.
+- `NoteParser` accepts an optional `FrequencyResolver` (default: one with 440 Hz), so `MusicalNote.frequency` follows the configured pitch. Note name, pitch class, octave, and MIDI number are unaffected.
+- The existing `A4_FREQUENCY` constant is replaced by `DEFAULT_REFERENCE_FREQUENCY`; callers use `reference_frequency`.
+- Surfacing the setting through voice profiles, composition files, or the CLI is out of scope until separately approved.
+
 ## 13.2 MIDI Conversion
 
 A note parser shall convert normalized note information into a MIDI number.
@@ -1050,6 +1078,13 @@ class FixedDoMapper(SolfegeMapper):
         )
 ```
 
+### 14.2.1 Contract Details (Approved 2026-12-08)
+
+- Module layout: `SolfegeResult` is in `svs.domain.solfege_result`; `SolfegeMapper` and `FixedDoMapper` are in `svs.solfege.mapper`.
+- `SolfegeMapper` is an abstract base class; instantiating it directly raises `TypeError`. `FixedDoMapper.map` returns `SolfegeResult(mapping_mode="fixed_do")` and keeps no state.
+- Until a chromatic mapping is approved (SRS-SOL-004), `FixedDoMapper` shall reject any accidental pitch class (such as `C#`; `NoteParser` normalizes flats to sharps, so `Bb4` arrives as `A#4`) with `SolfegeMappingError`. It shall never return a natural-note syllable for an accidental.
+- An unknown pitch class, or an argument that is not a `MusicalNote`, also raises `SolfegeMappingError`. The error message identifies the offending pitch class or value.
+
 ## 14.3 Future Mapping Strategies
 
 The interface supports:
@@ -1095,6 +1130,16 @@ class PhoneticResolver:
     ) -> PhoneticEvent:
         ...
 ```
+
+## 15.2.1 Resolver Contract Details (Approved 2026-12-08)
+
+*Status: Approved by the Product Owner, 2026-12-08 (Grace review incorporated).*
+
+- Module layout: `PhoneticEvent` is in `svs.domain.phonetic_event`; `PhoneticResolver` is in `svs.phonetics.resolver`.
+- `resolve` is stateless and returns an immutable `PhoneticEvent` that echoes the syllable and total duration.
+- Syllable names are case-sensitive. An unsupported syllable (such as `Di`, `sol`, or an empty string), or an argument that is not a `SolfegeResult`, raises `PhoneticResolutionError`; the message identifies the offending value.
+- A duration that is not a positive finite real number (booleans excluded) raises `InvalidDurationError` (SRS-ERR-002).
+- Onset and ending durations follow the Canonical Definitions section 7 formula (clamped percentage per synthesis category, with the 40% short-note fallback); the vowel receives the remainder.
 
 ## 15.3 Duration Allocation
 
@@ -1544,6 +1589,17 @@ class VoiceRegistry:
         ...
 ```
 
+## 23.2.1 Registry Contract Details (Approved 2026-12-08)
+
+*Status: Approved by the Product Owner, 2026-12-08 (Grace review incorporated).*
+
+- Module layout: `VoiceProfile` is in `svs.domain.voice_profile`; `VoiceRegistry` is in `svs.voices.registry`.
+- `VoiceRegistry(voices_directory)` always receives its directory explicitly (there is no implicit default location). The shipped MVP profiles are the JSON files in `config/voices/` (`soprano`, `alto`, `tenor`, `bass`).
+- The registry loads every `*.json` file in the directory at construction and ignores other files. Profile files use the JSON keys in the Canonical Definitions section 1; `harmonics`, `adsr.*`, and `vibrato.*` map to the `VoiceProfile` fields of the same meaning, and `formants` is stored as a read-only mapping of vowel to an (F1, F2, F3) tuple.
+- `voice_id` lookup is exact and case-sensitive; `get("Alto")` does not return `alto`. An unknown, empty, or non-string identifier raises `VoiceNotFoundError`, and no profile is substituted.
+- A missing directory, malformed JSON, a top-level value that is not an object, a missing required key (including the retired `name` key in place of `display_name`), a wrong nested structure or value type (booleans are not numbers), or a duplicate `voice_id` raises `ConfigurationError` naming the file or key. One invalid file rejects the whole load.
+- `list()` returns a new list on every call.
+
 ## 23.3 Initial Profiles
 
 soprano
@@ -1564,14 +1620,21 @@ class VoiceRangeValidator:
     def validate(
         self,
         frequency: float,
-        profile: VoiceProfile
-    ) -> None:
+        profile: VoiceProfile,
+        note_name: str | None = None,
+    ) -> float:
         ...
 ```
 
+*Status: Approved by the Product Owner, 2026-12-08 (Grace review incorporated).*
+
+`validate` returns the frequency to synthesize: the input unchanged when it is in range, or the shifted or clamped frequency when the profile's `range_policy` (`strict`, `octave_shift`, `pitch_clamp`) adapts it.
+
 Validation:
 
-minimum_frequency <= frequency <= maximum_frequency
+minimum_frequency - 0.01 Hz <= frequency <= maximum_frequency + 0.01 Hz
+
+The 0.01 Hz absolute tolerance absorbs the two-decimal rounding of the configured bounds (Canonical Definitions section 5), so the documented endpoint notes (for example soprano C4 and bass E2) are in range. A frequency within the tolerance is accepted and returned unchanged under every policy.
 
 Failure behavior shall raise:
 
@@ -1580,10 +1643,14 @@ VoiceRangeError
 The error should include:
 
 - Requested frequency.
-- Requested note.
+- Requested note (when `note_name` is supplied).
 - Voice ID.
 - Supported minimum.
 - Supported maximum.
+
+Module layout: `VoiceRangeValidator` is in `svs.voices.range_validator`; `VoiceRangeError` is in `svs.domain.errors`.
+
+Invalid input: a frequency that is not a positive finite real number (booleans, non-numbers, NaN, infinities, and integers too large for a float are all invalid) raises `InvalidNoteError` (SRS-ERR-001). A profile whose `range_policy` is not one of the three policies raises `ConfigurationError`.
 
 # 25. Polyphony and Voice Allocation Design
 
@@ -1871,6 +1938,18 @@ class AudioBuffer:
 
 The implementation should use a numerical array representation internally.
 
+## 30.1.1 Buffer Contract Details (Approved 2026-12-08)
+
+*Status: Approved by the Product Owner, 2026-12-08 (Grace review incorporated).*
+
+- Module layout: `AudioBuffer` is in `svs.audio.buffer`; errors are raised as `AudioError` (Canonical Definitions section 3).
+- Array library: NumPy. `samples` is stored as a read-only `float64` array that does not alias the caller's array. Mono data has shape `(frames,)`; stereo data has shape `(frames, 2)`. Only 1 or 2 channels are valid.
+- `sample_rate` is a positive integer (booleans excluded). An invalid sample rate, channel count, array shape, or non-numeric sample data raises `AudioError`.
+- NaN and infinite samples are rejected at construction with `AudioError`, so they cannot reach WAV export.
+- An empty buffer (zero frames) is rejected at construction with `AudioError`; every buffer therefore has a positive duration.
+- A buffer may hold sample values beyond [-1.0, 1.0] (mixing headroom). `peak` reports them, and clipping protection (SRS-AUDIO-005) is applied at the output stage before export.
+- `peak` is the largest absolute sample over all channels; `rms` is the root mean square over all samples and channels; `len(buffer)` is the frame count.
+
 ## 30.2 Buffer Requirements
 
 The buffer shall support:
@@ -1889,9 +1968,9 @@ Duration calculation:
 
 duration_seconds =
 
-sample_count / sample_rate
+frame_count / sample_rate
 
-for mono data.
+where a frame is one sample instant across all channels (a stereo buffer of N frames lasts N / sample_rate).
 
 # 31. Audio Mixing Design
 

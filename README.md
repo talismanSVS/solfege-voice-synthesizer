@@ -2,7 +2,7 @@
 
 A Python platform that turns musical input (MIDI notes or structured events) into sung **Solfège** syllables (Do, Re, Mi, Fa, Sol, La, Ti) using formant-based vocal synthesis.
 
-> **Project status: pre-implementation (documentation baseline).** The repository currently contains the specification set, team governance, and repository controls. There is no application source code, tests, or packaging yet (`pyproject.toml` and `LICENSE` are empty placeholders). Everything below describes the planned product, not working features.
+> **Project status: early implementation.** The specification set and team governance are in place, and development has begun test-first. Implemented so far: `NoteParser` and `FrequencyResolver` (note names or MIDI numbers to normalized notes and frequencies, with a configurable A4 reference pitch) and `SolfegeMapper` with `FixedDoMapper` (natural notes to Do, Re, Mi, Fa, Sol, La, Ti in any octave; accidentals are rejected with `SolfegeMappingError` until a chromatic convention is approved), `PhoneticResolver` (each syllable to onset, vowel, and ending with timed segments per the Canonical Definitions formula), `VoiceRegistry` (validated voice profiles loaded from `config/voices/*.json`), `VoiceRangeValidator` (strict, octave-shift, or pitch-clamp range policies), and `AudioBuffer` (an immutable NumPy float64 mono or stereo sample container with frame-based duration, peak, and RMS; zero-frame buffers and NaN or infinite samples are rejected with `AudioError`, and samples beyond ±1.0 are allowed as mixing headroom). There is no synthesis, CLI, or packaging yet (`pyproject.toml` holds tool configuration only; project metadata and dependencies are not defined yet). The rest of this document describes the planned product unless stated otherwise.
 
 ## Planned capabilities (MVP)
 
@@ -45,7 +45,53 @@ tests/     unit, integration, regression, e2e
 output/    rendered audio
 ```
 
-Only `docs/` exists today.
+Today only `docs/`, `src/svs/domain/`, `src/svs/solfege/`, `src/svs/phonetics/`, `src/svs/voices/`, `src/svs/audio/`, `config/voices/` and `tests/unit/` contain content.
+
+## Development setup and testing
+
+Requires Python 3.10 or later. Run all commands from the repository root.
+
+```
+python -m venv .venv
+.venv\Scripts\activate          # Windows (macOS/Linux: source .venv/bin/activate)
+python -m pip install -r requirements-dev.txt
+```
+
+`pyproject.toml` currently holds only Ruff and Pyright configuration. Project metadata and dependencies are not defined yet, so runtime dependencies are not declared (NumPy is pinned only in `requirements-dev.txt`) and the package is not installable. [tests/conftest.py](tests/conftest.py) puts `src/` on the import path, so no install step is needed to run the tests.
+
+### Running the functional tests
+
+```
+python -m pytest tests                                   # whole suite
+python -m pytest tests/unit/test_note_parser.py          # one file
+python -m pytest tests -k "freq_007"                     # tests matching a name
+python -m pytest tests -v                                # verbose
+```
+
+Current suite (1131 tests, all passing): `tests/unit/test_note_parser.py` (TC-NOTE-001 to 006), `tests/unit/test_frequency_resolver.py` (TC-FREQ-001 to 008), `tests/unit/test_solfege_mapper.py` (TC-SOL-001 to 005), `tests/unit/test_phonetic_resolver.py` (TC-PHON-001 to 007), `tests/unit/test_voice_registry.py` and `tests/unit/test_voice_profile_validation.py` (TC-VOICE), `tests/unit/test_voice_range_validator.py` (TC-VOICE-005 and 006), and `tests/unit/test_audio_buffer.py` (TC-AUDIO-001 to 005). Each test is named for the [QA test case](docs/QA_TEST_PLAN.md) it verifies (for example `test_note_006_...` covers TC-NOTE-006), and the mapping to requirements is in the [RTM](docs/RTM.md).
+
+Tests are written before the code they verify (see [Team and governance](#team-and-governance)): a new test file should fail first (red), then the implementation makes it pass (green). A pytest cache-directory warning on locked-down Windows machines is harmless; add `-p no:cacheprovider` to silence it.
+
+### Linting, formatting, and type checking
+
+The toolset is [Ruff](https://docs.astral.sh/ruff/) for linting and formatting, and [Pyright](https://microsoft.github.io/pyright/) for type checking. Pyright was chosen over mypy because the project has no mypy plugin needs. Configuration lives in the `[tool.ruff]` and `[tool.pyright]` sections of [pyproject.toml](pyproject.toml).
+
+```
+python -m pip install -r requirements-dev.txt
+
+python -m ruff check .            # lint (add --fix for safe auto-fixes)
+python -m ruff format --check .   # verify formatting (validation, changes nothing)
+python -m ruff format .           # reformat files in place (modifies files)
+python -m pyright                 # type check
+```
+
+- **Ruff** covers `src/` and `tests/` only (line length 100, Python 3.10 target; rule sets E, W, F, I, B, UP, SIM, N). Documentation is not formatted.
+- **Pyright** runs in `strict` mode for `src/` and `standard` mode for `tests/`. It is configured to use the project virtual environment (`.venv` in the repository root), so create the environment there as shown above; this is how it finds pytest. It needs Node.js; the `pyright` package downloads it on first run.
+- Before submitting work, run the validation checks (`ruff check .`, `ruff format --check .`, `pyright`) and the test suite; all must pass cleanly. `ruff format .` is for fixing formatting, not a check. Developer tool versions are pinned in [requirements-dev.txt](requirements-dev.txt) (`python -m pip install -r requirements-dev.txt`); project runtime dependencies are not defined yet.
+
+### Continuous integration
+
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs on pushes and pull requests to `main` and `development`. On Ubuntu with Python 3.10 and 3.14 it creates `.venv`, installs `requirements-dev.txt`, then runs `ruff check .`, `ruff format --check .`, `pyright`, and `pytest tests`. All four must pass. The actions are pinned to full commit SHAs (checkout v7.0.1, setup-python v7.1.0, both Node 24 releases), so update them deliberately. Branch protection is in place for `main` and `development`; to make CI merge-blocking, those rules must list the `CI` matrix checks (one per Python version) as required status checks, and code-owner review must be enabled separately for [CODEOWNERS](.github/CODEOWNERS) to be enforced. These are repository settings, not part of the code. Windows runners are not included yet.
 
 ## Roadmap
 
@@ -55,21 +101,21 @@ Only `docs/` exists today.
 
 All documents are in [docs/](docs/) (current revision v1.1, Draft, 2026-12-05).
 
-| Document | Purpose |
-|---|---|
-| [CD.md](docs/CD.md) | **Canonical definitions**: voice-profile schema/units, `PhoneticEvent`, exception tree, formant baseline. Wins over any conflicting document |
-| [PRD.md](docs/PRD.md) | Product requirements, MVP definition, roadmap, release plan |
-| [SRS.md](docs/SRS.md) | Software requirements specification |
-| [SAD.md](docs/SAD.md) | Software architecture |
-| [TDD.md](docs/TDD.md) | Technical design |
-| [TSD.md](docs/TSD.md) | Technical specifications (tooling, dependencies) |
-| [SPV_Spec.md](docs/SPV_Spec.md) | Solfège phoneme and vowel specification |
-| [VPC_Spec.md](docs/VPC_Spec.md) | Voice-profile configuration specification |
-| [QMP.md](docs/QMP.md) | Quality management plan |
-| [QA_TEST_PLAN.md](docs/QA_TEST_PLAN.md) | QA test plan and test cases |
-| [RTM.md](docs/RTM.md) | Requirements traceability matrix |
-| [process/TEAM_CHARTER.md](docs/process/TEAM_CHARTER.md) | Team roles and operating rules (PDF copy included) |
-| [process/handoff-coordination.log](docs/process/handoff-coordination.log) | Agent hand-off and owner-decision log |
+| Document                                                                       | Purpose                                                                                                                                              |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [CD.md](docs/CD.md)                                                             | **Canonical definitions**: voice-profile schema/units, `PhoneticEvent`, exception tree, formant baseline. Wins over any conflicting document |
+| [PRD.md](docs/PRD.md)                                                           | Product requirements, MVP definition, roadmap, release plan                                                                                          |
+| [SRS.md](docs/SRS.md)                                                           | Software requirements specification                                                                                                                  |
+| [SAD.md](docs/SAD.md)                                                           | Software architecture                                                                                                                                |
+| [TDD.md](docs/TDD.md)                                                           | Technical design                                                                                                                                     |
+| [TSD.md](docs/TSD.md)                                                           | Technical specifications (tooling, dependencies)                                                                                                     |
+| [SPV_Spec.md](docs/SPV_Spec.md)                                                 | Solfège phoneme and vowel specification                                                                                                             |
+| [VPC_Spec.md](docs/VPC_Spec.md)                                                 | Voice-profile configuration specification                                                                                                            |
+| [QMP.md](docs/QMP.md)                                                           | Quality management plan                                                                                                                              |
+| [QA_TEST_PLAN.md](docs/QA_TEST_PLAN.md)                                         | QA test plan and test cases                                                                                                                          |
+| [RTM.md](docs/RTM.md)                                                           | Requirements traceability matrix                                                                                                                     |
+| [process/TEAM_CHARTER.md](docs/process/TEAM_CHARTER.md)                         | Team roles and operating rules (PDF copy included)                                                                                                   |
+| [process/handoff-coordination_log.md](docs/process/handoff-coordination_log.md) | Agent hand-off and owner-decision log                                                                                                                |
 
 ## Team and governance
 
@@ -86,4 +132,4 @@ Work is assigned through the charter's workflow; unsolicited changes to requirem
 
 ## License
 
-`LICENSE` is currently empty. A license has not yet been chosen.
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for details.

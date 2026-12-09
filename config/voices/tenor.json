@@ -1,0 +1,49 @@
+{
+  "voice_id": "tenor",
+  "display_name": "Tenor",
+  "minimum_frequency": 130.81,
+  "maximum_frequency": 440.0,
+  "harmonics": [
+    1.0,
+    0.65,
+    0.4,
+    0.22,
+    0.08
+  ],
+  "formants": {
+    "a": [
+      800,
+      1150,
+      2900
+    ],
+    "e": [
+      500,
+      1700,
+      2500
+    ],
+    "i": [
+      300,
+      2200,
+      3000
+    ],
+    "o": [
+      500,
+      900,
+      2400
+    ]
+  },
+  "adsr": {
+    "attack_seconds": 0.05,
+    "decay_seconds": 0.1,
+    "sustain_level": 0.8,
+    "release_seconds": 0.22
+  },
+  "vibrato": {
+    "enabled": true,
+    "rate_hz": 5.0,
+    "depth": 0.012
+  },
+  "breathiness": 0.12,
+  "brightness": 0.45,
+  "reverb_amount": 0.2
+}

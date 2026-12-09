@@ -1,0 +1,49 @@
+{
+  "voice_id": "bass",
+  "display_name": "Bass",
+  "minimum_frequency": 82.41,
+  "maximum_frequency": 329.63,
+  "harmonics": [
+    1.0,
+    0.6,
+    0.35,
+    0.15,
+    0.05
+  ],
+  "formants": {
+    "a": [
+      800,
+      1150,
+      2900
+    ],
+    "e": [
+      500,
+      1700,
+      2500
+    ],
+    "i": [
+      300,
+      2200,
+      3000
+    ],
+    "o": [
+      500,
+      900,
+      2400
+    ]
+  },
+  "adsr": {
+    "attack_seconds": 0.06,
+    "decay_seconds": 0.12,
+    "sustain_level": 0.8,
+    "release_seconds": 0.25
+  },
+  "vibrato": {
+    "enabled": true,
+    "rate_hz": 4.6,
+    "depth": 0.015
+  },
+  "breathiness": 0.15,
+  "brightness": 0.35,
+  "reverb_amount": 0.2
+}

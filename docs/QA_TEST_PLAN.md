@@ -522,6 +522,7 @@ Recommended baseline audio settings:
 | Bit Depth | Configurable; default 16-bit PCM |
 | Reference Tuning | A4 = 440 Hz |
 | Frequency Calculation | Equal-tempered MIDI frequency formula |
+| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz |
 | Rendering Mode | Offline |
 | Sample Representation | Floating-point during internal processing |
 
@@ -1017,6 +1018,61 @@ C5 = MIDI 72
 - Invalid input is rejected.
 - No invalid frequency is propagated to the synthesis engine.
 
+### TC-FREQ-007 — Verify Configurable Reference Pitch
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Unit |
+| Component | FrequencyResolver, NoteParser |
+| Requirement(s) Covered | SRS-NOTE-005 |
+| Automation | Automated |
+| Status | Approved (Product Owner, 2026-12-07) |
+
+**Test Data**
+
+Reference frequencies: 440.0 (default), 415.0, 432.0, 442.0
+
+MIDI notes: 60, 69, 72
+
+**Steps**
+
+- Create a resolver with no argument and confirm A4 = 440 Hz.
+- Create a resolver with each configured reference and resolve A4 (MIDI 69).
+- Resolve MIDI 60 and 72 and compare with f = r × 2^((n − 69) / 12).
+- Parse C4 and A4 with a NoteParser using the configured resolver.
+
+**Expected Results**
+
+- A4 equals the configured reference frequency.
+- All results match the formula within the tolerance in section 7.3.
+- Octave doubling and the semitone ratio are preserved.
+- Note name, pitch class, octave, and MIDI number do not change with the reference.
+- The resolver's reference frequency cannot be changed after construction.
+
+### TC-FREQ-008 — Verify Invalid Reference Pitch
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Negative / Boundary |
+| Component | FrequencyResolver |
+| Requirement(s) Covered | SRS-NOTE-005 |
+| Automation | Automated |
+| Status | Approved (Product Owner, 2026-12-07) |
+
+**Test Data**
+
+Accepted: 400.0, 480.0
+
+Rejected: 399.99, 480.01, 0, -440.0, NaN, infinity, "440", None, True
+
+**Expected Results**
+
+- Boundary values 400.0 and 480.0 are accepted.
+- Every rejected value raises `ConfigurationError` at construction, and the message identifies the value.
+- No resolver with an invalid reference is created.
+
 ## 10.3 Solfège Mapping
 
 ### TC-SOL-001 — Verify Complete Fixed-Do Mapping
@@ -1226,6 +1282,71 @@ Do → d + o
 - Phonetic sequences are complete and valid.
 - No components are duplicated or omitted unexpectedly.
 
+### TC-PHON-005 — Verify Syllable Timing Allocation
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Unit |
+| Component | PhoneticResolver |
+| Requirement(s) Covered | SRS-PHON-002, SRS-PHON-003, SRS-PHON-004 (timing per CD section 7) |
+| Automation | Automated |
+| Status | Approved (Product Owner, 2026-12-08) |
+
+**Test Data**
+
+Sol at 1.0 s; Do at 0.5 s; Sol at 0.25 s; each syllable at 0.5 s and 100 s.
+
+**Expected Results**
+
+- Worked examples match CD section 7: Sol at 1.0 s = 80 / 840 / 80 ms; Do at 0.5 s = 20 / 480 ms; Sol at 0.25 s = 20 / 210 / 20 ms (onset / vowel / ending).
+- Each onset equals clamp(pct × T, min, max) for its synthesis category (transient d, t; noise-based f, s; nasal m; resonant l; modulated r).
+- The Sol ending follows the resonant l category.
+- Vowel duration equals total duration minus onset and ending durations.
+
+### TC-PHON-006 — Verify Short-Note Fallback and Timing Invariants
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Boundary |
+| Component | PhoneticResolver |
+| Requirement(s) Covered | SRS-PHON-002, SRS-PHON-003 (timing per CD section 7) |
+| Automation | Automated |
+| Status | Approved (Product Owner, 2026-12-08) |
+
+**Test Data**
+
+Sol at 0.05 s; Do at 0.02 s; every syllable at 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, and 4.0 s.
+
+**Expected Results**
+
+- When onset + ending exceeds 40% of the note, both are scaled proportionally so their sum equals 40% of the note.
+- Onset and ending are never negative, and onset + ending never exceeds 40% of the note.
+- The vowel always receives at least 60% of the note.
+- Ending duration is 0 exactly when the syllable has no ending.
+
+### TC-PHON-007 — Verify Invalid Duration Input
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Negative |
+| Component | PhoneticResolver |
+| Requirement(s) Covered | SRS-ERR-002 |
+| Automation | Automated |
+| Status | Approved (Product Owner, 2026-12-08) |
+
+**Test Data**
+
+0, -1.0, NaN, infinity, "1.0", None, True, [1.0]
+
+**Expected Results**
+
+- Any duration that is not a positive finite real number (booleans excluded) raises InvalidDurationError.
+- The error message identifies the offending value.
+- Positive integers are accepted.
+
 ## 10.5 Voice Profiles and Validation
 
 ### TC-VOICE-001 — Load Default Voice Profiles
@@ -1310,6 +1431,7 @@ Do → d + o
 
 - All values conform to documented parameter constraints.
 - Invalid profile configurations are rejected.
+- Approved (Product Owner, 2026-12-08): non-finite numbers (NaN, infinity) are rejected in every numeric field, vibrato bounds are enforced even when vibrato is disabled, and a frequency-ordering violation names both frequency fields.
 
 ### TC-VOICE-005 — Verify Voice Range Acceptance
 
@@ -1329,6 +1451,7 @@ Do → d + o
 
 - The note is accepted.
 - No voice range error is produced.
+- Approved 2026-12-08: the range comparison uses a 0.01 Hz absolute tolerance, so the documented endpoint notes (for example soprano C4 and bass E2) are accepted.
 
 ### TC-VOICE-006 — Verify Voice Range Rejection
 
@@ -1348,6 +1471,7 @@ Do → d + o
 
 - The note is rejected or handled according to the configured range policy.
 - A meaningful VoiceRangeError is produced when rejection is required.
+- Approved 2026-12-08: the error names the requested frequency, the voice ID, the minimum and the maximum, and the requested note when the caller supplies it. An invalid frequency raises InvalidNoteError.
 
 ### TC-VOICE-007 — Verify Soprano, Alto, Tenor, and Bass Profiles
 
@@ -1371,6 +1495,29 @@ Do → d + o
 - Voice characteristics are applied to synthesis.
 
 The exact frequency boundaries and timbral parameters must be taken from the approved voice profile configuration; this test does not prescribe new ranges.
+
+### TC-VOICE-008 — Verify Voice Registry Load Validation
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Negative |
+| Component | VoiceRegistry |
+| Requirement(s) Covered | Canonical Definitions section 1 and VPC_Spec section 8 (invalid profile files raise ConfigurationError); no SRS ID |
+| Automation | Automated |
+| Status | Approved (Product Owner, 2026-12-08) |
+
+**Test Data**
+
+Missing directory; malformed JSON; each required key removed; `name` in place of `display_name`; duplicate `voice_id`; valid JSON whose top level is not an object; profiles with wrong nested types (for example a string for a frequency, a boolean for a number, a non-object `adsr`, a wrong-length formant triple, a non-boolean `vibrato.enabled`).
+
+**Expected Results**
+
+- Every case raises ConfigurationError at registry construction.
+- The message identifies the offending file or key.
+- One invalid file rejects the whole load; no partial registry is created.
+- Non-JSON files in the directory are ignored.
+- Value-bound checks (for example minimum below maximum, ratios within 0 to 1) are covered by TC-VOICE-004, not this case.
 
 # 11. Audio Generation and DSP Test Case Suite
 
@@ -1415,7 +1562,7 @@ The exact frequency boundaries and timbral parameters must be taken from the app
 
 **Expected Results**
 
-- Duration equals sample count divided by sample rate, using the project's channel and frame representation correctly.
+- Duration equals frame count divided by sample rate, where a frame is one sample instant across all channels (a stereo buffer of N frames lasts N / sample rate, not N / 2 / sample rate).
 
 ### TC-AUDIO-003 — Reject Invalid Audio Sample Data
 
@@ -1474,7 +1621,7 @@ The exact frequency boundaries and timbral parameters must be taken from the app
 
 **Expected Results**
 
-- Empty-buffer behavior follows the approved contract.
+- Empty-buffer behavior follows the approved contract (approved 2026-12-08): constructing an AudioBuffer with zero frames raises AudioError, so an empty buffer can never be exported.
 - Invalid output is not generated silently.
 
 ## 11.2 Oscillator and Harmonic Generation
@@ -3672,10 +3819,10 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Requirement Area | Primary Test Cases | Coverage |
 |---|---|---|
 | Musical Note Parsing | TC-NOTE-001 to TC-NOTE-006 | Valid, invalid, boundary, normalization |
-| Frequency Resolution | TC-FREQ-001 to TC-FREQ-006 | Formula, tuning, boundaries |
+| Frequency Resolution | TC-FREQ-001 to TC-FREQ-008 | Formula, tuning, boundaries |
 | Fixed-Do Mapping | TC-SOL-001 to TC-SOL-005 | Complete mapping, octave independence |
-| Phonetic Resolution | TC-PHON-001 to TC-PHON-004 | Syllable decomposition and validation |
-| Voice Profiles | TC-VOICE-001 to TC-VOICE-007 | Loading, validation, range |
+| Phonetic Resolution | TC-PHON-001 to TC-PHON-007 | Syllable decomposition, timing, and validation |
+| Voice Profiles | TC-VOICE-001 to TC-VOICE-008 | Loading, validation, range |
 | Audio Buffer | TC-AUDIO-001 to TC-AUDIO-005 | Integrity and metadata |
 | Oscillator and Harmonics | TC-OSC-001 to TC-OSC-005 | Pitch, amplitude, harmonics |
 | Vocal Synthesis | TC-VOC-001 to TC-VOC-006 | Note synthesis and parameter validation |
@@ -4211,10 +4358,10 @@ The following inventory provides a compact reference for the test cases defined 
 | Test Group | Test Case Range | Primary Coverage |
 |---|---|---|
 | Musical Notes | TC-NOTE-001–006 | Parsing, normalization, MIDI boundaries |
-| Frequency | TC-FREQ-001–006 | Frequency calculation and validation |
+| Frequency | TC-FREQ-001–008 | Frequency calculation and validation |
 | Solfège | TC-SOL-001–005 | Fixed-Do mapping |
-| Phonetics | TC-PHON-001–004 | Phonetic decomposition |
-| Voices | TC-VOICE-001–007 | Voice profiles and ranges |
+| Phonetics | TC-PHON-001–007 | Phonetic decomposition, timing, duration validation |
+| Voices | TC-VOICE-001–008 | Voice profiles and ranges |
 | Audio Buffer | TC-AUDIO-001–005 | Buffer integrity |
 | Oscillator | TC-OSC-001–005 | Oscillation and harmonics |
 | Vocal Synthesis | TC-VOC-001–006 | Note synthesis |

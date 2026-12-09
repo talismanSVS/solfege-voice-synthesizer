@@ -154,7 +154,7 @@ Worked examples: Sol at 1.0 s = 80 / 840 / 80 ms. Do at 0.5 s = 20 / 480 ms. Sol
 ## 8. Audio format
 
 - Default output: 44.1 kHz, **16-bit PCM**, WAV. 24-bit PCM is configurable.
-- Internal samples: floating point, normalized to [-1.0, 1.0].
+- Internal samples: floating point, normalized to [-1.0, 1.0]. An `AudioBuffer` may hold values beyond this range as mixing headroom (approved 2026-12-08); clipping protection (SRS-AUDIO-005) is applied at the output stage, before WAV export.
 - Channels: 1 (mono) or 2 (stereo).
 
 ## 9. Python version
