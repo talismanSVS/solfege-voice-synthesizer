@@ -191,7 +191,7 @@ Do Re Mi Fa Sol La Ti Do
 | PRD-FR-060 | System shall synthesize digital vocal audio | SRS-SYN-001, SRS-SYN-003 | Vocal Synthesis Engine | VocalSynthesisEngine | TC-VOC-001, TC-VOC-002 |
 | PRD-FR-061 | System shall generate pitched vocal sources | SRS-SYN-001 | Oscillator / Harmonic Generator | SineOscillator, HarmonicGenerator | TC-OSC-001, TC-OSC-002 |
 | PRD-FR-062 | System shall support additive synthesis | SRS-SYN-002 | Additive Engine | AdditiveVocalEngine | TC-OSC-003 |
-| PRD-FR-063 | System shall support configurable harmonic amplitudes | SRS-SYN-002 | Harmonic Processor | HarmonicGenerator | TC-OSC-004 |
+| PRD-FR-063 | System shall support configurable harmonic amplitudes | SRS-SYN-002 | Harmonic Processor | HarmonicGenerator | TC-OSC-004, TC-OSC-005 |
 | PRD-FR-064 | System shall support phase configuration | SRS-SYN-002 | Oscillator | SineOscillator | TC-OSC-001 |
 | PRD-FR-065 | System shall synthesize phoneme/vowel components | SRS-SYN-004, SRS-PHON-003 | Phonetic Synthesizer | PhoneticResolver / VocalEngine | TC-VOC-002 |
 | PRD-FR-066 | System shall produce distinguishable Solfège syllables | SRS-SYN-003 | Vocal Pipeline | Full synthesis pipeline | TC-VOC-002, TC-FORM-002 |
@@ -734,7 +734,7 @@ WAV / Playback Output
 | TC-PHON-005, TC-PHON-006 | Syllable timing | SRS-PHON-002, SRS-PHON-003, SRS-PHON-004 |
 | TC-PHON-007 | Phonetic duration validation | SRS-ERR-002 |
 | TC-OSC-001, TC-OSC-002 | SineOscillator | SRS-SYN-001, SRS-SYN-002, SRS-SYN-005 |
-| TC-OSC-003, TC-OSC-004 | Harmonics | SRS-SYN-001, SRS-SYN-002 |
+| TC-OSC-003, TC-OSC-004, TC-OSC-005 | HarmonicGenerator | SRS-SYN-001, SRS-SYN-002, SRS-SYN-005 |
 | TC-VOICE-001, TC-VOICE-002, TC-VOICE-005, TC-VOICE-006, TC-VOICE-007, TC-VOICE-004, TC-VOC-004, TC-FORM-001 | Voice profile | SRS-VOICE-001, SRS-VOICE-002, SRS-VOICE-004, SRS-VOICE-005, SRS-VOICE-003, SRS-SYN-002, SRS-SYN-003, SRS-EXP-001, SRS-EXP-002, SRS-EXP-005, SRS-EXP-003 |
 | TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | ADSR | SRS-EXP-001 |
 | TC-FORM-001, TC-FORM-002, TC-FORM-003 | Formants | SRS-SYN-003, SRS-VOICE-003 |
@@ -1408,7 +1408,7 @@ TC-SOL-001, TC-SOL-003
 
 TC-PHON-002, TC-PHON-001
 
-TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004
+TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005
 
 TC-VOICE-001, TC-VOICE-002, TC-VOICE-005, TC-VOICE-006, TC-VOICE-007, TC-VOICE-004, TC-VOC-004, TC-FORM-001
 
@@ -2317,7 +2317,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-SYN-002 | Harmonic Content | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005 | Covered |
 | SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003 | Covered |
 | SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005 | Covered |
-| SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001 | Covered |
+| SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001, TC-OSC-003 | Covered |
 | SRS-PHON-001 | Phonetic Representation | TC-PHON-001, TC-PHON-002, TC-PHON-003, TC-PHON-004 | Covered |
 | SRS-PHON-002 | Consonant Attack | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
 | SRS-PHON-003 | Vowel Sustain | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |

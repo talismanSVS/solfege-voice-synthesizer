@@ -1270,8 +1270,8 @@ class HarmonicGenerator:
         frequency: float,
         duration_seconds: float,
         sample_rate: int,
-        harmonic_profile: list[float]
-    ):
+        harmonic_profile: list[float] | tuple[float, ...]
+    ) -> AudioBuffer:
         ...
 ```
 
@@ -1302,6 +1302,17 @@ A voice profile can define relative amplitudes:
   ]
 }
 ```
+
+## 17.3 HarmonicGenerator Contract (Approved 2026-12-09)
+
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated). This section replaces the raw weighted sum in section 17 with the normalized form below.*
+
+- Module and API: `svs.synthesis.harmonics.HarmonicGenerator()` with `generate(frequency, duration_seconds, sample_rate, harmonic_profile) -> AudioBuffer`. `sample_rate` is a per-call argument (section 17.1). The result is a mono `AudioBuffer`. All partials start at phase 0.
+- `harmonic_profile` is a list or tuple; `harmonic_profile[n - 1]` is the weight `w_n` of harmonic `n` (`n = 1` is the fundamental).
+- Signal: sample `i` is `sum over retained n of w_n * sin(2*pi*n*f*i/sample_rate)`, divided by `sum of all weights in the profile`. The divisor covers the whole profile, so the output never exceeds 1.0 in magnitude (Canonical Definitions section 8) and the level of each retained partial does not change when higher partials are dropped. A partial's amplitude is `w_n / sum(w)`; scaling the whole profile by any positive factor gives identical output.
+- Nyquist: harmonic `n` is retained only when `n * f < sample_rate / 2`; others are omitted, not aliased. A fundamental at or above Nyquist raises `AudioError`. If every retained weight is zero the output is silence.
+- Profile validation: a list or tuple of one or more finite numbers (booleans excluded), each at least 0, with at least one above 0, otherwise `ConfigurationError`. A zero weight is legal. Any finite weights are accepted: the implementation divides by the largest weight before summing, so very large weights cannot overflow and the output depends only on the weight ratios. `VoiceRegistry` applies the same at-least-one-positive rule when loading a profile.
+- Frequency, duration and sample-rate rules and errors match section 45.4.1, including the 600-second maximum duration and the half-up frame count.
 
 # 18. Formant Processing Design
 

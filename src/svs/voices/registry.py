@@ -92,6 +92,8 @@ def _check_bounds(profile: VoiceProfile, file: str) -> None:
         raise _fail(file, "'harmonics' must not be empty")
     if any(weight < 0 for weight in profile.harmonic_profile):
         raise _fail(file, "'harmonics' values must be 0 or greater")
+    if not any(weight > 0 for weight in profile.harmonic_profile):
+        raise _fail(file, "'harmonics' must contain at least one value above 0")
 
     non_negative = {
         "adsr.attack_seconds": profile.attack_seconds,

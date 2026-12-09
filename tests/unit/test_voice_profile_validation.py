@@ -4,12 +4,12 @@ Covers TC-VOICE-004: loading a profile validates frequency range, ADSR,
 vibrato, breathiness/brightness, effect (reverb) and the optional parameters
 against the documented constraints; invalid profiles are rejected.
 
-TDD status: GREEN. Bound checks are implemented in src/svs/voices/registry.py
-and all tests pass.
+TDD status: GREEN. Bound checks (including, since 2026-12-09, at least one harmonic
+weight above 0) are implemented in src/svs/voices/registry.py and all tests pass.
 
 Constraints under test (VPC_Spec 3.1 and 8, Canonical Definitions section 1):
 
-    0 < minimum_frequency < maximum_frequency          harmonics: non-empty, each >= 0
+    0 < minimum_frequency < maximum_frequency          harmonics: non-empty, each >= 0, one > 0
     attack_seconds >= 0, decay_seconds >= 0, release_seconds >= 0
     0 <= sustain_level <= 1                           vibrato.rate_hz > 0, vibrato.depth >= 0
     0 <= breathiness, brightness, reverb_amount <= 1
@@ -159,6 +159,8 @@ REJECTED = {
     "max_below_min": (nested(("maximum_frequency",), 100.0), BOTH_FREQUENCIES),
     "max_negative": (nested(("maximum_frequency",), -600.0), "maximum_frequency"),
     "harmonics_empty": (nested(("harmonics",), []), "harmonics"),
+    "harmonics_single_zero": (nested(("harmonics",), [0.0]), "harmonics"),
+    "harmonics_all_zero": (nested(("harmonics",), [0.0, 0.0, 0.0]), "harmonics"),
     "harmonic_negative": (nested(("harmonics",), [1.0, -0.1]), "harmonics"),
     "attack_negative": (nested(("adsr", "attack_seconds"), -0.001), "adsr.attack_seconds"),
     "decay_negative": (nested(("adsr", "decay_seconds"), -0.001), "adsr.decay_seconds"),

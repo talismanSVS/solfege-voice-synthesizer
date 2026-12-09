@@ -756,3 +756,95 @@ Do not mark final verification complete until the oversized-duration failure is 
 Accept SineOscillator. The oversized-duration `OverflowError` and import-order finding are closed. This re-verification covers the oscillator implementation and focused tests only; full-project tests and hosted CI were not rerun independently.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Grace Review — HarmonicGenerator Tests
+
+**Date:** 2026-12-09  
+**Scope:** `tests/unit/test_harmonic_generator.py` reviewed against QA Test Plan TC-OSC-003/004/005, TDD section 17, SRS-SYN-001/002/005, VPC harmonic-profile requirements, Canonical Definitions sections 5/6, and the approved SineOscillator contract.  
+**Recommendation:** Request approval and specification alignment for the proposed signal-level and Nyquist behavior before implementation. Review was static; `svs.synthesis.harmonics` is not present, so tests were not run.
+
+## Review
+
+The suite has broad proposed coverage for output shape and finiteness, partial frequencies and amplitudes, spectral leakage, profile values, determinism, invalid inputs, and high-frequency behavior. Tests also exercise shipped voice harmonic profiles and use exact-bin FFT cases for partial-amplitude measurements, which makes those checks straightforward to interpret.
+
+## Findings and recommendations
+
+1. **Choose normalized versus raw partial amplitudes.** The tests define each retained partial's absolute amplitude as `weight / sum(retained_weights)` and require profile-wide scale invariance and peak <= 1. TDD section 17 instead gives a raw weighted sum (`sum amplitude(n) * sin(...)`), while VPC/CD describe harmonic weights as relative amplitudes without specifying output normalization. This choice changes absolute loudness; renormalizing only retained weights also changes the fundamental level as upper partials are removed near Nyquist. Tim should approve the intended rule and record it in TDD/QA. Reconcile it with the approved AudioBuffer headroom behavior, which permits over-range intermediate samples.
+2. **Specify Nyquist behavior in acceptance criteria.** The tests omit partials at or above Nyquist, normalize using only the remaining partials, reject a fundamental at/above Nyquist, and require no aliased energy. TC-OSC-005 currently says behavior follows the synthesis design and aliasing is controlled by the selected strategy. Approve the omission/rejection policy and its exact boundary (`n*f < sample_rate/2`) in TDD and QA before implementation.
+3. **Align the all-zero profile contract with voice-profile validation.** Tests reject a non-empty profile when all weights are zero, but VPC section 8 and CD section 1 require a non-empty profile with non-negative finite weights and do not require any positive weight. Decide whether all-zero profiles are invalid at registry load, invalid only for this generator, or valid and produce silence; ensure VoiceRegistry and HarmonicGenerator tests agree. The separate test allowing a valid profile whose retained weights are all zero to produce silence makes the distinction especially important.
+4. **Confirm API and error behavior.** The test header marks the signature, mono AudioBuffer return, list/tuple support, 600-second duration cap, fundamental Nyquist error, and error types as proposals. Align these with the approved SineOscillator contract where appropriate, and record HarmonicGenerator-specific requirements in TDD/QA. In particular, decide whether sample rate belongs per call and whether an invalid harmonic profile raises `ConfigurationError`.
+
+## Recommendation
+
+The spectral and profile-mapping tests are a strong starting point, and the use of exact FFT bins supports meaningful amplitude checks. Hold implementation assignment until normalization, Nyquist handling, all-zero profile semantics, and the proposed API/error contract are approved and documented. Then update the test header and traceability as needed before Carl implements the generator.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — HarmonicGenerator Contract
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved all four of Grace's HarmonicGenerator recommendations: (1) output is divided by the sum of the whole profile (replacing the raw sum in TDD section 17), so samples never exceed 1.0 and the level of retained partials does not change when higher partials are omitted; (2) a partial is retained only when `n * f < sample_rate / 2`, others are omitted, and a fundamental at or above Nyquist raises `AudioError`; (3) a harmonic profile needs at least one weight above 0, enforced by both `HarmonicGenerator` and `VoiceRegistry` (a valid profile whose retained weights are all zero gives silence); (4) the TDD 17.1 signature with `sample_rate` per call, a mono `AudioBuffer`, list or tuple profiles, `ConfigurationError` for invalid profiles, and `SineOscillator`'s frequency, duration (600 s maximum) and sample-rate rules.  
+**Applied:** Chuck added TDD 17.3, expanded TC-OSC-003/004/005 and TC-VOICE-004, added the at-least-one-positive rule to CD section 1 and VPC_Spec section 8, and updated the RTM (TC-OSC-003 to 005 mapped to HarmonicGenerator, SRS-SYN-005). Colin rewrote the harmonic test header and normalization helper, added a fundamental-level-invariance test, and added two all-zero profile cases to the voice-profile validation tests, which failed first. Carl implemented `svs/synthesis/harmonics.py` and the registry check. Ruff, Pyright, and 1473 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Follow-up Review — HarmonicGenerator Contract and Test Changes
+
+**Date:** 2026-12-09  
+**Scope:** Current changes to `tests/unit/test_harmonic_generator.py`, `src/svs/synthesis/harmonics.py`, the HarmonicGenerator contract in TDD section 17.3, QA Test Plan TC-OSC-003/004/005 and TC-VOICE-004, VPC/CD profile validation, and RTM traceability.  
+**Recommendation:** The prior contract decisions are resolved and reflected consistently in the tests and specifications. Request two final corrections for numeric robustness and API typing before treating the implementation contract as fully aligned. Review was static; tests were not run.
+
+## Review
+
+The changes address the previous review's four open items: normalization uses the sum of the whole profile; partials at or above Nyquist are omitted and a fundamental at/above Nyquist is rejected; all-zero input profiles are rejected at registry load and generator use while a valid profile with no retained positive weights yields silence; and the proposed API, validation rules, traceability, and TDD/QA text are now recorded. The added fundamental-level-invariance and all-zero profile tests exercise the key resolved cases.
+
+## Findings and recommendations
+
+1. **Finite harmonic weights can overflow during normalization.** The approved profile contract permits any finite non-negative weights and sets no upper bound. The implementation calculates `sum(weights)` directly and accumulates `weight * sin(...)` before dividing. A valid profile such as `[1e308, 1e308]` makes the divisor infinite and can overflow the numerator, yielding incorrect silence or non-finite samples. Normalize weights with a stable scale (for example, divide each by the maximum weight before summing and accumulating), or approve and enforce a finite upper bound. Add a regression showing that large finite weights produce the same output as their ordinary-scale ratio, while keeping the current profile-scale invariance cases.
+2. **The type annotation is broader than runtime acceptance.** `generate()` annotates `harmonic_profile` as `Sequence[float]`, but `_validated_weights()` accepts only `list` or `tuple`. The test header and TDD section 17.3 specify list or tuple, while the original TDD section 17.1 still shows only `list[float]`. Align the Python annotation and both TDD signatures with the approved list-or-tuple contract, or intentionally support the full annotated `Sequence` at runtime.
+
+## Recommendation
+
+The test changes are a substantial improvement and the prior review findings can be closed. Before final acceptance, make normalization safe for all inputs allowed by the finite-weight contract and make the API annotation agree with runtime validation and TDD. Then run the HarmonicGenerator and voice-profile validation suites plus Ruff/Pyright.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Fix Note — HarmonicGenerator Follow-up Findings
+
+**Date:** 2026-12-09  
+**In response to:** Grace Follow-up Review — HarmonicGenerator Contract and Test Changes (findings 1 and 2)  
+**Action:** Both fixes stay within the approved contract (profile-scale invariance, list-or-tuple profiles), so no new decision was needed.  
+1. **Overflow:** Colin added regressions for huge finite weights (`1e100`, `1e200`, `1e308`), equal maximum weights `[1e308, 1e308]`, and mixed tiny and huge weights; the equal-maximum case failed first (the divisor overflowed to infinity and the output was silent). Carl now divides every weight by the largest weight before summing and accumulating, so no sum can exceed the profile length. Chuck added this to TDD 17.3.  
+2. **Typing:** the `generate()` annotation is now `list[float] | tuple[float, ...]`, and TDD 17.1 shows the same signature (and the `AudioBuffer` return type).  
+Ruff, format, and Pyright (0 errors) pass; 1478 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+## Grace Re-verification Addendum — HarmonicGenerator
+
+**Date:** 2026-12-09  
+**Scope:** Follow-up to Grace's HarmonicGenerator contract/test review; rechecked stable weight normalization, the list-or-tuple API contract, large-weight regression coverage, and validation/static checks.  
+**Result:** The two findings from the prior review are resolved in the current working tree. HarmonicGenerator is accepted based on its focused suite; independent VoiceRegistry test verification remains incomplete in this environment.
+
+## Verification
+
+- The implementation scales weights by their maximum before summing and accumulating, avoiding overflow for very large finite weights while preserving ratios. Tests cover `[1e308, 1e308]`, mixed huge/tiny weights, and scaled profiles.
+- `generate()` now annotates `harmonic_profile` as `list[float] | tuple[float, ...]`, matching runtime validation. TDD sections 17.1 and 17.3 specify the same accepted containers.
+- Focused HarmonicGenerator suite: `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_harmonic_generator.py` — **176 passed**. Pytest emitted a cache-path warning; execution completed successfully.
+- Ruff lint and format checks passed for the generator, registry, and both related test modules. Pyright reported **0 errors, 0 warnings, 0 informations** for those files.
+- The combined HarmonicGenerator and voice-profile validation run collected and passed HarmonicGenerator tests, but voice-profile tests had **135 setup errors** before test execution because pytest could not use its temporary-directory fixtures in this environment. The new registry-level all-zero-profile regression therefore needs a rerun where pytest temp storage is accessible.
+
+## Recommendation
+
+Accept the HarmonicGenerator normalization and API-typing fixes. Re-run `tests/unit/test_voice_profile_validation.py` in an environment with working pytest temporary storage to independently confirm registry rejection of all-zero profiles; the generator's own all-zero and large-weight cases pass in the focused suite.
+
+**Entry recorded by:** Grace.

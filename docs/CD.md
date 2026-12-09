@@ -16,7 +16,7 @@ Authoritative detail lives in the *Voice-Profile Configuration Specification*; t
 | `display_name` | `display_name` | str | required. `name` is **not** accepted |
 | `minimum_frequency` | `minimum_frequency` | float, Hz | > 0 and < maximum |
 | `maximum_frequency` | `maximum_frequency` | float, Hz | > minimum |
-| `harmonics` | `harmonic_profile` | tuple[float, ...] | non-empty, each >= 0 |
+| `harmonics` | `harmonic_profile` | tuple[float, ...] | non-empty, each >= 0, at least one > 0 |
 | `formants` | `formants` | read-only mapping vowel -> (F1, F2, F3) Hz | vowels a, e, i, o; defaults from section 4 |
 | `adsr.attack_seconds` | `attack_seconds` | float, **seconds** | >= 0 |
 | `adsr.decay_seconds` | `decay_seconds` | float, seconds | >= 0 |

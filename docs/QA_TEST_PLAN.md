@@ -1430,7 +1430,7 @@ Sol at 0.05 s; Do at 0.02 s; every syllable at 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 
 **Expected Results**
 
 - All values conform to documented parameter constraints.
-- Invalid profile configurations are rejected.
+- Invalid profile configurations are rejected, including a harmonic profile with no weight above zero (approved 2026-12-09).
 - Approved (Product Owner, 2026-12-08): non-finite numbers (NaN, infinity) are rejected in every numeric field, vibrato bounds are enforced even when vibrato is disabled, and a frequency-ordering violation names both frequency fields.
 
 ### TC-VOICE-005 — Verify Voice Range Acceptance
@@ -1679,7 +1679,7 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 | Priority | Critical |
 | Category | DSP |
 | Component | HarmonicGenerator |
-| Requirement(s) Covered | SRS-SYN-001, SRS-SYN-002 |
+| Requirement(s) Covered | SRS-SYN-001, SRS-SYN-002, SRS-SYN-005 |
 
 **Steps**
 
@@ -1692,6 +1692,8 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 - The fundamental is present.
 - Configured harmonics are present at the expected multiples of the fundamental.
 - Harmonic amplitudes follow the configured harmonic profile.
+- Identical inputs produce bit-identical output.
+- An invalid harmonic profile (empty, negative, non-finite, non-numeric, or with no weight above zero) is rejected, as are invalid frequency, duration and sample rate.
 
 ### TC-OSC-004 — Verify Harmonic Amplitude Configuration
 
@@ -1711,6 +1713,8 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 **Expected Results**
 
 - Measured harmonic relationships are consistent with the configured profile within numerical tolerance.
+- Each partial's amplitude equals its weight divided by the sum of all profile weights; scaling the profile does not change the output; samples never exceed 1.0 in magnitude.
+- A zero weight removes that harmonic.
 
 ### TC-OSC-005 — Verify High-Frequency Harmonic Safety
 
@@ -1729,9 +1733,10 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 
 **Expected Results**
 
-- Harmonics above the representable frequency range are handled according to the synthesis design.
+- A harmonic is retained only when its frequency is below Nyquist (`n * f < sample_rate / 2`); harmonics at or above Nyquist are omitted, not aliased, and leave no aliased energy.
+- The level of the retained partials does not change when higher partials are omitted.
+- A fundamental at or above Nyquist is rejected.
 - No unintended invalid samples are generated.
-- Aliasing behavior is controlled by the selected implementation strategy.
 
 ## 11.3 Vocal Synthesis Engine
 
