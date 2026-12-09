@@ -190,7 +190,7 @@ Do Re Mi Fa Sol La Ti Do
 |---|---|---|---|---|---|
 | PRD-FR-060 | System shall synthesize digital vocal audio | SRS-SYN-001, SRS-SYN-003 | Vocal Synthesis Engine | VocalSynthesisEngine | TC-VOC-001, TC-VOC-002 |
 | PRD-FR-061 | System shall generate pitched vocal sources | SRS-SYN-001 | Oscillator / Harmonic Generator | SineOscillator, HarmonicGenerator | TC-OSC-001, TC-OSC-002 |
-| PRD-FR-062 | System shall support additive synthesis | SRS-SYN-002 | Additive Engine | AdditiveVocalEngine | TC-OSC-003 |
+| PRD-FR-062 | System shall support additive synthesis | SRS-SYN-002 | Additive Engine | AdditiveVocalSynthesisEngine | TC-OSC-003, TC-VOC-004 |
 | PRD-FR-063 | System shall support configurable harmonic amplitudes | SRS-SYN-002 | Harmonic Processor | HarmonicGenerator | TC-OSC-004, TC-OSC-005 |
 | PRD-FR-064 | System shall support phase configuration | SRS-SYN-002 | Oscillator | SineOscillator | TC-OSC-001 |
 | PRD-FR-065 | System shall synthesize phoneme/vowel components | SRS-SYN-004, SRS-PHON-003 | Phonetic Synthesizer | PhoneticResolver / VocalEngine | TC-VOC-002 |
@@ -1873,7 +1873,7 @@ TC-VOC-002, TC-FORM-002
 | voices/registry.py | SRS-VOICE-001, SRS-VOICE-002, SRS-VOICE-004, SRS-VOICE-005 |
 | synthesis/oscillator.py | SRS-SYN-001, SRS-SYN-002 |
 | synthesis/harmonics.py | SRS-SYN-001, SRS-SYN-002 |
-| synthesis/vocal_engine.py | SRS-SYN-001, SRS-SYN-003, SRS-SYN-002, SRS-SYN-004, SRS-PHON-003 |
+| synthesis/base.py, synthesis/additive.py | SRS-SYN-001, SRS-SYN-002, SRS-MIDI-003 (interim: harmonic source only; SRS-SYN-003, SRS-SYN-004, SRS-PHON-003 pending Phase 4) |
 | dsp/envelope.py | SRS-EXP-001 |
 | dsp/formants.py | SRS-SYN-003, SRS-VOICE-003 |
 | dsp/vibrato.py | SRS-EXP-002 |
@@ -2315,8 +2315,8 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-NOTE-005 | Configurable Reference Pitch | TC-FREQ-007, TC-FREQ-008 | Covered |
 | SRS-SYN-001 | Fundamental Frequency | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005, TC-VOC-003 | Covered |
 | SRS-SYN-002 | Harmonic Content | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005 | Covered |
-| SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003 | Covered |
-| SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005 | Covered |
+| SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003 | Partial (interim: harmonic source only; formants and envelope pending) |
+| SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005 | Partial (interim: no envelope or release tail yet) |
 | SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001, TC-OSC-003 | Covered |
 | SRS-PHON-001 | Phonetic Representation | TC-PHON-001, TC-PHON-002, TC-PHON-003, TC-PHON-004 | Covered |
 | SRS-PHON-002 | Consonant Attack | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |

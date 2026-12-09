@@ -848,3 +848,95 @@ Ruff, format, and Pyright (0 errors) pass; 1478 tests pass on Python 3.14.
 Accept the HarmonicGenerator normalization and API-typing fixes. Re-run `tests/unit/test_voice_profile_validation.py` in an environment with working pytest temporary storage to independently confirm registry rejection of all-zero profiles; the generator's own all-zero and large-weight cases pass in the focused suite.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Grace Review — AdditiveVocalSynthesisEngine Tests
+
+**Date:** 2026-12-09  
+**Scope:** `tests/unit/test_additive_engine.py` reviewed against QA Test Plan TC-VOC-001 through TC-VOC-006, TDD sections 16, 47.1 and 49.1, SAD synthesis interfaces, SRS-SYN-001 through 005, SRS-MIDI-003, and RTM mappings.  
+**Recommendation:** Request resolution of shared event contracts and explicit approval of the staged engine scope before implementation. Review was static; `svs.synthesis.base`, `svs.synthesis.additive`, and the referenced event models are not present, so tests were not run.
+
+## Review
+
+The proposed suite covers base-class behavior, harmonic-source integration, natural-note/Solfège mapping, pitch and duration, voice-profile effects, velocity scaling, determinism, and invalid inputs. Separating range validation into the caller is consistent with the TDD 47.1 sequence, which invokes `VoiceRangeValidator` before the synthesis engine. Resolving unknown IDs through `VoiceRegistry` rather than the engine also respects that boundary.
+
+## Findings and recommendations
+
+1. **Resolve the event-model dependency first.** These tests rely on `MusicalEvent` with normalized float velocity and `SingingEvent(musical_event, solfege, phonetics, voice_id)`. `tests/unit/test_event_models.py` explicitly says those models are provisional and conflict with the SRS/PRD `SingingEvent` shape (event ID, MIDI note, duration in milliseconds, integer velocity). Approve one shared event contract and its conversion boundary before baselining the engine tests; otherwise the engine interface and velocity tests rest on types that may change.
+2. **Clarify phased scope versus full synthesis acceptance.** The test header says this engine only generates a harmonic source and excludes formants, envelope, vibrato, breathiness, and reverb. However, SRS-SYN-003 requires harmonic generation, formant processing, and envelope processing, SRS-SYN-004 requires sustained-vowel behavior, and TDD 16.2 lists those stages in the initial engine pipeline. Confirm whether this is an explicitly partial Phase 3 milestone. If so, label these tests as interim source-generation coverage and defer claiming full TC-VOC/SRS-SYN-003/004 acceptance until the formant and envelope integration tests exist; otherwise include the required stages now.
+3. **Align module ownership and paths.** The proposed ABC is `svs.synthesis.base.VocalSynthesisEngine` and the implementation is `svs.synthesis.additive.AdditiveVocalSynthesisEngine`, while SAD/RTM refer to `vocal_engine.py` / `synthesis/vocal_engine.py` and TDD 45.4 uses another layout. Choose the approved module boundary and update TDD, SAD, RTM, and test imports together.
+4. **Record velocity conversion and gain behavior.** The tests assume event velocity is already normalized to 0..1 and applies as a linear multiplier to every output sample (including zero-to-silence). SRS-MIDI-003 only requires MIDI velocity input and influence on amplitude; RTM records a MIDI 0..127 to normalized 0..1 conversion elsewhere. Confirm the boundary owns normalization and approve linear gain as this engine's behavior, then document it in TDD/QA. Do not conflate raw MIDI velocity with the engine's normalized event field.
+5. **Approve provisional error and duration behavior.** The tests propose `SynthesisError` for wrong event/profile types and voice-ID mismatch, and no release tail before ADSR is implemented. They also expect over-600-second durations to fail at engine entry. Align these with the shared event validation and duration contract, and clarify whether the release-tail expectation is temporary until ADSR or a permanent engine contract.
+
+## Recommendation
+
+The integration and signal assertions are useful, including exact harmonic-amplitude checks and deterministic repeated calls. Hold implementation assignment until the event-model contract and partial-versus-complete engine scope are settled. Then reconcile module paths and record the normalized-velocity and error boundaries in the authoritative design and QA cases. Keep range validation in the caller as shown in TDD 47.1.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — AdditiveVocalSynthesisEngine Contract
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved all five of Grace's AdditiveVocalSynthesisEngine recommendations: (1) the TDD 11.2/11.5 `MusicalEvent` and `SingingEvent` are the internal event contract, and the SRS/PRD `SingingEvent` shape is the external input shape, converted by adapters (velocity / 127, milliseconds / 1000); (2) Phase 3 is an explicitly interim milestone covering harmonic source generation only, so SRS-SYN-003 and SRS-SYN-004 are marked Partial until formant and envelope integration tests exist; (3) module paths follow TDD 45.4 (`svs/synthesis/base.py`, `additive.py`), with the SAD layout and RTM updated; (4) the engine takes normalized velocity and applies it as a linear gain, with the caller or adapter owning the MIDI conversion; (5) `SynthesisError` for wrong argument types and voice mismatch, the 600-second cap enforced through `HarmonicGenerator`, and "no release tail" is temporary until ADSR.  
+**Applied:** Chuck added TDD 16.1.1, notes in SRS 15.2 and the PRD, the SAD layout and RTM path changes, Partial statuses for SRS-SYN-003/004, and interim-scope and error wording in QA section 11.3 and TC-VOC-005/006. Colin rewrote both test headers. Carl implemented `SynthesisError`, `MusicalEvent`, `SingingEvent`, `VocalSynthesisEngine` and `AdditiveVocalSynthesisEngine`. Ruff, Pyright, and 1583 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Final Verification — AdditiveVocalSynthesisEngine
+
+**Date:** 2026-12-09  
+**Scope:** `src/svs/synthesis/base.py`, `src/svs/synthesis/additive.py`, the internal event models and `SynthesisError`, `tests/unit/test_additive_engine.py`, `tests/unit/test_event_models.py`, approved TDD section 16.1.1, QA Test Plan section 11.3, and RTM interim coverage.  
+**Result:** Accepted for the approved Phase 3 harmonic-source scope. Focused tests and static checks pass. One QA traceability cleanup remains before the documentation can be considered fully consistent.
+
+## Verification
+
+- The approved internal `MusicalEvent` / `SingingEvent` contract and MIDI conversion boundary are documented and implemented. The engine accepts normalized velocity and applies it as linear gain; range checking remains the caller's responsibility.
+- The engine returns a mono `AudioBuffer` from the voice's harmonic profile at the event pitch and duration. It checks event/profile types and voice-ID agreement; HarmonicGenerator enforces frequency, sample-rate, Nyquist, frame-count, and 600-second duration rules.
+- The approved Phase 3 boundary is explicit: formants, ADSR, vibrato, breathiness, and reverb are deferred. RTM marks SRS-SYN-003/004 as partial pending those stages.
+- `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_additive_engine.py tests/unit/test_event_models.py` — **105 passed**. Pytest emitted a cache-path warning; execution completed successfully.
+- Ruff lint and format checks passed on the engine, event models, errors, and test modules. Pyright reported **0 errors, 0 warnings, 0 informations** on the implementation and tests.
+
+## Finding
+
+**QA test metadata overstates interim requirement coverage.** The introductory note in QA Test Plan section 11.3 says TC-VOC-001 through 006 do not establish SRS-SYN-003 or SRS-SYN-004, and the RTM marks both requirements partial. However, TC-VOC-001, TC-VOC-002, and TC-VOC-005 still list SRS-SYN-003/004 under “Requirement(s) Covered.” Change those rows to identify them as interim/partial or otherwise distinguish association from verified coverage. Also reconcile the stale `vocal_engine.py` entry in the TDD 45.4 file list with the approved `base.py` and `additive.py` paths.
+
+## Recommendation
+
+Accept the AdditiveVocalSynthesisEngine implementation and tests for Phase 3 harmonic-source generation. Keep SRS-SYN-003/004 marked partial until formant and envelope integration is implemented and verified; update the QA metadata and stale TDD file listing for consistent traceability. Full-project tests and hosted CI were not independently rerun.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Fix Note — AdditiveVocalSynthesisEngine Traceability
+
+**Date:** 2026-12-09  
+**In response to:** Grace Final Verification — AdditiveVocalSynthesisEngine (QA metadata and stale file listing)  
+**Action:** Documentation only. Chuck changed the "Requirement(s) Covered" rows of TC-VOC-001, 002 and 005 to list SRS-SYN-003 and SRS-SYN-004 as "associated; interim, partial", and tightened the QA 11.3 interim note to say such cases are linked to the requirement but do not yet verify it. The stale `vocal_engine.py` entry was removed from the TDD 45.4 file list (`base.py`, `additive.py`, `oscillator.py` and `harmonics.py` remain). No code or tests changed.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+## Grace Re-verification Addendum — AdditiveVocalSynthesisEngine
+
+**Date:** 2026-12-09  
+**Scope:** Follow-up to Grace Final Verification — AdditiveVocalSynthesisEngine; rechecked QA interim traceability, the TDD 45.4 synthesis module list, focused tests, and static analysis.  
+**Result:** Accepted for the approved Phase 3 harmonic-source scope. The prior documentation finding is resolved in the current working tree.
+
+## Verification
+
+- QA Test Plan section 11.3 now explains that SRS-SYN-003/004 are associated but not verified by interim TC-VOC cases; TC-VOC-001, 002, and 005 label them “associated; interim, partial.” The RTM continues to report both requirements as Partial pending formant and envelope integration.
+- The TDD 45.4 file list now names `base.py` and `additive.py` and no longer includes the stale `vocal_engine.py` entry. This matches the implemented module paths.
+- Focused engine and event-model suites: `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_additive_engine.py tests/unit/test_event_models.py` — **105 passed**. Pytest emitted a cache-path warning; execution completed successfully.
+- Ruff lint and format checks passed for the engine, event models, errors, and test modules. Pyright reported **0 errors, 0 warnings, 0 informations** for the implementation and tests.
+
+## Recommendation
+
+Accept AdditiveVocalSynthesisEngine for Phase 3 harmonic-source generation. The prior QA traceability and TDD module-list findings are closed. SRS-SYN-003/004 correctly remain partial until formant and ADSR integration is implemented and tested. Full-project tests and hosted CI were not independently rerun.
+
+**Entry recorded by:** Grace.

@@ -1740,6 +1740,8 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 
 ## 11.3 Vocal Synthesis Engine
 
+*Interim scope (approved 2026-12-09). Where a case below lists SRS-SYN-003 or SRS-SYN-004 as "associated; interim, partial", the case is linked to that requirement but does not yet verify it: until formant processing and the ADSR envelope exist (Phase 4), TC-VOC-001 to TC-VOC-006 verify harmonic source generation only (TDD 16.1.1). They do not yet establish SRS-SYN-003 (voice-like timbre) or SRS-SYN-004 (sustained vowels); those are claimed as covered only after the formant and envelope integration tests (TC-FORM, TC-ADSR) pass. Velocity is a normalized value from 0.0 to 1.0, converted from MIDI before it reaches the engine, and is applied as a linear gain.*
+
 ### TC-VOC-001 — Synthesize a Single Solfège Note
 
 | Attribute | Value |
@@ -1747,7 +1749,7 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 | Priority | Critical |
 | Category | Integration |
 | Component | VocalSynthesisEngine |
-| Requirement(s) Covered | SRS-SYN-003, SRS-SYN-004 |
+| Requirement(s) Covered | SRS-SYN-003 (associated; interim, partial), SRS-SYN-004 (associated; interim, partial) |
 
 **Test Data**
 
@@ -1782,7 +1784,7 @@ Expected Solfège: Do
 | Priority | Critical |
 | Category | System |
 | Component | VocalSynthesisEngine |
-| Requirement(s) Covered | SRS-SYN-003, SRS-SYN-004 |
+| Requirement(s) Covered | SRS-SYN-003 (associated; interim, partial), SRS-SYN-004 (associated; interim, partial) |
 
 **Steps**
 
@@ -1845,7 +1847,7 @@ Expected Solfège: Do
 | Priority | High |
 | Category | Functional |
 | Component | VocalSynthesisEngine |
-| Requirement(s) Covered | SRS-SYN-003, SRS-SYN-004 |
+| Requirement(s) Covered | SRS-SYN-003 (associated; interim, partial), SRS-SYN-004 (associated; interim, partial) |
 
 **Steps**
 
@@ -1855,7 +1857,7 @@ Expected Solfège: Do
 
 **Expected Results**
 
-- The generated durations reflect the requested values and envelope behavior.
+- The generated durations reflect the requested values. In the interim scope there is no envelope and no release tail, so each buffer lasts exactly the requested duration; this expectation is revisited when ADSR is implemented.
 - Any documented release-tail behavior is included consistently.
 
 ### TC-VOC-006 — Verify Invalid Synthesis Parameters
@@ -1877,7 +1879,7 @@ Expected Solfège: Do
 **Expected Results**
 
 - Invalid parameters are rejected.
-- Appropriate exceptions are raised.
+- Appropriate exceptions are raised: negative durations and out-of-range velocities are rejected when the event is created (`InvalidDurationError`, `ValidationError`); an invalid sample rate or a note at or above Nyquist raises `AudioError`; a wrong argument type or a voice that does not match the event raises `SynthesisError`; an unknown voice is rejected by the registry (`VoiceNotFoundError`).
 - No invalid audio buffer is returned.
 
 ## 11.4 Formant Processing

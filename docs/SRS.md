@@ -648,6 +648,8 @@ pitch_class
 
 ## 15.2 SingingEvent
 
+*Note (approved 2026-12-09): this section lists the information a singing event carries when it enters the system (for example from MIDI or a composition file). The internal model passed to the synthesis engine is the `SingingEvent` of TDD section 11.5 and 16.1.1, with `MusicalEvent` (normalized velocity 0.0 to 1.0, duration in seconds); the receiving adapter converts MIDI velocity by dividing by 127 and milliseconds by dividing by 1000.*
+
 The internal `SingingEvent` model shall support:
 
 event_id

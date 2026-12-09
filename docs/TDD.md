@@ -863,7 +863,7 @@ class SingingEvent:
     voice_id: str
 ```
 
-This model represents the complete event immediately before synthesis.
+This model represents the complete event immediately before synthesis. The contract (validation, conversion boundary) is in section 16.1.1.
 
 # 12. Musical Note Processing Design
 
@@ -1182,6 +1182,18 @@ class VocalSynthesisEngine(ABC):
     ) -> AudioBuffer:
         pass
 ```
+
+## 16.1.1 Engine Contract, Phase 3 (Approved 2026-12-09)
+
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated). This is an explicitly interim milestone; see "Scope" below.*
+
+- Modules (section 45.4): the abstract `VocalSynthesisEngine` is in `svs.synthesis.base`; `AdditiveVocalSynthesisEngine` is in `svs.synthesis.additive`. The engine has no constructor arguments and keeps no state between calls.
+- Internal event model: `MusicalEvent` (`svs.domain.musical_event`, section 11.2) and `SingingEvent` (`svs.domain.singing_event`, section 11.5) are the internal contract, and the engine's inputs. `MusicalEvent` validates at construction and stores numbers as floats: a non-positive or non-finite duration raises `InvalidDurationError`; a negative or non-finite start time, a velocity outside 0.0 to 1.0, or a note that is not a `MusicalNote` raises `ValidationError`. `SingingEvent` carries its parts without validation of its own.
+- Conversion boundary: the `SingingEvent` fields in SRS 15.2 and the PRD (event ID, MIDI note, duration in milliseconds, integer velocity) are the external input shape. The adapter that receives them (MIDI adapter, composition loader, `SynthesisService`) converts to the internal model: `normalized_velocity = midi_velocity / 127.0` (section 29) and `duration_seconds = duration_ms / 1000`. The engine only ever sees normalized values.
+- Synthesis: the pitch is `musical_event.note.frequency` and the duration is `musical_event.duration_seconds`. The output is `HarmonicGenerator` (section 17.3) at that frequency with `voice_profile.harmonic_profile`, as a mono `AudioBuffer`, multiplied by the event velocity as a linear gain (velocity 0 gives silence). Gain shaping (section 48.2) is deferred.
+- Range validation is the caller's job (`SynthesisService`, section 47.1, via `VoiceRangeValidator`); the engine synthesizes any note the sample rate can represent. An unknown voice is a `VoiceRegistry` lookup error (`VoiceNotFoundError`), not an engine error.
+- Errors: an event that is not a `SingingEvent`, a profile that is not a `VoiceProfile`, or `event.voice_id` differing from `voice_profile.voice_id` raises `SynthesisError`. An invalid sample rate or a note at or above Nyquist raises `AudioError`. A duration above 600 seconds raises `InvalidDurationError`, enforced through `HarmonicGenerator`. `SynthesisError` is added to `svs.domain.errors` (Canonical Definitions section 3).
+- Scope (interim): this milestone generates the harmonic source only. Formant processing, the ADSR envelope, vibrato, breathiness and reverb (sections 16.2, 18 to 22) arrive in Phase 4 and 5. Until then there is no release tail, and the phonetic event is not used for synthesis. SRS-SYN-003 and SRS-SYN-004 are only partly covered and are not claimed as covered until the formant and envelope integration tests exist.
 
 ## 16.2 Initial Engine
 
@@ -2830,8 +2842,6 @@ additive.py
 oscillator.py
 
 harmonics.py
-
-vocal_engine.py
 
 Responsibilities:
 

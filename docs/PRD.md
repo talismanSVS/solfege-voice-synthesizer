@@ -1376,6 +1376,8 @@ octave
 
 ## SingingEvent
 
+*(Input shape. The internal model is defined in TDD section 11.5 and 16.1.1; adapters convert velocity by dividing by 127 and milliseconds by 1000.)*
+
 midi_note
 
 frequency
