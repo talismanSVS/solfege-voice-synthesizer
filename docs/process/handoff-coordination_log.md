@@ -516,3 +516,59 @@ Do not mark TC-VOICE-004 fully verified until the oversized-integer case is hand
 The oversized-integer defect is fixed for VoiceRegistry and its regression cases are present. Accept the fix subject to a clean focused TC-VOICE-004 run in an environment with working pytest temporary storage. The same helper changes in FrequencyResolver and PhoneticResolver were not independently reviewed as part of this VoiceRegistry-specific check.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Grace Review — VoiceRangeValidator Tests
+
+**Date:** 2026-12-08  
+**Scope:** `tests/unit/test_voice_range_validator.py` reviewed against TC-VOICE-005/006, SRS-VOICE-004/005, TDD section 24, VPC Specification sections 6 and 7.2, and Canonical Definitions section 5.  
+**Recommendation:** Request changes to the test contract before assigning implementation. Review was static; no `VoiceRangeValidator` implementation is present in the current tree, so tests were not run.
+
+## Review
+
+The suite provides useful coverage of inclusive bounds, unchanged in-range frequencies, strict rejection, octave shifts up and down (including no fitting octave), pitch clamping, profile-selected policy, and configured-reference-pitch integration. The tests also exercise invalid frequency inputs and error details, but those expectations need alignment with approved specifications before they become implementation acceptance criteria.
+
+## Findings and recommendations
+
+1. **Resolve rounded profile-boundary conflicts.** The test marks soprano C4 and bass E2 as strict expected failures because their parsed frequencies (approximately 261.6256 Hz and 82.4069 Hz) fall just below the configured minima (261.63 Hz and 82.41 Hz). Canonical Definitions section 5 names C4 and E2 as the lower endpoints, while VPC section 6 specifies inclusive bounds. Tim should approve exact unrounded bounds or a comparison tolerance. Then update the tests and profile data to encode that decision; remove strict xfails from accepted coverage.
+2. **Align the validator interface and error contract.** The tests introduce optional `note_name` and require it in `VoiceRangeError`, and expect `validate()` to return the effective frequency for octave shifting and clamping. VPC section 6 requires the requested note in the error, but VPC section 7.2 and TDD section 24 show a validator accepting only frequency and profile; TDD also declares a `None` return. Update the approved interface and TDD/VPC documentation consistently, or revise the test expectations to match the approved contract, before implementation is assigned.
+3. **Confirm invalid-frequency behavior.** The tests expect non-positive values, booleans, non-numbers, NaN/infinities, and oversized integers to raise `InvalidNoteError`. This is a reasonable validation contract, but it is not established by the cited SRS requirements. Add the rule to the authoritative design/acceptance criteria or remove it from the acceptance suite until approved.
+
+## Recommendation
+
+Hold implementation assignment until the range-boundary and interface decisions are reflected consistently in the authoritative specifications and tests. The invalid-frequency matrix also needs an explicit approval or authoritative requirement. Once resolved, the policy coverage is a sound basis for implementation.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — VoiceRangeValidator Contract
+
+**Date:** 2026-12-08  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved Grace's recommendations as proposed: (1) a 0.01 Hz absolute range tolerance (Option A) so the rounded profile bounds contain the documented endpoint notes; (2) `validate(frequency, profile, note_name=None) -> float`, returning the frequency to synthesize and naming the requested note in the error when supplied; (3) invalid frequencies raise `InvalidNoteError`.  
+**Applied:** Chuck updated `docs/TDD.md` (section 24), `docs/VPC_Spec.md` (sections 6 and 7.2), and `docs/QA_TEST_PLAN.md` (TC-VOICE-005/006). Colin removed the two strict xfails, added tolerance tests, and corrected two strict-rejection cases that sat inside the tolerance. Carl implemented `VoiceRangeError` and `VoiceRangeValidator` (`svs/voices/range_validator.py`). Shipped profile data is unchanged. Ruff, Pyright, and 1049 tests pass.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Final Verification — VoiceRangeValidator
+
+**Date:** 2026-12-08  
+**Scope:** `src/svs/voices/range_validator.py`, `src/svs/domain/errors.py`, `tests/unit/test_voice_range_validator.py`, and the approved TC-VOICE-005/006 contract in TDD section 24, VPC sections 6 and 7.2, QA Test Plan, and the Owner Decision recorded above.  
+**Result:** Accepted. The implementation and tests satisfy the approved VoiceRangeValidator contract by inspection and focused verification.
+
+## Verification
+
+- The implementation accepts in-range frequencies unchanged, including documented endpoints within the approved 0.01 Hz tolerance. Strict mode rejects values beyond tolerance; octave-shift mode returns a fitting whole-octave frequency or raises `VoiceRangeError`; pitch-clamp mode returns the nearest configured bound.
+- Invalid frequencies are converted through the shared finite-number helper and raise `InvalidNoteError`. Unknown policies raise `ConfigurationError`. Error messages include the requested frequency, voice ID, configured bounds, and the optional note name when supplied.
+- The tests cover inclusive bounds, shipped profile notes and endpoints, values inside and outside tolerance, all three policies, octave-shift failure, error details and inheritance, invalid inputs, unknown policies, validator statelessness, and configured-reference-pitch integration.
+- `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_voice_range_validator.py` — **101 passed**. Pytest emitted a cache-directory warning because it could not create a cache path; test execution completed successfully.
+- Ruff lint and format checks passed for the implementation, error module, and test module. Pyright reported **0 errors, 0 warnings, 0 informations** for the implementation and test module.
+
+## Recommendation
+
+Accept VoiceRangeValidator against the approved contract. Focused verification is complete; this entry does not claim an independently rerun full-project test suite.
+
+**Entry recorded by:** Grace.

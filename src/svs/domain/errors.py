@@ -31,3 +31,7 @@ class PhoneticResolutionError(SVSError):
 
 class VoiceNotFoundError(SVSError):
     """A requested voice_id is not registered."""
+
+
+class VoiceRangeError(SVSError):
+    """A frequency is outside a voice's range and the policy requires rejection."""

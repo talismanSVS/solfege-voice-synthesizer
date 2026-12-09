@@ -1620,14 +1620,21 @@ class VoiceRangeValidator:
     def validate(
         self,
         frequency: float,
-        profile: VoiceProfile
-    ) -> None:
+        profile: VoiceProfile,
+        note_name: str | None = None,
+    ) -> float:
         ...
 ```
 
+*Status: Approved by the Product Owner, 2026-12-08 (Grace review incorporated).*
+
+`validate` returns the frequency to synthesize: the input unchanged when it is in range, or the shifted or clamped frequency when the profile's `range_policy` (`strict`, `octave_shift`, `pitch_clamp`) adapts it.
+
 Validation:
 
-minimum_frequency <= frequency <= maximum_frequency
+minimum_frequency - 0.01 Hz <= frequency <= maximum_frequency + 0.01 Hz
+
+The 0.01 Hz absolute tolerance absorbs the two-decimal rounding of the configured bounds (Canonical Definitions section 5), so the documented endpoint notes (for example soprano C4 and bass E2) are in range. A frequency within the tolerance is accepted and returned unchanged under every policy.
 
 Failure behavior shall raise:
 
@@ -1636,10 +1643,14 @@ VoiceRangeError
 The error should include:
 
 - Requested frequency.
-- Requested note.
+- Requested note (when `note_name` is supplied).
 - Voice ID.
 - Supported minimum.
 - Supported maximum.
+
+Module layout: `VoiceRangeValidator` is in `svs.voices.range_validator`; `VoiceRangeError` is in `svs.domain.errors`.
+
+Invalid input: a frequency that is not a positive finite real number (booleans, non-numbers, NaN, infinities, and integers too large for a float are all invalid) raises `InvalidNoteError` (SRS-ERR-001). A profile whose `range_policy` is not one of the three policies raises `ConfigurationError`.
 
 # 25. Polyphony and Voice Allocation Design
 

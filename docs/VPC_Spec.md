@@ -172,6 +172,8 @@ When a note event is assigned to a `VoiceProfile`, `VoiceRangeValidator` evaluat
 
 $$\text{minimum\_frequency} \le f_0 \le \text{maximum\_frequency}$$
 
+The comparison uses an absolute tolerance of 0.01 Hz at both bounds (approved 2026-12-08) so that the rounded configured bounds still contain the documented endpoint notes; a frequency within the tolerance is in range and is returned unchanged.
+
 If $f_0$ falls outside the configured range, the system applies one of three configurable range policies:
 
 - `strict (Default MVP Validation): Rejects the out-of-range note and raises a controlled VoiceRangeError containing the requested note, requested frequency, voice_id, minimum_frequency, and maximum_frequency.`
@@ -227,9 +229,12 @@ class VoiceRangeValidator:
     def validate(
         self,
         frequency: float,
-        profile: VoiceProfile
+        profile: VoiceProfile,
+        note_name: str | None = None,
     ) -> float:
-        """Validates frequency or applies range policy; raises VoiceRangeError in strict mode."""
+        """Validates frequency or applies range policy; raises VoiceRangeError in strict mode.
+
+        note_name is optional and appears in the error message when supplied."""
         ...
 ```
 

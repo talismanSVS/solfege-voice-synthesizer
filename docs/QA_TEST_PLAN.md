@@ -1451,6 +1451,7 @@ Sol at 0.05 s; Do at 0.02 s; every syllable at 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 
 
 - The note is accepted.
 - No voice range error is produced.
+- Approved 2026-12-08: the range comparison uses a 0.01 Hz absolute tolerance, so the documented endpoint notes (for example soprano C4 and bass E2) are accepted.
 
 ### TC-VOICE-006 — Verify Voice Range Rejection
 
@@ -1470,6 +1471,7 @@ Sol at 0.05 s; Do at 0.02 s; every syllable at 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 
 
 - The note is rejected or handled according to the configured range policy.
 - A meaningful VoiceRangeError is produced when rejection is required.
+- Approved 2026-12-08: the error names the requested frequency, the voice ID, the minimum and the maximum, and the requested note when the caller supplies it. An invalid frequency raises InvalidNoteError.
 
 ### TC-VOICE-007 — Verify Soprano, Alto, Tenor, and Bass Profiles
 
