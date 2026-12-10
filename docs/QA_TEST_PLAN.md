@@ -522,7 +522,7 @@ Recommended baseline audio settings:
 | Bit Depth | Configurable; default 16-bit PCM |
 | Reference Tuning | A4 = 440 Hz |
 | Frequency Calculation | Equal-tempered MIDI frequency formula |
-| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Formant peak location (a test-analysis tolerance for TC-FORM-001, not a filter-accuracy requirement): the response maximum within 8 percent of each configured formant, and a local maximum of the response. Synthesized audio samples (bounded by ±1): absolute 1e-9, because relative error is meaningless near zero crossings. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz. Breathiness: exact blend relations absolute 1e-12, noise peak equals input peak absolute 1e-9, and at least 99.9 percent of noise energy inside the aspiration band `[min(1000, high / 2), high]` Hz with `high = min(8000, sample_rate / 2)` |
+| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Formant peak location (a test-analysis tolerance for TC-FORM-001, not a filter-accuracy requirement): the response maximum within 8 percent of each configured formant, and a local maximum of the response. Synthesized audio samples (bounded by ±1): absolute 1e-9, because relative error is meaningless near zero crossings. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz. Reverb: exact blend relations absolute 1e-12, wet peak equals input peak and time-shift equality absolute 1e-9, and decay time (T30 estimate from the impulse response) within 15 percent of the configured decay (a test-analysis tolerance, not a reverb-accuracy requirement). Breathiness: exact blend relations absolute 1e-12, noise peak equals input peak absolute 1e-9, and at least 99.9 percent of noise energy inside the aspiration band `[min(1000, high / 2), high]` Hz with `high = min(8000, sample_rate / 2)` |
 | Rendering Mode | Offline |
 | Sample Representation | Floating-point during internal processing |
 
@@ -2270,6 +2270,8 @@ Transitions occur in the expected order.
 
 ## 12.1 Audio Effects
 
+*Scope (approved 2026-12-10): TC-FX-001 to TC-FX-004 verify the standalone `ReverbEffect` and `EffectChain` (TDD 22.2) with signal measurements only. They do not establish that the reverb sounds natural: a listening evaluation is a separate manual step, and SRS-EXP-003 stays partial until the effects are integrated into the rendering pipeline. Invalid effect parameters raise `ConfigurationError` at construction.*
+
 ### TC-FX-001 — Verify Reverb Processing
 
 | Attribute | Value |
@@ -2288,9 +2290,10 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Reverb is applied.
-- The output contains the expected configured reverberation behavior.
-- The signal remains valid.
+- Reverb is applied: a tail follows a burst and its energy decays over time.
+- The decay time, estimated from the impulse response (T30, section 7.3), is within 15 percent of the configured `decay_seconds`.
+- The output equals `(1 - amount) * dry + amount * wet`, never exceeds the input peak, is time-invariant, and is finite and valid, including for very short inputs and at 1 Hz to 192,000 Hz sample rates.
+- Processing is deterministic for a given seed, and FFT convolution keeps long inputs practical (bounded performance check).
 
 ### TC-FX-002 — Verify Reverb Disabled
 
@@ -2303,7 +2306,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- When disabled, the effect does not modify the signal beyond documented processing behavior.
+- With an amount of 0 the output equals the input exactly and no tail is added; the samples are still validated.
 
 ### TC-FX-003 — Verify Effect Parameter Validation
 
@@ -2316,8 +2319,9 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Invalid effect parameters are rejected.
-- Effects do not produce invalid or unstable sample values.
+- An amount outside [0, 1], a decay outside [0.1, 10.0] seconds, an invalid seed, NaN, infinity, a string, `None` or a boolean raises `ConfigurationError` at construction; values are never clamped.
+- Sample-rate, sample and frame-count limits raise `AudioError`.
+- Effects do not produce invalid or unstable sample values at the boundary values.
 
 ### TC-FX-004 — Verify Effect Processing Order
 
@@ -2336,8 +2340,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Effects are applied in the documented sequence.
-- Configuration changes are reflected in processing.
+- Effects are applied in the documented sequence (a clip then a gain differs from a gain then a clip), each receiving the previous output.
+- Configuration changes are reflected in processing; chains nest, an empty chain is a pass-through, and a non-effect member raises `ConfigurationError`.
 
 ## 12.2 Mixing
 

@@ -1442,3 +1442,110 @@ The prior list/tuple frame-guard finding is resolved and the corresponding regre
 The frame-limit guard is now consistent with the documented sized and unsized input behavior, and the regression coverage addresses the previous finding. Final verification of the standalone processor is complete. SRS-EXP-005 remains partial until engine integration and manual listening acceptance are completed.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Grace Review - Reverb Effect Tests
+
+**Date:** 2026-12-10
+**Scope:** Static review of `tests/unit/test_reverb_effect.py` against TDD section 22, QA cases TC-FX-001 to 004, and the current repository state. No tests were run. The test file identifies itself as RED and the referenced `svs.dsp.effects` and `svs.dsp.reverb` modules are absent, so runtime behavior is not yet reviewable.
+
+## Review
+
+The proposed suite covers the main behavior well: output type and length, wet/dry blend, peak bound, decay estimate, deterministic seeds, validation boundaries, bypass behavior, and effect-chain order and composition. The helper tests for time invariance, short inputs and empty chains also make several otherwise implicit design choices concrete.
+
+## Findings and recommendations
+
+- **Frame-limit preflight is not covered for sized non-NumPy inputs.** TDD's proposed contract says the maximum frame count is checked before conversion or copy, but `test_fx_003_input_above_the_maximum_frame_count_rejected_before_copying` uses only a NumPy broadcast view. Add a lowered-limit regression that replaces `np.asarray` with a failure sentinel and covers representative sized inputs such as a list, tuple, `array.array` and a custom `Sized` wrapper. Keep the broadcast-view case for the NumPy path.
+- **The proposed algorithm needs a practical cost constraint.** At the maximum sample rate and decay, the stated impulse response can be about 1.92 million frames, while the input limit is 2^25 frames. The tests do not constrain processing cost at meaningful input lengths. Before implementation, document the expected processing approach or practical performance target; FFT convolution is one possible way to avoid an impractical direct-convolution path. Add a bounded performance or integration check if this is part of the supported workload.
+- **Separate signal assertions from perceptual acceptance.** The deterministic T30 estimate and decay-window checks are useful reproducible signal checks, but do not establish that the reverb sounds natural or appropriate. Keep the manual listening evaluation required by the test header as a distinct acceptance item.
+- **Keep implementation and traceability status honest.** Since the test file is marked RED and its import targets are absent, it is a proposed contract, not passing verification. Reconcile the RTM's current SRS-EXP-003 “Covered” status with implementation and executed test evidence when that work lands; retain an open status until the effect and chain are implemented and verified.
+
+## Recommendation
+
+The proposed tests provide a strong behavioral starting point, subject to approval of the listed `[DECISION]` items. Add sized-input preflight coverage and settle the practical convolution cost and acceptance approach before treating TC-FX-001 to 004 as complete. No runtime conclusions are made in this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — Reverb Effect Contract
+
+**Date:** 2026-12-10
+**Responds to:** Grace Review - Reverb Effect Tests. Tim approved all four recommendations.
+
+**Approved contract (TDD 22.2):**
+- `svs.dsp.effects`: abstract `AudioEffect` and `EffectChain(effects)` (ordered, nestable, empty chain is a pass-through, non-effect member or non-list is `ConfigurationError`). `svs.dsp.reverb`: `ReverbEffect(amount, decay_seconds=1.5, seed=0)`, immutable and stateless; `process` returns a read-only mono `AudioBuffer` of the same length (the tail is cut; callers pad).
+- Amount in [0, 1], decay in [0.1, 10.0] s, seed in [0, 2^32): `ConfigurationError` at construction, never clamped. Sample rate and samples/frame limit: `AudioError`, with the size checked before any conversion for arrays and anything with a length.
+- Seeded exponential-noise impulse response (RT60 = decay), convolved by FFT, wet peak matched to the input peak, `(1 - amount) * dry + amount * wet`; always deterministic; time-invariant; amount 0 is an exact bypass.
+- FFT convolution is required; the peak-memory figure (roughly 1.5 to 2 GB at the 2^25-frame limit with a long decay) is an estimate, not measured, and chunking is deferred.
+- Signal tests are not perceptual acceptance; a listening evaluation stays separate and manual.
+
+**Grace's first finding:** the sized-input regression she asked for (list, tuple, custom `Sized`, `array.array`, plus the broadcast view and the inclusive boundary) was already in the proposed suite; no change was needed.
+
+**Changes:**
+- Chuck: TDD 22.2 (new); QA 12.1 scope note, TC-FX-001 to 004 expectations and the section 7.3 tolerances; RTM effects row, new `dsp/reverb.py` row, and SRS-EXP-003 Covered to Partial.
+- Colin: header changed to GREEN; one bounded performance test (30 s input, 10 s decay, under 30 s; it ran in about 0.2 s).
+- Carl: `src/svs/dsp/effects.py` and `src/svs/dsp/reverb.py`.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2286 tests pass (Python 3.14).
+
+**Open:** effects are not wired into the engine or rendering pipeline; no listening evaluation; peak memory unmeasured; nothing is committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - ReverbEffect
+
+**Date:** 2026-12-10
+**Scope:** Static final review of `src/svs/dsp/reverb.py`, `src/svs/dsp/effects.py`, `tests/unit/test_reverb_effect.py`, TDD 22.2, QA TC-FX-001 to 004 and RTM status. Tests were not rerun.
+
+## Verification
+
+- `ReverbEffect` matches the approved standalone contract on inspection: it validates constructor parameters and process inputs, checks sized non-NumPy inputs before conversion, checks NumPy frame counts before copying, uses deterministic seeded noise with an exponential decay envelope, performs linear convolution with NumPy FFTs, peak-matches the wet signal, and returns the documented same-length blend. The test suite now includes sized-input preflight cases, decay/signal checks, and a bounded long-input performance case. The owner decision reports 2286 tests passing, Ruff/format clean and Pyright with zero errors; these are recorded results, not independently rerun here.
+- The earlier performance and traceability recommendations are reflected in TDD/QA/RTM. TDD documents the estimated 1.5–2 GB peak memory at the configured maximum and defers chunking. SRS-EXP-003 remains partial pending rendering-pipeline integration and manual listening acceptance.
+
+## Remaining EffectChain boundary caveat
+
+An empty `EffectChain` returns `AudioBuffer(samples, sample_rate)` directly. `AudioBuffer` calls `np.asarray()` before checking `MAX_FRAMES`, so an oversized sized input such as a list may be materialized before the resulting `AudioError`. The ReverbEffect path itself has the pre-conversion guard, but the empty-chain pass-through path does not. If the pre-conversion frame-limit guarantee is intended for every `AudioEffect`, apply a shared guard or add one in the empty-chain path, and add a lowered-limit regression with a conversion sentinel. Otherwise, explicitly limit that guarantee to `ReverbEffect` in the contract.
+
+## Recommendation
+
+Final static verification of `ReverbEffect` is positive. Treat the EffectChain contract as conditional on resolving or explicitly scoping the empty-chain frame-limit behavior. Keep SRS-EXP-003 partial until pipeline integration and listening acceptance are complete. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — EffectChain Empty-Chain Frame-Limit Guard
+
+**Date:** 2026-12-10
+**Responds to:** Grace Final Verification - ReverbEffect (empty-chain caveat).
+
+- Fixed: an empty `EffectChain` now checks the length of any non-NumPy sized input against `MAX_FRAMES` before passing it to `AudioBuffer`, so an oversized list, tuple, `array.array` or custom sized wrapper raises `AudioError` before conversion. For a non-empty chain the first effect applies its own check. TDD 22.2 states this.
+- Tests: lowered-limit regression for list, tuple, wrapper and `array.array` with `np.asarray` replaced by a failing sentinel, plus an inclusive-boundary test for the empty chain.
+- Root cause, not changed: `AudioBuffer` (and `FormantProcessor`) call `np.asarray` before the frame check, so any caller that hands raw samples straight to `AudioBuffer` has the same exposure. Fixing `AudioBuffer` once would close it everywhere; this needs Tim's decision because both components are approved.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2291 tests pass (Python 3.14).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Re-verification - ReverbEffect and EffectChain
+
+**Date:** 2026-12-10
+**Scope:** Rechecked the prior empty-chain frame-limit finding against `src/svs/dsp/effects.py`, `src/svs/dsp/reverb.py`, `tests/unit/test_reverb_effect.py`, TDD 22.2, and the owner decision above. Static review only; tests were not rerun.
+
+## Verification
+
+- The empty-chain gap is resolved: `EffectChain.process()` checks `len()` for a non-NumPy `Sized` input before passing it to `AudioBuffer`. Its regression replaces `np.asarray()` with a failure sentinel for list, tuple, `array.array`, and custom sized inputs; inclusive-boundary coverage is also present. Non-empty chains delegate initial validation to their first effect, and `ReverbEffect` has the corresponding sized-input and NumPy-view checks.
+- The standalone implementation still aligns with TDD 22.2 on inspection: validated immutable parameters, deterministic seeded impulse response, NumPy FFT convolution, same-length wet/dry mix, and a performance regression for a long input/decay. The owner decision reports 2291 tests passing, Ruff/format clean and Pyright with zero errors; those results were not independently rerun in this verification.
+- TDD documents the estimated peak-memory range and defers chunking. SRS-EXP-003 remains partial pending rendering-pipeline integration and manual listening acceptance.
+
+## Recommendation
+
+The previous empty-chain pre-conversion finding is resolved and the focused regressions are present. Final static verification of the standalone ReverbEffect and EffectChain contracts is complete. Retain the documented memory limitation and partial SRS status until integration and listening acceptance are complete.
+
+**Entry recorded by:** Grace.
