@@ -18,6 +18,7 @@ from typing import cast
 import numpy as np
 
 from svs.audio.buffer import AudioBuffer
+from svs.audio.limits import MAX_FRAMES, MAX_SAMPLE_RATE
 from svs.domain.errors import (
     AudioError,
     ConfigurationError,
@@ -53,9 +54,14 @@ class HarmonicGenerator:
         sample_rate: int,
         harmonic_profile: list[float] | tuple[float, ...],
     ) -> AudioBuffer:
-        if isinstance(sample_rate, bool) or not isinstance(sample_rate, int) or sample_rate <= 0:
+        if (
+            isinstance(sample_rate, bool)
+            or not isinstance(sample_rate, int)
+            or not 0 < sample_rate <= MAX_SAMPLE_RATE
+        ):
             raise AudioError(
-                f"Sample rate must be a positive integer, got {short_repr(sample_rate)}"
+                f"Sample rate must be an integer from 1 to {MAX_SAMPLE_RATE}, "
+                f"got {short_repr(sample_rate)}"
             )
         hz = finite_float(frequency)
         if hz is None or hz <= 0.0:
@@ -86,6 +92,11 @@ class HarmonicGenerator:
                 f"for sample rate {sample_rate}"
             )
         frames = math.floor(seconds * sample_rate + 0.5)
+        if frames > MAX_FRAMES:
+            raise InvalidDurationError(
+                f"Duration {seconds} s is {frames} frames at {sample_rate} Hz; "
+                f"the maximum is {MAX_FRAMES}"
+            )
         if frames < 1:
             raise InvalidDurationError(
                 f"Duration {seconds} s is shorter than one frame at {sample_rate} Hz"

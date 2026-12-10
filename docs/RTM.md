@@ -225,7 +225,7 @@ Do Re Mi Fa Sol La Ti Do
 | Decay shall be configurable | SRS-EXP-001 | EnvelopeGenerator | TC-ADSR-002 | Signal transitions toward sustain |
 | Sustain level shall be configurable | SRS-EXP-001 | EnvelopeGenerator | TC-ADSR-003 | Sustain amplitude matches configuration |
 | Release shall be configurable | SRS-EXP-001 | EnvelopeGenerator | TC-ADSR-004 | Signal falls during release |
-| Invalid ADSR values shall be rejected | SRS-EXP-001 | Validation Layer | TC-ADSR-005 | ValidationError |
+| Invalid ADSR values shall be rejected | SRS-EXP-001 | Validation Layer | TC-ADSR-005 | ConfigurationError |
 | Envelope lifecycle shall be deterministic | SRS-EXP-001 | Voice Lifecycle | TC-ADSR-006 | ATTACK → DECAY → SUSTAIN → RELEASE → COMPLETE |
 
 # 13. Formant Processing Traceability
@@ -736,7 +736,7 @@ WAV / Playback Output
 | TC-OSC-001, TC-OSC-002 | SineOscillator | SRS-SYN-001, SRS-SYN-002, SRS-SYN-005 |
 | TC-OSC-003, TC-OSC-004, TC-OSC-005 | HarmonicGenerator | SRS-SYN-001, SRS-SYN-002, SRS-SYN-005 |
 | TC-VOICE-001, TC-VOICE-002, TC-VOICE-005, TC-VOICE-006, TC-VOICE-007, TC-VOICE-004, TC-VOC-004, TC-FORM-001 | Voice profile | SRS-VOICE-001, SRS-VOICE-002, SRS-VOICE-004, SRS-VOICE-005, SRS-VOICE-003, SRS-SYN-002, SRS-SYN-003, SRS-EXP-001, SRS-EXP-002, SRS-EXP-005, SRS-EXP-003 |
-| TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | ADSR | SRS-EXP-001 |
+| TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | EnvelopeGenerator (standalone control curve; engine integration pending) | SRS-EXP-001 |
 | TC-FORM-001, TC-FORM-002, TC-FORM-003 | FormantProcessor | SRS-SYN-003, SRS-VOICE-003, SRS-SYN-005 |
 | TC-VIB-005, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-001 | Vibrato | SRS-EXP-002 |
 | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004 | Breathiness | SRS-EXP-005 |
@@ -1064,7 +1064,7 @@ SRS-AUDIO-002, SRS-AUDIO-003, SRS-PERF-001, SRS-AUDIO-004
 | TC-VOICE-003 | Unknown voice | Validation/voice error |
 | TC-VOICE-008 | Invalid voice profile file | ConfigurationError |
 | TC-VOICE-006, TC-ERR-003 | Note outside voice range | VoiceRangeError |
-| TC-ADSR-005 | Invalid ADSR sustain | ValidationError |
+| TC-ADSR-005 | Invalid ADSR sustain | ConfigurationError |
 | TC-VIB-005 | Invalid vibrato depth | ValidationError |
 | TC-BREATH-003 | Invalid breathiness | ValidationError |
 | TC-COMP-002 | Malformed composition JSON | Parser/validation error |

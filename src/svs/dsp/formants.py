@@ -16,6 +16,7 @@ from typing import Any, cast
 import numpy as np
 
 from svs.audio.buffer import AudioBuffer
+from svs.audio.limits import MAX_FRAMES, MAX_SAMPLE_RATE
 from svs.domain.errors import AudioError, ConfigurationError, SynthesisError, ValidationError
 from svs.domain.numeric import finite_float, short_repr
 from svs.domain.voice_profile import VoiceProfile
@@ -67,9 +68,14 @@ class FormantProcessor:
     def process(
         self, samples: Any, vowel: str, voice_profile: VoiceProfile, sample_rate: int
     ) -> AudioBuffer:
-        if isinstance(sample_rate, bool) or not isinstance(sample_rate, int) or sample_rate <= 0:
+        if (
+            isinstance(sample_rate, bool)
+            or not isinstance(sample_rate, int)
+            or not 0 < sample_rate <= MAX_SAMPLE_RATE
+        ):
             raise AudioError(
-                f"Sample rate must be a positive integer, got {short_repr(sample_rate)}"
+                f"Sample rate must be an integer from 1 to {MAX_SAMPLE_RATE}, "
+                f"got {short_repr(sample_rate)}"
             )
         if not isinstance(vowel, str) or vowel not in VOWELS:
             raise ValidationError(f"Vowel must be one of {', '.join(VOWELS)}, got {vowel!r}")
@@ -80,7 +86,10 @@ class FormantProcessor:
         formants = _formants(voice_profile, vowel)
 
         try:
-            data = np.array(samples, dtype=np.float64)
+            source = np.asarray(samples)  # no copy for arrays: the size is checked first
+            if source.ndim >= 1 and source.shape[0] > MAX_FRAMES:
+                raise AudioError(f"Input has {source.shape[0]} frames; the maximum is {MAX_FRAMES}")
+            data = np.array(source, dtype=np.float64)
         except (TypeError, ValueError, OverflowError) as error:
             raise AudioError(f"Samples must be numeric: {error}") from error
         if data.ndim != 1 or data.size == 0:

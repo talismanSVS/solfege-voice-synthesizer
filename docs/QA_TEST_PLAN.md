@@ -516,7 +516,7 @@ Recommended baseline audio settings:
 
 | Parameter | Baseline |
 |---|---|
-| Sample Rate | 44,100 Hz |
+| Sample Rate | 44,100 Hz (valid range 1 to 192,000 Hz; a higher value raises `AudioError`). Maximum event or buffer length: 2^25 (33,554,432) frames; a longer request is rejected before allocation (`InvalidDurationError` for generators, `AudioError` for `AudioBuffer` and `FormantProcessor`) |
 | Output Format | WAV |
 | Channels | Mono for individual voice tests; configurable for final output |
 | Bit Depth | Configurable; default 16-bit PCM |
@@ -1950,6 +1950,8 @@ Expected Solfège: Do
 
 ## 11.5 ADSR Envelope
 
+*Scope (approved 2026-12-09): TC-ADSR-001 to TC-ADSR-006 verify the standalone envelope control curve (TDD 19.4) only. They do not apply the envelope to synthesized audio and do not establish SRS-SYN-004 (sustained vowels); that requirement stays partial until the envelope is integrated into the synthesis engine and tested there. The curve is linear, the release is part of the total duration, overlong segments are scaled proportionally, and invalid ADSR values raise `ConfigurationError`.*
+
 ### TC-ADSR-001 — Verify Attack Phase
 
 | Attribute | Value |
@@ -1969,6 +1971,7 @@ Expected Solfège: Do
 
 - Amplitude increases according to the configured attack behavior.
 - The attack phase does not introduce invalid values.
+- The attack starts at silence (or at full level for a zero attack) and is linear.
 
 ### TC-ADSR-002 — Verify Decay Phase
 
@@ -1988,7 +1991,7 @@ Expected Solfège: Do
 **Expected Results**
 
 - The envelope transitions through the decay phase.
-- Amplitude approaches the configured sustain level.
+- Amplitude approaches the configured sustain level, linearly.
 
 ### TC-ADSR-003 — Verify Sustain Level
 
@@ -2026,8 +2029,8 @@ Expected Solfège: Do
 
 **Expected Results**
 
-- The envelope decreases during release.
-- The signal reaches the defined completion state.
+- The envelope decreases during release, as the last `release_seconds` of the total duration.
+- The signal reaches the defined completion state: exactly 0.0 at the last sample.
 - No unintended abrupt discontinuity occurs.
 
 ### TC-ADSR-005 — Verify ADSR Boundary Values
@@ -2051,7 +2054,8 @@ Expected Solfège: Do
 **Expected Results**
 
 - Valid boundary configurations are handled according to specification.
-- Invalid values are rejected.
+- Invalid values are rejected (`ConfigurationError` for ADSR values; `InvalidDurationError` and `AudioError` for duration and sample rate).
+- Segments longer than the note are scaled proportionally, never rejected.
 - The envelope remains finite and stable.
 
 ### TC-ADSR-006 — Verify Envelope Lifecycle

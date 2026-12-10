@@ -519,3 +519,38 @@ def test_osc_invalid_input_does_not_corrupt_later_calls():
         generator.generate(440.0, 0.1, RATE, [])
 
     assert np.array_equal(generator.generate(440.0, 0.1, RATE, PROFILE).samples, baseline)
+
+
+# --- maximum sample rate (approved 2026-12-09) -------------------------------------------
+
+
+def test_osc_maximum_sample_rate_accepted():
+    buffer = HarmonicGenerator().generate(440.0, 0.01, 192000, PROFILE)
+
+    assert buffer.sample_rate == 192000
+    assert buffer.frame_count == 1920
+
+
+@pytest.mark.parametrize("rate", [192001, 384000, 10**9, 10**30])
+def test_osc_sample_rate_above_maximum_rejected(rate):
+    with pytest.raises(AudioError):
+        HarmonicGenerator().generate(440.0, 0.01, rate, PROFILE)
+
+
+# --- maximum frame count (approved 2026-12-09) -------------------------------------------
+
+
+@pytest.mark.parametrize("rate,duration", [(192000, 600.0), (192000, 175.0), (96000, 350.0)])
+def test_osc_event_above_the_maximum_frame_count_rejected(rate, duration):
+    # 2**25 = 33,554,432 frames; each of these is just above it. Rejected before allocating.
+    with pytest.raises(InvalidDurationError):
+        HarmonicGenerator().generate(440.0, duration, rate, PROFILE)
+
+
+def test_osc_frame_count_limit_is_inclusive(monkeypatch):
+    monkeypatch.setattr("svs.synthesis.harmonics.MAX_FRAMES", 100)
+    generator = HarmonicGenerator()
+
+    assert generator.generate(100.0, 0.1, 1000, PROFILE).frame_count == 100
+    with pytest.raises(InvalidDurationError):
+        generator.generate(100.0, 0.101, 1000, PROFILE)

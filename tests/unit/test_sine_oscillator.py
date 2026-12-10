@@ -11,7 +11,7 @@ only), SRS-SYN-005 (determinism), TSD section 21, SAD 17.3.
 Interface (approved by the Product Owner on 2026-12-09; TDD section 45.4.1):
 
     svs.synthesis.oscillator.SineOscillator(sample_rate=44100)
-        sample_rate    read-only property; positive int in Hz (as AudioBuffer)
+        sample_rate    read-only property; int from 1 to 192000 Hz (as AudioBuffer)
         generate(frequency, duration_seconds, amplitude=1.0, phase=0.0) -> AudioBuffer
 
     Sample n (n = 0 .. frames-1) is:
@@ -412,3 +412,38 @@ def test_osc_invalid_input_does_not_corrupt_later_calls():
         oscillator.generate(-1.0, 0.1)
 
     assert np.array_equal(oscillator.generate(440.0, 0.1).samples, baseline)
+
+
+# --- maximum sample rate (approved 2026-12-09) -------------------------------------------
+
+
+def test_osc_maximum_sample_rate_accepted():
+    buffer = SineOscillator(sample_rate=192000).generate(440.0, 0.01)
+
+    assert buffer.sample_rate == 192000
+    assert buffer.frame_count == 1920
+
+
+@pytest.mark.parametrize("rate", [192001, 384000, 10**9, 10**30])
+def test_osc_sample_rate_above_maximum_rejected(rate):
+    with pytest.raises(AudioError):
+        SineOscillator(sample_rate=rate)
+
+
+# --- maximum frame count (approved 2026-12-09) -------------------------------------------
+
+
+@pytest.mark.parametrize("rate,duration", [(192000, 600.0), (192000, 175.0), (96000, 350.0)])
+def test_osc_event_above_the_maximum_frame_count_rejected(rate, duration):
+    # 2**25 = 33,554,432 frames; each of these is just above it. Rejected before allocating.
+    with pytest.raises(InvalidDurationError):
+        SineOscillator(sample_rate=rate).generate(440.0, duration)
+
+
+def test_osc_frame_count_limit_is_inclusive(monkeypatch):
+    monkeypatch.setattr("svs.synthesis.oscillator.MAX_FRAMES", 100)
+    oscillator = SineOscillator(sample_rate=1000)
+
+    assert oscillator.generate(100.0, 0.1).frame_count == 100
+    with pytest.raises(InvalidDurationError):
+        oscillator.generate(100.0, 0.101)

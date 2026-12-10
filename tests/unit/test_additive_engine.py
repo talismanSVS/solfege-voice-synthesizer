@@ -364,3 +364,28 @@ def test_voc_006_failed_call_does_not_corrupt_later_calls():
         engine.synthesize("C4", profile, RATE)  # type: ignore[arg-type]
 
     assert np.array_equal(engine.synthesize(event, profile, RATE).samples, baseline)
+
+
+# --- maximum sample rate (approved 2026-12-09) -------------------------------------------
+
+
+def test_maximum_sample_rate_accepted():
+    buffer = synthesize("C4", duration=0.01, rate=192000)
+
+    assert buffer.sample_rate == 192000
+
+
+@pytest.mark.parametrize("rate", [192001, 10**9, 10**30])
+def test_sample_rate_above_maximum_rejected(rate):
+    with pytest.raises(AudioError):
+        synthesize("C4", duration=0.01, rate=rate)
+
+
+# --- maximum frame count (approved 2026-12-09) -------------------------------------------
+
+
+def test_event_above_the_maximum_frame_count_rejected():
+    event = make_event("C4", duration=600.0)
+
+    with pytest.raises(InvalidDurationError):
+        AdditiveVocalSynthesisEngine().synthesize(event, REGISTRY.get("alto"), 192000)

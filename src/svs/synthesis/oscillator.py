@@ -14,6 +14,7 @@ import math
 import numpy as np
 
 from svs.audio.buffer import AudioBuffer
+from svs.audio.limits import MAX_FRAMES, MAX_SAMPLE_RATE
 from svs.domain.errors import AudioError, InvalidDurationError, InvalidNoteError
 from svs.domain.numeric import finite_float, short_repr
 
@@ -22,9 +23,14 @@ MAX_DURATION_SECONDS = 600.0
 
 class SineOscillator:
     def __init__(self, sample_rate: int = 44100) -> None:
-        if isinstance(sample_rate, bool) or not isinstance(sample_rate, int) or sample_rate <= 0:
+        if (
+            isinstance(sample_rate, bool)
+            or not isinstance(sample_rate, int)
+            or not 0 < sample_rate <= MAX_SAMPLE_RATE
+        ):
             raise AudioError(
-                f"Sample rate must be a positive integer, got {short_repr(sample_rate)}"
+                f"Sample rate must be an integer from 1 to {MAX_SAMPLE_RATE}, "
+                f"got {short_repr(sample_rate)}"
             )
         self._sample_rate = sample_rate
 
@@ -69,6 +75,11 @@ class SineOscillator:
                 f"for sample rate {self._sample_rate}"
             )
         frames = math.floor(seconds * self._sample_rate + 0.5)
+        if frames > MAX_FRAMES:
+            raise InvalidDurationError(
+                f"Duration {seconds} s is {frames} frames at {self._sample_rate} Hz; "
+                f"the maximum is {MAX_FRAMES}"
+            )
         if frames < 1:
             raise InvalidDurationError(
                 f"Duration {seconds} s is shorter than one frame at {self._sample_rate} Hz"

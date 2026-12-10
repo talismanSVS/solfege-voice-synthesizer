@@ -18,7 +18,7 @@ Interface and decisions approved by the Product Owner on 2026-12-09 (TDD section
     samples        1-D array-like of finite numbers (a mono source signal)
     vowel          one of "a", "e", "i", "o" (case-sensitive)
     voice_profile  VoiceProfile; its formants[vowel] is (F1, F2, F3) in Hz
-    sample_rate    positive int
+    sample_rate    int from 1 to 192000
 
   - Module svs.dsp.formants. The input is an array of samples, not an AudioBuffer; the
     result is a mono AudioBuffer with exactly as many frames as the input (no ring-out
@@ -453,3 +453,39 @@ def test_form_003_invalid_input_does_not_corrupt_later_calls():
         processor.process(impulse(2000), "u", ALTO, RATE)
 
     assert np.array_equal(processor.process(impulse(2000), "a", ALTO, RATE).samples, baseline)
+
+
+# --- maximum sample rate (approved 2026-12-09) -------------------------------------------
+
+
+def test_form_001_maximum_sample_rate_accepted():
+    result = FormantProcessor().process(impulse(100), "a", ALTO, 192000)
+
+    assert result.sample_rate == 192000
+    assert np.all(np.isfinite(result.samples))
+
+
+@pytest.mark.parametrize("rate", [192001, 384000, 10**9, 10**30])
+def test_form_003_sample_rate_above_maximum_rejected(rate):
+    with pytest.raises(AudioError):
+        FormantProcessor().process(impulse(100), "a", ALTO, rate)
+
+
+# --- maximum frame count (approved 2026-12-09) -------------------------------------------
+
+
+def test_form_003_input_above_the_maximum_frame_count_rejected_before_copying():
+    # A broadcast view holds no memory, so this checks the size is tested before any copy.
+    too_long = np.broadcast_to(np.float64(0.0), (2**25 + 1,))
+
+    with pytest.raises(AudioError):
+        FormantProcessor().process(too_long, "a", ALTO, RATE)
+
+
+def test_form_001_frame_count_limit_is_inclusive(monkeypatch):
+    monkeypatch.setattr("svs.dsp.formants.MAX_FRAMES", 100)
+    processor = FormantProcessor()
+
+    assert processor.process(impulse(100), "a", ALTO, RATE).frame_count == 100
+    with pytest.raises(AudioError):
+        processor.process(impulse(101), "a", ALTO, RATE)

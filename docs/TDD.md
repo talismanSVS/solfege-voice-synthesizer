@@ -1324,7 +1324,7 @@ A voice profile can define relative amplitudes:
 - Signal: sample `i` is `sum over retained n of w_n * sin(2*pi*n*f*i/sample_rate)`, divided by `sum of all weights in the profile`. The divisor covers the whole profile, so the output never exceeds 1.0 in magnitude (Canonical Definitions section 8) and the level of each retained partial does not change when higher partials are dropped. A partial's amplitude is `w_n / sum(w)`; scaling the whole profile by any positive factor gives identical output.
 - Nyquist: harmonic `n` is retained only when `n * f < sample_rate / 2`; others are omitted, not aliased. A fundamental at or above Nyquist raises `AudioError`. If every retained weight is zero the output is silence.
 - Profile validation: a list or tuple of one or more finite numbers (booleans excluded), each at least 0, with at least one above 0, otherwise `ConfigurationError`. A zero weight is legal. Any finite weights are accepted: the implementation divides by the largest weight before summing, so very large weights cannot overflow and the output depends only on the weight ratios. `VoiceRegistry` applies the same at-least-one-positive rule when loading a profile.
-- Frequency, duration and sample-rate rules and errors match section 45.4.1, including the 600-second maximum duration and the half-up frame count.
+- Frequency, duration and sample-rate rules and errors match section 45.4.1, including the 600-second maximum duration, the 192,000 Hz maximum sample rate, the 2^25 maximum frame count and the half-up frame count.
 
 # 18. Formant Processing Design
 
@@ -1391,7 +1391,7 @@ These values shall be treated as configurable synthesis parameters rather than e
 
 *Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated).*
 
-- Module and API: `svs.dsp.formants.FormantProcessor()` with `process(samples, vowel, voice_profile, sample_rate) -> AudioBuffer`. `samples` is a non-empty 1-D array-like of finite numbers; `vowel` is one of `a`, `e`, `i`, `o` (case-sensitive); `sample_rate` is a positive integer. The result is a mono `AudioBuffer` with exactly as many frames as the input; the filter's ring-out past the end of the input is not appended.
+- Module and API: `svs.dsp.formants.FormantProcessor()` with `process(samples, vowel, voice_profile, sample_rate) -> AudioBuffer`. `samples` is a non-empty 1-D array-like of finite numbers; `vowel` is one of `a`, `e`, `i`, `o` (case-sensitive); `sample_rate` is a positive integer up to 192,000, and `samples` has at most 2^25 frames (checked before any copy; `AudioError` otherwise). The result is a mono `AudioBuffer` with exactly as many frames as the input; the filter's ring-out past the end of the input is not appended.
 - Processing is stateless with zero initial conditions, linear (scaling the input scales the output), deterministic (SRS-SYN-005), and does not modify its input. Silence in gives silence out.
 - Formant source: only `voice_profile.formants[vowel]`, a tuple `(F1, F2, F3)` in Hz. The Canonical Definitions section 4 baseline lives in the voice profiles, not in the processor.
 - Filter: a cascade of three second-order resonators centered on F1, F2 and F3 with fixed bandwidths of 80, 100 and 120 Hz (module constants; the voice profile has no bandwidth field). The cascade is scaled so the largest magnitude of its frequency response is exactly 1.0 (unity peak gain), computed over the resonators actually used. Above 8 kHz the response of the shipped formant sets is below 10 percent of its peak.
@@ -1447,6 +1447,24 @@ Release >= 0
 Duration > 0
 
 If ADSR segments exceed total duration, the generator shall proportionally adjust or reject the configuration according to the selected validation policy.
+
+## 19.4 EnvelopeGenerator Contract (Approved 2026-12-09)
+
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated). This is the standalone control curve; applying it to audio and integrating it into the synthesis engine are later steps.*
+
+- Module and API: `svs.dsp.envelope.EnvelopeGenerator()` with `generate(duration_seconds, sample_rate, attack_seconds, decay_seconds, sustain_level, release_seconds)` (section 19.1). It is stateless and deterministic (SRS-SYN-005).
+- Output: a read-only 1-D `float64` NumPy array of gains, every value in [0.0, 1.0] (a control curve, not an `AudioBuffer`), with `floor(duration_seconds * sample_rate + 0.5)` values (round half up). At least 2 frames are required.
+- Duration: `duration_seconds` is the total envelope length including the release, so the release is the last `release_seconds` of the envelope and a note's buffer does not grow by a release tail.
+- Sample times: sample `i` is at `t = i / sample_rate`; the envelope ends at `t_end = (frames - 1) / sample_rate`, the time of its last sample.
+- Curve (linear segments), with attack `A`, decay `D`, sustain `S`, release `R`:
+  - attack, `0 <= t < A`: `t / A` (0 at the first sample);
+  - decay, `A <= t < A + D`: `1 - (1 - S) * (t - A) / D`;
+  - sustain: `S`;
+  - release, `t >= t_end - R` (when `R > 0`): `S * (1 - (t - (t_end - R)) / R)`, exactly 0 at the last sample.
+  - `A = 0` starts at full level (at `S` if `D = 0` too); `D = 0` steps from the attack peak to `S`; `R = 0` ends at `S` with no release (an abrupt end, as configured).
+- Overlong segments: when `A + D + R` exceeds `t_end`, all three are scaled by `t_end / (A + D + R)`. The sustain segment disappears, the order attack, decay, release is kept, and the envelope runs from 0 to 0. Segments are adjusted, not rejected (section 19.3 allows either policy).
+- Validation: `sample_rate` is an integer from 1 to 192,000 (booleans excluded; Canonical Definitions section 8) or `AudioError` is raised. The sample-rate cap keeps the frame calculation representable; memory is bounded by the maximum frame count below, which is checked before any array is allocated. A duration that is non-numeric, boolean, non-finite, not above zero, above 600 seconds, under 2 frames, or more than 2^25 (33,554,432) frames raises `InvalidDurationError`; the frame cap is checked before any array is allocated. At the cap one array is about 270 MB and the generator holds a small multiple of that at peak. An attack, decay or release that is non-numeric, boolean, non-finite or negative, or a sustain level that is such or outside [0, 1], raises `ConfigurationError` (the voice-profile rule, VPC_Spec section 8).
+- The lifecycle (attack, decay, sustain, release, complete) is observable from the curve: rising, falling, flat, falling, ending at zero.
 
 # 20. Vibrato Design
 
@@ -1979,7 +1997,7 @@ The implementation should use a numerical array representation internally.
 
 - Module layout: `AudioBuffer` is in `svs.audio.buffer`; errors are raised as `AudioError` (Canonical Definitions section 3).
 - Array library: NumPy. `samples` is stored as a read-only `float64` array that does not alias the caller's array. Mono data has shape `(frames,)`; stereo data has shape `(frames, 2)`. Only 1 or 2 channels are valid.
-- `sample_rate` is a positive integer (booleans excluded). An invalid sample rate, channel count, array shape, or non-numeric sample data raises `AudioError`.
+- `sample_rate` is a positive integer from 1 to 192,000 (booleans excluded; Canonical Definitions section 8). An invalid or larger sample rate, an invalid channel count, array shape, or non-numeric sample data raises `AudioError`. A buffer of more than 2^25 (33,554,432) frames is rejected with `AudioError` before the samples are copied (Canonical Definitions section 8).
 - NaN and infinite samples are rejected at construction with `AudioError`, so they cannot reach WAV export.
 - An empty buffer (zero frames) is rejected at construction with `AudioError`; every buffer therefore has a positive duration.
 - A buffer may hold sample values beyond [-1.0, 1.0] (mixing headroom). `peak` reports them, and clipping protection (SRS-AUDIO-005) is applied at the output stage before export.
@@ -2873,7 +2891,7 @@ Responsibilities:
 - Frame count: `floor(duration_seconds * sample_rate + 0.5)` (round half up). A duration that yields zero frames raises `InvalidDurationError`.
 - Maximum duration: 600 seconds per `generate()` call (approved 2026-12-09). A longer duration raises `InvalidDurationError` before any frame count is computed or memory allocated, so oversized values cannot leak `OverflowError`, `ValueError` or `MemoryError`.
 - `amplitude` must be in [0.0, 1.0]; zero yields silence. Values outside the range raise `AudioError`.
-- Errors: an invalid frequency (non-numeric, boolean, non-finite, or not above zero) raises `InvalidNoteError`; a frequency at or above Nyquist (`sample_rate / 2`) raises `AudioError`; an invalid duration (non-numeric, boolean, non-finite, not above zero, or above 600 seconds) raises `InvalidDurationError`; an invalid amplitude or phase (non-numeric, boolean, or non-finite) raises `AudioError`; an invalid `sample_rate` raises `AudioError` (as `AudioBuffer`).
+- Errors: an invalid frequency (non-numeric, boolean, non-finite, or not above zero) raises `InvalidNoteError`; a frequency at or above Nyquist (`sample_rate / 2`) raises `AudioError`; an invalid duration (non-numeric, boolean, non-finite, not above zero, or above 600 seconds) raises `InvalidDurationError`; an invalid amplitude or phase (non-numeric, boolean, or non-finite) raises `AudioError`; an invalid `sample_rate` (including one above 192,000) raises `AudioError` (as `AudioBuffer`). An event of more than 2^25 frames raises `InvalidDurationError` before any array is allocated.
 
 ## 45.5 dsp
 

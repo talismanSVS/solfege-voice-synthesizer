@@ -1002,3 +1002,121 @@ The suite is a strong starting point for deterministic DSP tests, particularly i
 Accept FormantProcessor as a standalone DSP component against the approved contract. Do not treat the broader voice-like timbre requirement as fully verified until formant and envelope integration is tested and the TC-FORM-002 listening evaluation is performed and recorded. Full-project tests and hosted CI were not independently rerun.
 
 **Entry recorded by:** Grace.
+
+# Grace Review - EnvelopeGenerator Tests
+
+**Date:** 2026-12-09
+**Scope:** `tests/unit/test_envelope_generator.py` reviewed statically against QA Test Plan TC-ADSR-001 to 006, TDD section 19, SAD section 18.1, VPC Specification section 3.1, and SRS-EXP-001/SRS-SYN-004. The module documents a RED state because `svs.dsp.envelope` is not present; tests were not run.
+
+## Review
+
+The suite is broad and organized around the ADSR lifecycle. It covers output representation, duration/rate sizing, attack/decay/sustain/release behavior, zero-valued boundaries, invalid values, overlong segments, shipped voice profiles, determinism, and state isolation. It also distinguishes standalone envelope generation from later audio application and synthesis-engine integration, which is appropriate for this component scope.
+
+## Findings and recommendations
+
+1. **Approve and document the proposed envelope semantics before implementation.** The tests prescribe linear curves; sample times at `i / sample_rate`; an endpoint at `(frames - 1) / sample_rate`; a release contained within total duration and ending at zero; zero-release ending at sustain; and proportional scaling when attack + decay + release exceed the available time. TDD 19.2-19.3 and SAD 18.1 currently do not specify these details (TDD allows either adjustment or rejection). These choices are internally coherent and tested against an independent reference formula, but affect note timing and sound. Tim should approve the choices and Chuck should record them in TDD/QA before Carl implements them.
+2. **Confirm the proposed API and validation/error contract.** The tests require a read-only 1-D `float64` NumPy array, at least two frames, half-up frame rounding, a 600-second duration cap, `InvalidDurationError` for duration failures, `AudioError` for sample-rate failures, and `ConfigurationError` for invalid ADSR parameters. The cited design documents currently give only basic positivity/range rules and do not establish these return-type, cap, rounding, or exception details. Document the exact sample-rate domain and error mapping as part of the approval; otherwise the tests risk establishing unreviewed interface policy.
+3. **Preserve the boundary and regression coverage.** Zero attack/decay/release, sustain endpoints, segments longer than a note, one-sample/under-two-frame outcomes, and the exact maximum duration are valuable edge cases. The 600-second acceptance case allocates about 4.8 million samples at 8 kHz; retain it if that upper bound is approved, and avoid duplicating large allocations unnecessarily.
+4. **Keep component and system claims separate.** These tests generate a control curve only; they do not apply it to synthesized audio or demonstrate SRS-SYN-004's sustained-vowel behavior. Keep SRS-SYN-004 partial until ADSR is integrated into the synthesis engine and the integration behavior is tested. Any listening acceptance should remain separately identified in QA.
+
+## Recommendation
+
+Accept the suite as a strong proposed standalone ADSR test design, conditional on owner approval and documentation of the curve, timing, overlong-segment, output, and validation contracts above. Do not treat SRS-SYN-004 as verified by this module alone. Review was static; no tests or implementation checks were run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — EnvelopeGenerator Contract
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved all four of Grace's EnvelopeGenerator recommendations: (1) the envelope semantics as tested: linear segments, sample times `i / sample_rate`, the envelope ending at the last sample's time, the release contained in the total duration and ending at exactly zero, zero release ending at the sustain level, and proportional scaling (not rejection) of segments longer than the note; (2) the API and error contract: a read-only 1-D float64 gain array, at least 2 frames, half-up rounding, a 600-second cap, `InvalidDurationError`, `AudioError` (any positive integer is a valid sample rate) and `ConfigurationError`; (3) the boundary and regression coverage kept as is; (4) the tests verify the standalone control curve only, so SRS-SYN-004 stays Partial until the envelope is integrated into the synthesis engine.  
+**Applied:** Chuck added TDD 19.4, a QA 11.5 scope note and expanded TC-ADSR-001/002/004/005 expected results, and updated the RTM (invalid ADSR values now map to `ConfigurationError`; TC-ADSR cases map to the standalone `EnvelopeGenerator`). Colin rewrote the test header. Carl implemented `svs/dsp/envelope.py`. Ruff, Pyright, and 1817 tests pass on Python 3.14. Because the envelope's duration includes the release, a note's buffer will not grow by a release tail when the envelope is integrated; the TC-VOC-005 release-tail wording will be revisited then.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+# Grace Final Verification - EnvelopeGenerator
+
+**Date:** 2026-12-09
+**Scope:** Static final review of `src/svs/dsp/envelope.py`, `tests/unit/test_envelope_generator.py`, approved TDD 19.4, QA TC-ADSR-001 to 006, and the RTM updates. Tests were not rerun in this review.
+
+## Verification
+
+- The implementation follows the approved standalone API and generates a stateless, read-only float64 gain curve. Frame rounding, sample-time convention, linear ADSR phases, zero-duration phase behavior, release endpoint, proportional scaling, duration cap, and ADSR parameter error mapping match TDD 19.4.
+- The tests cover the approved formula and phase behavior, boundary and invalid values, oversized ADSR phases, shipped voice profiles, determinism, and state isolation. The test header and QA section correctly scope this as control-curve testing only. RTM now maps TC-ADSR cases to the standalone EnvelopeGenerator and keeps engine integration separate.
+- The owner decision records Ruff, Pyright, and 1817 tests passing after implementation. I relied on that recorded evidence; I did not independently rerun those checks.
+
+## Finding
+
+The approved sample-rate contract says every positive integer is valid, but the implementation calculates `seconds * sample_rate` using floating-point conversion and allocates one NumPy value per resulting frame. A sufficiently large positive integer can therefore raise an incidental `OverflowError` during frame calculation, or request an impractically large allocation and fail with `MemoryError`. The current tests cover malformed and non-positive rates, but not this positive-integer extreme. This means the implementation does not safely uphold the unbounded positive-integer contract for all accepted inputs.
+
+Resolve the contract before calling verification complete: define and document a practical maximum sample rate or maximum frame count with a controlled `AudioError`/`InvalidDurationError`, and add boundary coverage; alternatively, define a resource policy that safely rejects unrepresentable frame counts before allocation. Update TDD 19.4 and QA accordingly. Do not silently narrow the approved rule in implementation alone.
+
+## Recommendation
+
+The implementation and suite are otherwise consistent with the approved standalone ADSR contract. Hold final acceptance pending the sample-rate/frame-count resource-bound decision and corresponding regression coverage. SRS-SYN-004 remains partial until the envelope is applied in synthesis-engine integration tests.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision and Fix Note — Maximum Sample Rate
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**In response to:** Grace Final Verification — EnvelopeGenerator (unbounded sample rate)  
+**Decision:** Approved a project-wide maximum sample rate of 192,000 Hz (valid range 1 to 192,000), enforced with `AudioError` in all five components that accept a sample rate: `AudioBuffer`, `SineOscillator`, `HarmonicGenerator`, `FormantProcessor` and `EnvelopeGenerator` (the synthesis engine inherits it through `HarmonicGenerator`). With the 600-second duration cap this bounds one event at about 115 million frames; very long events at very high rates should be rendered in segments. Grace's finding applied beyond the envelope: before this change, a huge rate could raise an incidental `OverflowError` or `MemoryError` in all five.  
+**Applied:** Chuck recorded the rule in CD section 8 (which wins on conflicts), QA 7.3, and TDD 19.4, 18.4, 17.3, 30.1.1 and 45.4.1, replacing the earlier "any positive integer" wording in 19.4. Colin added boundary tests to each component's suite (192,000 accepted; 192,001, 384,000, 10^9 and 10^30 rejected; also through the engine), 23 of which failed first, and updated the affected test headers. Carl added `svs/audio/limits.py` (`MAX_SAMPLE_RATE`) and the check in the five components. Ruff, Pyright, and 1846 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+# Grace Re-verification - EnvelopeGenerator
+
+**Date:** 2026-12-09
+**Scope:** Rechecked the sample-rate finding from Grace Final Verification against `src/svs/dsp/envelope.py`, `tests/unit/test_envelope_generator.py`, CD section 8, TDD 19.4, QA TC-ADSR-005, and the Owner Decision and Fix Note for Maximum Sample Rate. Static review only; tests were not rerun.
+
+## Verification
+
+- The implementation now uses the shared `MAX_SAMPLE_RATE` limit and rejects booleans, non-integers, values below 1, and values above 192,000 with `AudioError`. This matches the revised project-wide contract and avoids the previous unbounded-rate overflow path.
+- Tests now cover acceptance at 192,000 Hz and rejection above the limit, including very large integers. The existing ADSR tests continue to cover the curve and validation contract. The decision note reports Ruff, Pyright, and 1846 tests passing after the change; I relied on that recorded evidence.
+- SRS-SYN-004 remains partial: the component generates a standalone control curve and is not yet integrated into the synthesis engine.
+
+## Remaining resource-bound issue
+
+The rate cap does not guarantee the memory behavior claimed in TDD 19.4. At the approved maximum duration (600 seconds) and maximum sample rate (192,000 Hz), the call requests 115,200,000 frames. The implementation constructs multiple full-length arrays (`time`, `level`, and masks/intermediates), so peak memory can substantially exceed the roughly 0.9 GB required by one float64 output array. This call can still exhaust memory. CD section 8 acknowledges the frame count and says very long, high-rate events should be rendered in segments, but `EnvelopeGenerator.generate()` has no segmentation or maximum-frame guard. TDD 19.4's statement that the rate cap prevents memory exhaustion is therefore too strong.
+
+Define a maximum frame count or memory budget and reject larger requests with a documented controlled error before allocating arrays, or provide a chunked envelope API and update the relevant contracts and tests. The current sample-rate boundary tests do not exercise the combined duration/rate resource boundary.
+
+## Recommendation
+
+The previous unbounded sample-rate finding is resolved, and the implementation matches the new 1-192,000 Hz rate rule. Hold full resource-safety acceptance pending a documented frame/memory policy and corresponding boundary coverage. The 600-second duration case at 8 kHz remains covered according to the earlier decision note; this review did not rerun it.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision and Fix Note — Maximum Frame Count
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**In response to:** Grace Re-verification — EnvelopeGenerator (resource-bound issue)  
+**Decision:** Approved a maximum of 2^25 (33,554,432) frames per event or buffer, enforced on all five components before any allocation: `SineOscillator`, `HarmonicGenerator` and `EnvelopeGenerator` raise `InvalidDurationError` (the synthesis engine inherits this through `HarmonicGenerator`), and `AudioBuffer` and `FormantProcessor`, which receive an existing array, raise `AudioError`. Grace was right that the sample-rate cap alone does not bound memory: 600 seconds at 192 kHz is 115 million frames, and the generators hold several full-length arrays at peak. The earlier TDD 19.4 and CD 8 statements that the rate cap prevents memory exhaustion were corrected.  
+**Applied:** Chuck rewrote the CD section 8 wording (the 600-second cap is still met in full up to 48 kHz; about 349 seconds at 96 kHz and 175 seconds at 192 kHz; one array is about 270 MB and the generators peak at a small multiple), and updated QA 7.3 and TDD 30.1.1, 45.4.1, 17.3, 18.4 and 19.4. Colin added tests to each suite: real over-limit requests rejected (including 600 seconds at 192 kHz), broadcast-view arrays checked before any copy, and an inclusive-boundary check per component using a lowered module limit (17 of these failed first). Carl added `MAX_FRAMES` to `svs/audio/limits.py` and the checks, which in `AudioBuffer` and `FormantProcessor` run before the array is copied. Ruff, Pyright, and 1863 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+# Grace Re-verification - EnvelopeGenerator Maximum Frame Count
+
+**Date:** 2026-12-09
+**Scope:** Rechecked the maximum-frame finding against `src/svs/dsp/envelope.py`, `src/svs/audio/limits.py`, `tests/unit/test_envelope_generator.py`, CD section 8, TDD 19.4, QA section 7.3/TC-ADSR-005, and the Owner Decision and Fix Note for Maximum Frame Count. Static review only; tests were not rerun.
+
+## Verification
+
+- `MAX_FRAMES` is centrally defined as `2**25` (33,554,432). `EnvelopeGenerator.generate()` validates duration and sample rate, calculates the frame count, and raises `InvalidDurationError` when the count exceeds the limit before constructing `time`, `level`, or any NumPy masks. This closes the prior oversized-allocation path for the envelope generator.
+- Tests cover over-limit requests at 192 kHz and 600 seconds, at 192 kHz and 175 seconds, and at 96 kHz and 350 seconds. The inclusive-boundary test lowers the module limit to 100 frames and verifies 100 is accepted while 101 is rejected. The shared decision note reports 1863 tests, Ruff, and Pyright passing after the change; I relied on that recorded evidence and did not rerun those checks.
+- CD section 8 and TDD 19.4 now distinguish the sample-rate limit from the frame-count limit, state the controlled error behavior, and describe the bounded peak memory. QA records the cross-component limit. The prior statement that a sample-rate cap alone prevented memory exhaustion has been corrected.
+- The envelope remains a standalone control curve. SRS-SYN-004 remains partial pending synthesis-engine integration and integration testing.
+
+## Recommendation
+
+Accept EnvelopeGenerator against the approved standalone contract, including the 2^25-frame ceiling. The prior maximum-frame/resource-bound finding is resolved for this component. Re-verification was static; the test and static-check results cited above come from the coordination record, not an independent run in this review.
+
+**Entry recorded by:** Grace.
