@@ -522,7 +522,7 @@ Recommended baseline audio settings:
 | Bit Depth | Configurable; default 16-bit PCM |
 | Reference Tuning | A4 = 440 Hz |
 | Frequency Calculation | Equal-tempered MIDI frequency formula |
-| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Formant peak location (a test-analysis tolerance for TC-FORM-001, not a filter-accuracy requirement): the response maximum within 8 percent of each configured formant, and a local maximum of the response. Synthesized audio samples (bounded by ±1): absolute 1e-9, because relative error is meaningless near zero crossings. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz. Reverb: exact blend relations absolute 1e-12, wet peak equals input peak and time-shift equality absolute 1e-9, and decay time (T30 estimate from the impulse response) within 15 percent of the configured decay (a test-analysis tolerance, not a reverb-accuracy requirement). Breathiness: exact blend relations absolute 1e-12, noise peak equals input peak absolute 1e-9, and at least 99.9 percent of noise energy inside the aspiration band `[min(1000, high / 2), high]` Hz with `high = min(8000, sample_rate / 2)` |
+| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Formant peak location (a test-analysis tolerance for TC-FORM-001, not a filter-accuracy requirement): the response maximum within 8 percent of each configured formant, and a local maximum of the response. Synthesized audio samples (bounded by ±1): absolute 1e-9, because relative error is meaningless near zero crossings. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz. Mixer: exact sums, gains and pan-law values absolute 1e-12; normalized peak equals 1.0 absolute 1e-9. Reverb: exact blend relations absolute 1e-12, wet peak equals input peak and time-shift equality absolute 1e-9, and decay time (T30 estimate from the impulse response) within 15 percent of the configured decay (a test-analysis tolerance, not a reverb-accuracy requirement). Breathiness: exact blend relations absolute 1e-12, noise peak equals input peak absolute 1e-9, and at least 99.9 percent of noise energy inside the aspiration band `[min(1000, high / 2), high]` Hz with `high = min(8000, sample_rate / 2)` |
 | Rendering Mode | Offline |
 | Sample Representation | Floating-point during internal processing |
 
@@ -2345,6 +2345,8 @@ Transitions occur in the expected order.
 
 ## 12.2 Mixing
 
+*Scope (approved 2026-12-10): TC-MIX-001 to TC-MIX-007 verify the standalone `AudioMixer` (TDD 31.1) only, with signal measurements. A renderer, composition layer and WAV export are later integration work, so the requirements they cover stay partial. Invalid track parameters raise `ConfigurationError`; empty or invalid track lists and sample-rate mismatches raise `AudioError`.*
+
 ### TC-MIX-001 — Mix Two Sequential Notes
 
 | Attribute | Value |
@@ -2362,8 +2364,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Both notes appear at the correct positions.
-- No unintended overlap or timing shift occurs.
+- Both notes appear at their positions (start rounded half up to a frame), with silence in any gap.
+- No unintended overlap or timing shift occurs, and the output ends with the last-ending track.
 
 ### TC-MIX-002 — Mix Two Simultaneous Notes
 
@@ -2382,7 +2384,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Both signals are represented in the output.
+- Both signals are summed and represented in the output (four or more voices are supported).
 - The output has valid timing and channel dimensions.
 - Clipping is controlled according to the mixer's design.
 
@@ -2403,8 +2405,9 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Each buffer begins at its configured position.
+- Each buffer begins at its configured position; track order does not move events.
 - Mixing does not unintentionally shift events.
+- A start beyond the 2^25-frame limit is rejected before allocation.
 
 ### TC-MIX-004 — Verify Clipping Detection
 
@@ -2423,9 +2426,9 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- The mixer follows the approved clipping prevention strategy.
-- Clipping is detected or controlled.
-- No unexpected distortion is introduced by uncontrolled overflow.
+- The mixer follows the approved clipping strategy: `normalize` (default) scales the whole mix so the peak is exactly 1.0 and never boosts a quiet mix; `hard_clip` clamps to [-1, 1]; `none` leaves headroom.
+- Clipping is detected (peak before protection, clipped flag, applied gain and clipped-sample count) and controlled.
+- No NaN or division by zero for silent or cancelling mixes, and an unknown strategy raises `ConfigurationError`.
 
 ### TC-MIX-005 — Verify Stereo Output
 
@@ -2444,9 +2447,9 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- The output has the configured channel count.
-- Left and right channel data are valid.
-- Channel mapping is preserved.
+- The output has the configured channel count (1 or 2; anything else raises `ConfigurationError`).
+- A mono track uses a constant-power pan, a stereo track a balance, and a stereo track in a mono mix is averaged; pan is ignored in a mono mix.
+- Left and right channel data are valid and channel mapping is preserved.
 
 ### TC-MIX-006 — Verify Empty Track Handling
 
@@ -2459,8 +2462,29 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Empty tracks are handled according to the composition and mixer contracts.
+- An empty track list, a non-list argument, a member that is not a track, and a sample-rate mismatch raise `AudioError`.
+- All-silent and one-frame tracks are valid.
 - The application does not crash or produce malformed output.
+
+### TC-MIX-007 — Verify Track Gain
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Functional |
+| Component | Mixer |
+| Requirement(s) Covered | SRS-AUDIO-006 |
+
+**Steps**
+
+- Mix tracks with different gain values.
+- Test the bounds 0 and 16 and values outside them.
+
+**Expected Results**
+
+- Each track is scaled by its own gain before summation (a gain of 0 silences it but still counts toward the output length).
+- A gain outside 0 to 16, NaN, infinity, a string or a boolean raises `ConfigurationError` and is never clamped.
+- A boosted mix is still protected by the configured clipping strategy.
 
 # 13. Composition and Rendering Test Case Suite
 
@@ -3861,7 +3885,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Vibrato | TC-VIB-001 to TC-VIB-005 | Rate, depth, delay |
 | Breathiness | TC-BREATH-001 to TC-BREATH-004 | Noise blending and determinism |
 | Effects | TC-FX-001 to TC-FX-004 | Reverb and processing order |
-| Mixing | TC-MIX-001 to TC-MIX-006 | Timing, polyphony, clipping |
+| Mixing | TC-MIX-001 to TC-MIX-007 | Timing, polyphony, clipping |
 | Composition | TC-COMP-001 to TC-COMP-006 | Parsing and validation |
 | Scheduling | TC-SCHED-001 to TC-SCHED-005 | Timing and overlap |
 | Offline Rendering | TC-RENDER-001 to TC-RENDER-006 | Single and multi-track rendering |
@@ -4414,7 +4438,7 @@ The following inventory provides a compact reference for the test cases defined 
 | Vibrato | TC-VIB-001–005 | Pitch modulation |
 | Breathiness | TC-BREATH-001–004 | Noise blending |
 | Effects | TC-FX-001–004 | Audio effects |
-| Mixing | TC-MIX-001–006 | Mixing and polyphony |
+| Mixing | TC-MIX-001–007 | Mixing and polyphony |
 | Composition | TC-COMP-001–006 | Composition parsing |
 | Scheduling | TC-SCHED-001–005 | Event timing |
 | Rendering | TC-RENDER-001–006 | Offline rendering |

@@ -2121,6 +2121,18 @@ Configurable Limiter
 
 The MVP should select one deterministic strategy and expose the behavior through configuration.
 
+## 31.1 AudioMixer Contract (Approved 2026-12-10)
+
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the standalone mixer; it is not yet used by a renderer or composition layer, and there is no master gain, soft limiter or humanization yet.*
+
+- Module and API: `svs.audio.mixer` holds `MixerTrack(buffer, start_seconds=0.0, gain=1.0, pan=0.0)`, `AudioMixer` with `mix(tracks, channels=1, clipping="normalize") -> AudioBuffer` and `mix_detailed(...) -> MixResult`, and the frozen `MixResult(buffer, peak_before_protection, clipped, gain_applied, clipped_samples)`. `tracks` is a list or tuple of `MixerTrack`; a bare `AudioBuffer` is accepted as `MixerTrack(buffer)`. This extends the section 26.1 signature, which has no place for start time, gain or pan. The mixer is stateless and deterministic and does not modify its inputs.
+- `MixerTrack` is immutable and validated at construction: `buffer` must be an `AudioBuffer` (`AudioError`); `start_seconds` a finite number >= 0, `gain` a finite number from 0 to 16, and `pan` a finite number from -1 (left) to 1 (right), none a boolean (`ConfigurationError`, never clamped).
+- Timeline: a track starts at frame `floor(start_seconds * sample_rate + 0.5)` (round half up). All tracks must share one sample rate, which is the output's (`AudioError` otherwise). The output has `max(start_frame + frames)` frames (a gain-0 track still counts), with silence where nothing plays, summed in track order in float64. An output longer than 2^25 frames raises `AudioError` before anything is allocated.
+- Channels and pan: `channels` is 1 (default) or 2 (`ConfigurationError` otherwise). Gain is applied first. Stereo output: a mono track uses a constant-power pan, `theta = (pan + 1) * pi / 4`, `left = cos(theta) * x`, `right = sin(theta) * x` (centre is `1 / sqrt(2)` per side); a stereo track uses a balance with left gain `1 - max(0, pan)` and right gain `1 + min(0, pan)`. Mono output: a mono track is unchanged and a stereo track is the average of its channels; pan is ignored, so one composition can render mono or stereo.
+- Clipping protection (SRS-AUDIO-005): `clipping` is `"normalize"` (default), `"hard_clip"` or `"none"` (case-sensitive; `ConfigurationError` otherwise). `normalize` scales the whole mix by `1 / peak` when the mixed peak exceeds 1.0, so the output peak is exactly 1.0 and the shape is kept; a mix at or below 1.0 is never scaled. `hard_clip` clamps to [-1, 1]. `none` applies no protection (headroom for a later stage; the buffer may exceed 1.0).
+- Diagnostics: `mix_detailed` reports the mixed peak before protection, whether it was above 1.0, the gain applied by `normalize` (1.0 otherwise), and how many values had magnitude above 1.0 before protection. `mix` returns only the buffer.
+- Errors: an empty list or tuple (there is no sample rate to give a result), an argument that is not a list or tuple, a member that is neither `MixerTrack` nor `AudioBuffer`, or a sample-rate mismatch raises `AudioError`. Validation order: `channels`, `clipping` (`ConfigurationError`), then the tracks. An all-silent mix is valid.
+
 # 32. WAV Export Design
 
 ## 32.1 Interface

@@ -383,6 +383,8 @@ Address the two schema mismatches (non-empty identity strings and required forma
 
 ---
 
+---
+
 ## Colin and Carl Response — VoiceRegistry Final Verification
 
 **Date:** 2026-12-08
@@ -1549,3 +1551,86 @@ Final static verification of `ReverbEffect` is positive. Treat the EffectChain c
 The previous empty-chain pre-conversion finding is resolved and the focused regressions are present. Final static verification of the standalone ReverbEffect and EffectChain contracts is complete. Retain the documented memory limitation and partial SRS status until integration and listening acceptance are complete.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Grace Review - Audio Mixer Tests
+
+**Date:** 2026-12-10
+**Scope:** Static review of `tests/unit/test_audio_mixer.py` against TDD sections 26.1 and 31, QA TC-MIX-001 to 006, and the current RTM. No tests were run. The test header marks the suite RED and `src/svs/audio/mixer.py` is absent, so executable behavior cannot yet be verified.
+
+## Review
+
+The proposed cases are thorough across timeline alignment, summing, gain, clipping strategies and diagnostics, mono/stereo conversion and pan, track validation, and boundary frame counts. Exact low-rate placement cases and separate checks for normalize, hard-clip, and no-protection behavior give the contract useful precision.
+
+## Findings and recommendations
+
+- **Gain traceability is incomplete.** The test header lists SRS-AUDIO-006, and the suite has per-track gain cases, but the RTM still lists SRS-AUDIO-006 as GAP and the QA test cases do not explicitly map a gain case to that requirement. Assign the gain behavior to a TC (or add a dedicated case) and update RTM coverage only after implementation and passing evidence.
+- **The “runs quickly” test has no timing assertion.** `test_mix_006_a_realistic_mix_runs_quickly` checks output shape, finiteness and peak, but never measures elapsed time. Add a generous documented runtime bound if performance is a requirement, or rename it to describe the correctness it actually checks.
+- **The contract remains proposed and RED.** TDD 26.1 and 31 state broad mixer behaviors but do not yet define the proposed `MixerTrack`, clipping modes, rounding rule, pan laws, or `MixResult` diagnostics. Product-owner approval of the `[DECISION]` items and implementation under `svs.audio.mixer` are needed before these tests can be treated as executable acceptance evidence.
+- **Keep coverage claims tied to implementation.** RTM currently marks several mixing requirements covered while the new suite cannot import its mixer module. Reconcile coverage rows with the existing renderer/mixer evidence after the implementation and tests land; do not count the proposed cases as passing coverage yet.
+
+## Recommendation
+
+This is a strong proposed behavioral suite. Resolve the gain traceability, make the performance case match its name or remove the implied performance claim, and approve the open contract decisions before implementation. Then run the focused suite and record the actual results. No runtime findings are asserted in this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — Audio Mixer Contract
+
+**Date:** 2026-12-10
+**Responds to:** Grace Review - Audio Mixer Tests. Tim approved all four recommendations.
+
+**Approved contract (TDD 31.1):**
+- `svs.audio.mixer`: `MixerTrack(buffer, start_seconds, gain, pan)` (immutable; start >= 0, gain 0 to 16, pan -1 to 1, otherwise `ConfigurationError`), `AudioMixer.mix` / `mix_detailed`, and a frozen `MixResult` (peak before protection, clipped flag, gain applied, clipped-sample count).
+- Start rounded half up to a frame; one shared sample rate; output runs to the last-ending track; more than 2^25 frames is `AudioError` before allocation.
+- Constant-power pan for mono tracks, balance for stereo tracks, stereo averaged in a mono mix, pan ignored in mono mixes.
+- Clipping `normalize` (default; scales the whole mix by 1/peak only above 1.0), `hard_clip` or `none`.
+- Empty list, non-list, non-track member, or sample-rate mismatch is `AudioError`; `channels` and `clipping` are validated first (`ConfigurationError`).
+
+**Grace's findings:** gain now has its own case, TC-MIX-007 (SRS-AUDIO-006 moves from GAP to Partial: per-track gain only). The "runs quickly" test was renamed `test_mix_006_a_realistic_multi_track_mix_is_valid` (no timing claim; there is no mixer performance requirement). RTM rows for SRS-AUDIO-004, SRS-AUDIO-005, SRS-CHOIR-001, SRS-CHOIR-003 and SRS-CHOIR-004 changed from Covered to Partial (standalone mixer; renderer and WAV export pending). Those rows were written before any code existed. Other RTM rows that read Covered for components not yet built probably have the same meaning ("test case planned"); a wider RTM reconciliation is a separate item for Tim.
+
+**Changes:**
+- Chuck: TDD 31.1 (new); QA 12.2 scope note, TC-MIX-001 to 006 expectations, new TC-MIX-007, the inventory tables, and section 7.3 tolerances; RTM statuses, TC-MIX-007 and `audio/mixer.py` rows.
+- Colin: header changed to GREEN; gain tests renamed under TC-MIX-007; one test renamed.
+- Carl: `src/svs/audio/mixer.py`.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2458 tests pass (Python 3.14).
+
+**Open:** the mixer is not used by any renderer or composition layer; no listening evaluation of the stereo placement; nothing is committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - AudioMixer
+
+**Date:** 2026-12-10
+**Scope:** Static final review of `src/svs/audio/mixer.py`, `tests/unit/test_audio_mixer.py`, TDD 31.1, QA TC-MIX-001 to 007, and RTM mappings/status. Tests were not rerun.
+
+## Verification
+
+- The implementation aligns with the approved standalone contract on inspection: immutable validated track settings; half-up timeline placement and pre-allocation frame-limit checks; common sample-rate enforcement; float64 summing; mono/stereo conversion and pan; configurable normalize, hard-clip and no-protection behavior; and detailed clipping metadata. The tests cover these behaviors, including empty/invalid tracks, boundary placement and gain, and four or more simultaneous voices.
+- The prior review findings are resolved. Track gain has dedicated QA case TC-MIX-007 mapped to SRS-AUDIO-006, which the RTM now marks partial for per-track gain only. The former “runs quickly” test was renamed to describe a valid realistic multi-track mix and no longer implies a timing assertion.
+- The owner decision reports Ruff/format clean, Pyright with zero errors, and 2458 tests passing. These are owner-recorded results; I did not independently run the suite.
+- RTM keeps mixer-related requirements partial where renderer/WAV integration remains outstanding. The owner record also keeps stereo listening acceptance open. The module cross-reference for TDD-017 still lists a narrower requirement set than the `audio/mixer.py` module row; consider aligning that cross-reference for complete traceability.
+
+## Recommendation
+
+Final static verification of the standalone AudioMixer contract is positive, with no blocking discrepancy found in the reviewed implementation or focused tests. Preserve the partial requirement statuses until renderer/composition integration and stereo listening acceptance are complete; align the TDD-017 RTM cross-reference as documentation cleanup. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — AudioMixer RTM Cross-Reference
+
+**Date:** 2026-12-10
+**Responds to:** Grace Final Verification - AudioMixer (documentation cleanup).
+
+- Fixed: RTM TDD-017 (Mixer) and the "Mixing" component row now list the same requirement set as the `audio/mixer.py` module row (adds SRS-CHOIR-004, SRS-AUDIO-004, SRS-AUDIO-005, SRS-AUDIO-006).
+- Documentation only; no code or tests changed (last run: 2458 passing).
+
+**Entry recorded by:** Claude (Owner Decision).

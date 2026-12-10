@@ -521,7 +521,7 @@ The following table maps requirements to the major architectural layers defined 
 | TDD-014 | Breathiness Processor | SRS-EXP-005 |
 | TDD-015 | Effects Framework | SRS-EXP-003, SRS-NFR-002 |
 | TDD-016 | Audio Buffer | SRS-AUDIO-001, SRS-AUDIO-003, SRS-AUDIO-004, SRS-AUDIO-005 |
-| TDD-017 | Mixer | SRS-CHOIR-001, SRS-COMP-003, SRS-CHOIR-002, SRS-CHOIR-003 |
+| TDD-017 | Mixer | SRS-CHOIR-001, SRS-COMP-003, SRS-CHOIR-002, SRS-CHOIR-003, SRS-CHOIR-004, SRS-AUDIO-004, SRS-AUDIO-005, SRS-AUDIO-006 |
 | TDD-018 | Composition Model | SRS-COMP-002, SRS-COMP-003, SRS-ERR-002, SRS-MIDI-003, SRS-COMP-004 |
 | TDD-019 | Composition Parser | SRS-COMP-001, SRS-COMP-004, SRS-COMP-003, SRS-COMP-002, SRS-ERR-004, SRS-COMP-006 |
 | TDD-020 | Offline Renderer | SRS-SYN-001, SRS-SYN-003, SRS-SYN-002, SRS-SYN-004, SRS-PHON-003, 160–197 |
@@ -708,7 +708,7 @@ WAV / Playback Output
 | Envelope Processing | SRS-EXP-001 |
 | Expressive DSP | SRS-EXP-002, SRS-EXP-005 |
 | Effects | SRS-EXP-003, SRS-NFR-002 |
-| Mixing | SRS-CHOIR-001, SRS-COMP-003, SRS-CHOIR-002, SRS-CHOIR-003 |
+| Mixing | SRS-CHOIR-001, SRS-COMP-003, SRS-CHOIR-002, SRS-CHOIR-003, SRS-CHOIR-004, SRS-AUDIO-004, SRS-AUDIO-005, SRS-AUDIO-006 |
 | Audio Buffer | SRS-AUDIO-001, SRS-AUDIO-003, SRS-AUDIO-004, SRS-AUDIO-005 |
 | WAV Output | SRS-AUDIO-002, SRS-AUDIO-003, SRS-PERF-001, SRS-AUDIO-004 |
 
@@ -764,6 +764,7 @@ WAV / Playback Output
 | TC-COMP-001 | JSON → composition | SRS-COMP-001, SRS-COMP-004, SRS-COMP-003, SRS-COMP-002, SRS-ERR-004, SRS-COMP-006 |
 | GAP (no QA case) | MIDI → Solfège | SRS-MIDI-001, SRS-NOTE-001 |
 | TC-MIX-002 | Multiple voices | SRS-CHOIR-001 |
+| TC-MIX-007 | Track gain | SRS-AUDIO-006 |
 | TC-RENDER-003 | Track → voice | SRS-CHOIR-002 |
 | TC-RENDER-001 | Python API | SRS-API-001 |
 | TC-CONFIG-003 | Configuration precedence | SRS-MAINT-002 |
@@ -1887,7 +1888,7 @@ TC-VOC-002, TC-FORM-002
 | dsp/effects.py | SRS-EXP-003, SRS-NFR-002 |
 | dsp/reverb.py | SRS-EXP-003 |
 | audio/buffer.py | SRS-AUDIO-001, SRS-AUDIO-003, SRS-AUDIO-004, SRS-AUDIO-005 |
-| audio/mixer.py | SRS-CHOIR-001, SRS-COMP-003, SRS-CHOIR-002, SRS-CHOIR-003 |
+| audio/mixer.py | SRS-CHOIR-001, SRS-COMP-003, SRS-CHOIR-002, SRS-CHOIR-003, SRS-CHOIR-004, SRS-AUDIO-004, SRS-AUDIO-005, SRS-AUDIO-006 |
 | audio/wav.py | SRS-AUDIO-002, SRS-AUDIO-003, SRS-PERF-001, SRS-AUDIO-004 |
 | composition/parser.py | SRS-COMP-001, SRS-COMP-004, SRS-COMP-003, SRS-COMP-002, SRS-ERR-004, SRS-COMP-006 |
 | composition/scheduler.py | SRS-COMP-002, SRS-ERR-002, SRS-MIDI-003, SRS-COMP-004 |
@@ -2351,13 +2352,13 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-AUDIO-001 | Audio Buffer | TC-AUDIO-001, TC-AUDIO-002, TC-AUDIO-003, TC-AUDIO-004, TC-AUDIO-005 | Covered |
 | SRS-AUDIO-002 | WAV Export | TC-WAV-001, TC-WAV-004 | Covered |
 | SRS-AUDIO-003 | Sample Rate | TC-WAV-002 | Covered |
-| SRS-AUDIO-004 | Output Channels | TC-MIX-005, TC-WAV-003 | Covered |
-| SRS-AUDIO-005 | Clipping Protection | TC-AUDIO-004, TC-MIX-004 | Covered |
-| SRS-AUDIO-006 | Gain | GAP | GAP |
-| SRS-CHOIR-001 | Simultaneous Voices | TC-MIX-002, TC-RENDER-003 | Covered |
+| SRS-AUDIO-004 | Output Channels | TC-MIX-005, TC-WAV-003 | Partial (mixer output channels only; WAV export pending) |
+| SRS-AUDIO-005 | Clipping Protection | TC-AUDIO-004, TC-MIX-004 | Partial (mixer protection only; output stage and WAV export pending) |
+| SRS-AUDIO-006 | Gain | TC-MIX-007 | Partial (per-track gain in the mixer only; no master gain or configuration yet) |
+| SRS-CHOIR-001 | Simultaneous Voices | TC-MIX-002, TC-RENDER-003 | Partial (mixer only; renderer pending) |
 | SRS-CHOIR-002 | Independent Voice Parameters | GAP | GAP |
-| SRS-CHOIR-003 | Mixing | TC-MIX-001, TC-MIX-003, TC-MIX-006 | Covered |
-| SRS-CHOIR-004 | Stereo Placement | TC-MIX-005 | Covered |
+| SRS-CHOIR-003 | Mixing | TC-MIX-001, TC-MIX-003, TC-MIX-006 | Partial (standalone mixer; renderer integration pending) |
+| SRS-CHOIR-004 | Stereo Placement | TC-MIX-005 | Partial (mixer pan only; listening evaluation and renderer pending) |
 | SRS-CHOIR-005 | Ensemble Variation | GAP | GAP |
 | SRS-API-002 | Voice Loading | TC-VOICE-002 | Covered |
 | SRS-API-003 | Note Synthesis | GAP | GAP |
