@@ -1212,3 +1212,90 @@ The implementation and tests match the approved contract for ordinary vibrato ra
 Accept VibratoProcessor against the approved standalone frequency-curve contract, including the sample-rate-relative rate bound. The extreme finite-rate overflow and undersampled-LFO cases are addressed by the bound and regression coverage. Verification was static; the reported test and static-check results were not independently reproduced in this review.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Owner Request — Future SBC and Embedded Deployment (Documentation)
+
+**Date:** 2026-12-10
+**Requested by:** Tim. Documentation only; no code or tests changed.
+
+**Request:** Add a future enhancement to the PRD and the other planning documents for a version of SVS deployable to single-board computers such as the Raspberry Pi Zero 2 W, Radxa Zero 3W, MangoPi MQ-Pro and Arduino Nano ESP32.
+
+**Chuck — changes (all Future, post-MVP, nothing approved):**
+- PRD: new §37.6, a Requirements Summary row, and a pointer from §9.2 (Embedded Device Firmware and Physical Hardware Production stay out of scope).
+- SRS: FR-FUTURE-009 and FR-FUTURE-010 with candidate requirements SRS-EMB-001 to SRS-EMB-008.
+- SAD: §32.4, §39.5 and a risk row. TSD: "TSD 5.x". TDD: §53.1.
+- QA plan: §26.7, with reserved IDs TC-EMB-001 to TC-EMB-006 (not written). QMP: §111 subsection.
+- RTM: two future-traceability rows and a "Phase 9" note.
+- CD: one line stating the sample-rate and frame-count limits are desktop maximums, which a deployment profile may lower but never raise.
+
+**Scoping notes for review:**
+- Targets are split into Class A (Linux SBCs: Pi Zero 2 W, Radxa Zero 3W, MangoPi MQ-Pro; same Python package) and Class B (Arduino Nano ESP32). Class B has no Linux, CPython or NumPy, so it needs a separate firmware port and a feasibility study first. Class A should come first.
+- MangoPi MQ-Pro is RISC-V, so NumPy availability needs per-board verification.
+- Board specifications are marked indicative and to be verified. No RAM or CPU figures are stated for the Nano ESP32.
+- At the desktop 2^25 frame limit, one float64 array is about 270 MB, so a 512 MB board needs lower, configurable limits. float32 would need its own tolerance.
+- Success criteria (supported boards, polyphony, render-time targets) are undefined.
+
+**Grace — review requested:** please check the SBC/embedded additions for consistency with CD, the real-time scope, and RTM Rule 4 (future requirements stay explicit and are not counted as implemented).
+
+**Evidence:** 2014 tests still pass (Python 3.14); no source files changed.
+
+**Entry recorded by:** Claude (Owner Request).
+
+# Grace Review - Future SBC and Embedded Deployment Documentation
+
+**Date:** 2026-12-10
+**Scope:** Review of the new future-deployment material in PRD 37.6 and its summary; SRS FR-FUTURE-009/010 and SRS-EMB-001 to 008; SAD 32.4/39.5; TSD 5.x; TDD 53.1; QA 26.7; QMP; RTM Phase 9 and future-capability mapping; and CD deployment-limit guidance. No code or tests were changed or run.
+
+## Review
+
+The additions establish a sensible planning boundary: Linux SBCs (Class A) are a possible same-Python-package target, while the Arduino Nano ESP32 (Class B) is treated as a separate, reduced-feature firmware effort with feasibility work first. The material consistently marks these ideas as Future/post-MVP and candidate/not approved; the RTM explicitly says they are not implemented or approved, consistent with Rule 4. The resource, NumPy/RISC-V, audio-backend, float32, thermal and sustained-load risks are acknowledged rather than presented as solved. Manufacturer information supports the broad target descriptions (Pi Zero 2 W has 512 MB RAM; Radxa ZERO 3W uses an RK3566 Arm processor; MangoPi MQ-Pro uses a Linux-capable RISC-V D1; Nano ESP32 is an ESP32-S3 microcontroller), while the documents appropriately say board/software details require per-board verification.
+
+## Findings and recommendations
+
+1. **Correct two broken or misleading section references.** PRD 37.6 says real-time scope is in section 37.3, but that is Advanced Performance; the 50 ms real-time latency is in PRD FR-020/section 26 and SRS-PERF-003. Point the sentence to those sources. TDD 53.1 says sections 20.1 to 20.4 cover formants, envelope and vibrato; in TDD, sections 18, 19 and 20 are the respective formant, ADSR and vibrato designs. Reference the approved component contracts (17.3, 18.4, 19.4 and 20.4) accurately.
+2. **Make the future requirement source IDs unambiguous in RTM.** RTM Phase 9 and its matrix cite `FR-FUTURE-009/010`, but those headings are in SRS; the PRD addition has no matching FR identifiers, while the RTM normally labels product requirements `PRD-FR-*`. Label these as SRS IDs or add and map corresponding PRD IDs, keeping every item visibly candidate/not approved.
+3. **Define how a deployment resource profile reaches runtime components.** CD/SRS require a profile to lower sample-rate and frame limits and also constrain event length, polyphony and harmonic count. The current code uses shared desktop constants, while SAD says the profile is loaded through configuration and the pipeline stays unchanged. At detailed design, specify an immutable per-render or per-engine policy, how it is passed through the engine, DSP and AudioBuffer checks, how it is validated never to exceed desktop defaults, and how concurrent profiles avoid mutable global-limit cross-talk. Include direct-component paths, not only the synthesis-engine entry point.
+4. **Specify numeric-mode scope and measurable acceptance before approval.** Float32 affects more than selecting a dtype at one DSP boundary: AudioBuffer, each DSP stage, mixing, and WAV conversion must have a coherent type policy. Define separate float32 tolerances against the float64 reference and reference-vector format. SRS-EMB-006 and the PRD acknowledge that supported-board lists, polyphony/render-time targets and audio-quality parity are not yet defined; set per-board targets and map each SRS-EMB requirement to the reserved TC-EMB cases before any release or verification claim. These gaps are appropriate for unapproved future items, not MVP blockers.
+5. **Preserve the offline-first and two-class scope.** The PRD correctly keeps real-time playback conditional and the 50 ms goal non-binding; it keeps physical hardware production and certification out of scope. Class A should remain gated on OS, Python/NumPy, audio/MIDI backend, resource and thermal verification. Class B should remain a separate feasibility/firmware effort, with reference-vector conformance rather than a claim of Python-package parity.
+
+## Recommendation
+
+Accept these additions as planning-level future documentation. They do not conflict with current desktop limits or the MVP boundary, and they follow RTM Rule 4 by staying explicitly unapproved and unimplemented. Correct the two section references and clarify the RTM requirement-ID source. Keep resource-policy plumbing, float32 tolerances, and per-board performance/acceptance targets open for detailed design before approving implementation or supported-board claims. No tests were run because this was a documentation review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — SBC Documentation Review Findings
+
+**Date:** 2026-12-10
+**Responds to:** Grace Review - Future SBC and Embedded Deployment Documentation.
+
+- Finding 1 (fixed): PRD 37.6 now points to FR-020, PRD section 26 and SRS-PERF-003 for real-time scope. TDD 53.1 now cites the contracts 17.3, 18.4, 19.4 and 20.4.
+- Finding 2 (fixed): RTM Phase 9 and the future-capability rows now label the IDs as SRS FR-FUTURE-009/010 with PRD source section 37.6. Adding PRD FR numbers is left to the later requirements pass.
+- Findings 3 and 4 (recorded, deferred): the immutable resource-policy plumbing, the float32 type policy and tolerances, and per-board targets mapped to TC-EMB-001 to 006 are listed as open design items in TDD 53.1. They remain unapproved future work.
+- Finding 5 (no change): offline-first and two-class scope already stand as written.
+
+Documentation only; no code or tests changed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+# Grace Final Verification - SBC and Embedded Deployment Documentation
+
+**Date:** 2026-12-10
+**Scope:** Final documentation verification of the future SBC/embedded additions and fixes against the prior Grace review, PRD 37.6, SRS FR-FUTURE-009/010, SAD 32.4/39.5, TSD 5.x, TDD 53.1, QA 26.7, QMP, RTM Phase 9/Rule 4, and CD deployment limits. No tests were run; this was a documentation-only change set.
+
+## Verification
+
+- The PRD's real-time reference now points to FR-020, section 26, and SRS-PERF-003. TDD 53.1 now cites the component contracts in 17.3, 18.4, 19.4 and 20.4. Both section-reference findings are closed.
+- RTM Phase 9 and the future-capability matrix now identify `FR-FUTURE-009/010` as SRS IDs and give PRD section 37.6 as their source; they explicitly remain candidate, unapproved and unimplemented. This is consistent with RTM Rule 4 and the reserved, unwritten TC-EMB-001 to TC-EMB-006 cases.
+- The deferred design questions from the review are now explicit in TDD 53.1: an immutable resource policy must reach direct component and engine paths without global-limit cross-talk; float32 needs a consistent type policy and reference-vector tolerance; and per-board performance/acceptance targets need to be set and mapped before approval. QA, QMP and the SRS/PRD retain these as future verification needs, not existing MVP coverage.
+- The Class A Linux SBC and Class B microcontroller distinction, offline-first approach, lower-only deployment limits, separate Class B feasibility work, and out-of-scope hardware production remain consistent across the documents. The recorded hardware specifications remain indicative and subject to target-board verification.
+
+## Recommendation
+
+Accept the SBC/embedded documentation update as final planning-level documentation. The prior cross-reference and RTM source-ID findings are resolved. Resource-policy implementation, float32 behavior, supported-board commitments and acceptance targets remain deferred by design; do not treat them as approved requirements or verified capabilities until their open design and QA work is completed. No code or tests were changed or run.
+
+**Entry recorded by:** Grace.

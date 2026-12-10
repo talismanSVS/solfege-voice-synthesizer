@@ -1985,6 +1985,24 @@ Object/File Storage
 
 This is outside the MVP.
 
+## 32.4 Future Single-Board Computer and Embedded Deployment
+
+Class A targets (Linux SBCs such as the Raspberry Pi Zero 2 W, Radxa Zero 3W and MangoPi MQ-Pro) would run the same local, single-process architecture as section 32.1, headless:
+
+```
+MIDI (USB / serial) or CLI
+        │
+        ▼
+SVS Application (Python, NumPy)  ◄── Deployment Resource Profile
+        │
+        ▼
+Audio Adapter ──► USB / I2S / on-board audio, or WAV file
+```
+
+The existing audio and MIDI adapter layers keep platform differences out of the core. A deployment resource profile (limits on sample rate, frame count, polyphony and harmonics) would be loaded through the configuration layer. The core pipeline is unchanged.
+
+Class B targets (a microcontroller such as the Arduino Nano ESP32) cannot host this architecture. They would need a separate firmware implementation of a reduced DSP core (harmonics, formants, ADSR, vibrato) that shares only the Canonical Definitions and reference test vectors with the Python implementation. This is outside the MVP, and Class B needs a feasibility study before design.
+
 # 33. Development Architecture
 
 The project shall use standard Python development practices.
@@ -2597,6 +2615,10 @@ Render Queue
 
 A GUI shall consume the application/API layer rather than directly access synthesis internals.
 
+## 39.5 Embedded and SBC Targets
+
+Resource-constrained deployment is a further evolution path. It relies on the same abstractions as the other items above: the synthesis engine interface, the audio adapter, the MIDI adapter and the configuration layer. See section 32.4.
+
 # 40. Requirements Traceability
 
 | Requirement Area | Architectural Component |
@@ -2638,6 +2660,7 @@ A GUI shall consume the application/API layer rather than directly access synthe
 | Difficult audio regression testing | Medium | Signal-based measurable tests |
 | Voice range inconsistencies | Medium | Centralized range policies |
 | Clipping during choir mixing | High | Gain management and clipping detection |
+| Resource limits of SBC and microcontroller targets (Future) | Medium | Deployment resource profiles; Class A first; Class B feasibility study |
 | Random humanization affects tests | Medium | Deterministic test mode |
 
 # 42. Implementation Roadmap

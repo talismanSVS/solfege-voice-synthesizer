@@ -3578,6 +3578,17 @@ Additional future capabilities may include:
 - Additional audio formats.
 - Custom voice profile authoring.
 
+## 53.1 Embedded and Single-Board Computer Deployment (Future)
+
+Future, post-MVP; no design is approved. Technical points already known from the current implementation:
+
+- The shared limits in `svs.audio.limits` (`MAX_SAMPLE_RATE = 192000`, `MAX_FRAMES = 2**25`) are desktop defaults. One float64 array of 2^25 frames is about 270 MB and generators hold a small multiple of it, so the Raspberry Pi Zero 2 W (about 512 MB of RAM) needs lower, configurable limits. A profile may only lower them; the Canonical Definitions values remain the maximum.
+- Components compute in float64. A float32 path would need a `dtype` choice at the component boundary and a defined tolerance against the float64 reference (the 1e-9 absolute tolerance used in unit tests would not apply to float32).
+- The code uses only NumPy, with no SciPy, which helps portability. NumPy availability on RISC-V (MangoPi MQ-Pro) and on each distribution shall be checked before commitment.
+- The component contracts in sections 17.3 (harmonics), 18.4 (formants), 19.4 (envelope) and 20.4 (vibrato) are written as stateless, deterministic functions of their inputs. This lets a reduced C/C++ or MicroPython port for a microcontroller (Arduino Nano ESP32) be validated against reference vectors produced by the Python implementation.
+- Open design items before approval: an immutable per-render or per-engine resource policy that reaches every component (including direct-component use, not only the engine) with no mutable global limits and no cross-talk between concurrent profiles; a coherent float32 type policy across `AudioBuffer`, each DSP stage, mixing and WAV conversion, with a reference-vector format; and per-board performance and acceptance targets mapped to TC-EMB-001 to TC-EMB-006.
+- Frequency curves from `VibratoProcessor` are not yet consumed by any oscillator, so any real-time port design should wait until the phase-accumulating oscillator is specified.
+
 # Appendix A: Python Data Models
 
 ```

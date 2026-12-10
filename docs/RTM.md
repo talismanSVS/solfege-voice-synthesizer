@@ -1256,6 +1256,10 @@ MIDI
 
 These requirements are intentionally separated from the initial offline rendering baseline.
 
+## Phase 9 — Future SBC and Embedded Deployment
+
+Future requirements (SRS FR-FUTURE-009 and FR-FUTURE-010; PRD source: section 37.6, which has no PRD FR number): deployment resource profiles, optional float32 processing, headless operation on Linux single-board computers, and a feasibility study for a microcontroller port. Reserved test IDs TC-EMB-001 to TC-EMB-006. These are explicit future items and are not counted as implemented or approved requirements.
+
 # 45. Change Impact Traceability
 
 Requirement changes shall be evaluated using the following dependency chain:
@@ -1575,6 +1579,8 @@ The architecture deliberately provides extension points for future capabilities.
 | WebSocket API | Event/API Layer | SRS-MIDI-004+ |
 | Advanced Choir Simulation | Humanization Layer | SRS-CHOIR-005, SRS-CHOIR-004 |
 | Advanced Effects | Effects abstraction | SRS-EXP-003, SRS-NFR-002 |
+| SBC Deployment (Raspberry Pi Zero 2 W, Radxa Zero 3W, MangoPi MQ-Pro) | Configuration layer, audio/MIDI adapters | SRS FR-FUTURE-009 (PRD 37.6), SRS-EMB-001 to SRS-EMB-006 (candidate, not approved) |
+| Microcontroller Port (Arduino Nano ESP32) | Separate firmware; Canonical Definitions and reference vectors | SRS FR-FUTURE-010 (PRD 37.6), SRS-EMB-007, SRS-EMB-008 (candidate, not approved) |
 | Additional Languages/Phonetics | Phonetic abstraction | SRS-PHON-001, SRS-PHON-002, SRS-PHON-003, SRS-PHON-004 |
 
 # 52. Traceability Completeness Rules

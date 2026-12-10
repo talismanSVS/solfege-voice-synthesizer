@@ -4343,6 +4343,20 @@ Future interface testing should include:
 - Accessibility.
 - Client/server compatibility.
 
+## 26.7 SBC and Embedded Deployment
+
+Future testing (no test cases are defined yet) should include:
+
+- Install and import checks on each supported board and operating system, with recorded Python and NumPy versions.
+- Resource-profile tests: limits lower than the canonical defaults are enforced, and a profile that raises them is rejected.
+- Reference-vector conformance: output on the board compared with the desktop reference within a defined tolerance (float32 mode needs its own tolerance).
+- Render-time and peak-memory measurements per board and per polyphony level.
+- Audio output checks for USB, I2S or on-board devices, including underrun detection if real-time playback is attempted.
+- For a microcontroller port (Arduino Nano ESP32): feasibility measurements first, then conformance to reference vectors for the reduced feature set.
+- Thermal and sustained-load behavior on boards without active cooling.
+
+Proposed test case IDs (reserved, not written): TC-EMB-001 to TC-EMB-006.
+
 # 27. Final QA Strategy
 
 The SVS QA strategy is based on a layered verification model in which musical correctness, phonetic correctness, signal integrity, and complete rendering behavior are independently tested and then validated together.
