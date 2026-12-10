@@ -739,7 +739,7 @@ WAV / Playback Output
 | TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | EnvelopeGenerator (standalone control curve; engine integration pending) | SRS-EXP-001 |
 | TC-FORM-001, TC-FORM-002, TC-FORM-003 | FormantProcessor | SRS-SYN-003, SRS-VOICE-003, SRS-SYN-005 |
 | TC-VIB-005, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-001 | VibratoProcessor (standalone frequency curve; oscillator integration pending) | SRS-EXP-002 |
-| TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004 | Breathiness | SRS-EXP-005 |
+| TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004 | BreathinessProcessor (standalone; engine integration pending) | SRS-EXP-005 |
 | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004 | Effects | SRS-EXP-003, SRS-NFR-002 |
 | TC-AUDIO-001, TC-AUDIO-002, TC-AUDIO-004, TC-AUDIO-003, TC-AUDIO-005 | AudioBuffer | SRS-AUDIO-001, SRS-AUDIO-003, SRS-AUDIO-004, SRS-AUDIO-005 |
 | TC-WAV-002, TC-WAV-003 | Audio configuration | SRS-AUDIO-003, SRS-PERF-001, SRS-AUDIO-002, SRS-AUDIO-004 |
@@ -1066,7 +1066,7 @@ SRS-AUDIO-002, SRS-AUDIO-003, SRS-PERF-001, SRS-AUDIO-004
 | TC-VOICE-006, TC-ERR-003 | Note outside voice range | VoiceRangeError |
 | TC-ADSR-005 | Invalid ADSR sustain | ConfigurationError |
 | TC-VIB-005 | Invalid vibrato parameters (rate, depth, delay, enabled) | ConfigurationError |
-| TC-BREATH-003 | Invalid breathiness | ValidationError |
+| TC-BREATH-003 | Invalid breathiness | ConfigurationError |
 | TC-COMP-002 | Malformed composition JSON | Parser/validation error |
 | TC-COMP-003 | Missing composition track | Validation error |
 | TC-WAV-005 | Invalid WAV destination | AudioError |
@@ -1883,7 +1883,7 @@ TC-VOC-002, TC-FORM-002
 | dsp/envelope.py | SRS-EXP-001 |
 | dsp/formants.py | SRS-SYN-003, SRS-VOICE-003 |
 | dsp/vibrato.py | SRS-EXP-002 |
-| dsp/breath.py | SRS-EXP-005 |
+| dsp/breathiness.py | SRS-EXP-005 |
 | dsp/effects.py | SRS-EXP-003, SRS-NFR-002 |
 | audio/buffer.py | SRS-AUDIO-001, SRS-AUDIO-003, SRS-AUDIO-004, SRS-AUDIO-005 |
 | audio/mixer.py | SRS-CHOIR-001, SRS-COMP-003, SRS-CHOIR-002, SRS-CHOIR-003 |
@@ -2337,7 +2337,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-EXP-002 | Vibrato | TC-VIB-001, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-005 | Partial (standalone frequency curve only; oscillator integration and listening evaluation pending) |
 | SRS-EXP-003 | Reverb | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004 | Covered |
 | SRS-EXP-004 | Dynamics | GAP | GAP |
-| SRS-EXP-005 | Breathiness | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004 | Covered |
+| SRS-EXP-005 | Breathiness | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004 | Partial (standalone processor only; engine integration and listening evaluation pending) |
 | SRS-MIDI-004 | Device Abstraction | GAP | GAP |
 | SRS-MIDI-005 | Note Lifecycle | GAP | GAP |
 | SRS-MIDI-006 | Multiple Notes | GAP | GAP |

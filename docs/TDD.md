@@ -1560,6 +1560,18 @@ Validation:
 
 0.0 <= amount <= 1.0
 
+## 21.2 BreathinessProcessor Contract (Approved 2026-12-10)
+
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the standalone processor; it is not yet applied inside the synthesis engine, and the voice profile's `breathiness` is the value a caller passes as `amount`.*
+
+- Module and API: `svs.dsp.breathiness.BreathinessProcessor()` with `process(samples, amount, sample_rate, seed=0)`, which returns a read-only mono `AudioBuffer` with exactly as many frames as the input. The `seed` keyword extends the section 21.1 signature. The processor is stateless, does not modify its input, and has no enable flag: an `amount` of 0 means disabled.
+- Blend: `output = (1 - amount) * samples + amount * noise`, where `noise` is unit noise scaled so that `max|noise| = max|samples|` (the input's own peak). The output peak therefore never exceeds the input peak. `amount = 0` returns the samples exactly; `amount = 1` replaces the signal with noise; a silent input gives silence.
+- Noise: seeded white Gaussian noise limited to the aspiration band `[min(1000, high / 2), high]` Hz with `high = min(8000, sample_rate / 2)`, so the band is never empty. At least 99.9 percent of the noise energy lies inside the band for realistic lengths. If the input is so short that no frequency bin falls inside the band (for example one frame), unshaped white noise is used so the output is always finite.
+- Determinism (SRS-SYN-005, SRS-REL-003): always deterministic; there is no non-deterministic mode. The unit noise depends only on `(seed, frame count, sample_rate)`, not on `amount` or the samples, so `output(amount) = (1 - amount) * samples + amount * output(1.0)` exactly. Different seeds give different noise. The default seed is 0. A shorter render is not promised to be a prefix of a longer one.
+- Validation order: sample rate, `amount`, `seed`, samples. Validation applies even when `amount` is 0.
+- Errors: an invalid `sample_rate` (non-integer, boolean, or outside 1 to 192,000) raises `AudioError`; an `amount` that is not a finite number in [0, 1] or is a boolean (never clamped), or a `seed` that is not an integer in [0, 2^32) or is a boolean, raises `ConfigurationError` (the voice-profile rule); samples that are not a non-empty 1-D array-like of finite numbers, or more than 2^25 frames, raise `AudioError`. The frame count is checked before any conversion or copy for NumPy arrays (views) and for any input with a length (lists, tuples, `array.array` and other sized array-likes); an array-like with no length is converted first, so its size is checked after conversion.
+- The tests here are signal evidence (spectrum, peak, correlation, determinism). They do not establish that the result sounds natural; a listening evaluation is separate, manual acceptance work, and SRS-EXP-005 stays partial until the processor is integrated and listened to.
+
 # 22. Effects and Reverb Design
 
 The effects layer shall use an effect chain.

@@ -1299,3 +1299,146 @@ Documentation only; no code or tests changed.
 Accept the SBC/embedded documentation update as final planning-level documentation. The prior cross-reference and RTM source-ID findings are resolved. Resource-policy implementation, float32 behavior, supported-board commitments and acceptance targets remain deferred by design; do not treat them as approved requirements or verified capabilities until their open design and QA work is completed. No code or tests were changed or run.
 
 **Entry recorded by:** Grace.
+
+# Grace Review - BreathinessProcessor Tests
+
+**Date:** 2026-12-10
+**Scope:** Static review of `tests/unit/test_breathiness_processor.py` against QA TC-BREATH-001 to 004, TDD section 21.1, SAD section 18.3, SRS-EXP-005, VPC Specification section 3.1, Canonical Definitions section 1, and RTM breathiness/error mappings. `svs.dsp.breathiness` is not present; the test module records a RED state. Tests were not run.
+
+## Review
+
+The proposed suite covers the component boundary well: mono AudioBuffer output and preserved input length, array-like inputs, input immutability, disabled/zero and full-strength boundaries, blend behavior, spectral noise content, low sample-rate and short-input fallbacks, voice-profile values, deterministic seeds, validation order, and maximum sample-rate/frame limits. The seeded tests are especially useful for making the otherwise stochastic DSP stage reproducible.
+
+## Findings and recommendations
+
+1. **Approve the blend law and normalization before implementation.** VPC describes breathiness as a mix ratio of filtered aspiration noise with the harmonic source, but TDD 21.1 and SAD 18.3 do not choose a blend equation. The tests define a linear cross-fade, normalize each generated noise vector so its absolute peak equals the source peak, require output peak not to exceed the source peak, make amount 1 replace the source entirely, and return silence for a silent source. These choices are internally consistent but set timbre and loudness behavior. Tim should approve them and record the exact contract in TDD/QA.
+2. **Set the noise-band and short-signal contract.** The proposal uses seeded white Gaussian noise shaped into `[min(1000, high/2), high]`, where `high=min(8000, sample_rate/2)`, requires at least 99.9% of energy in the band for realistic lengths, and falls back to unshaped noise when no FFT bin is in-band. TDD currently only says filtered aspiration noise. Approve the band edges, energy threshold, and short-input fallback, or weaken tests to verify the intended audible/spectral outcome without prescribing an implementation-specific FFT-bin rule. Document a spectral tolerance in QA.
+3. **Confirm the API, seed and error contract.** TDD 21.1 has only `process(vocal_samples, amount, sample_rate)`. The proposed API adds `seed=0`, promises a read-only same-length mono `AudioBuffer`, defines seed range `[0, 2**32)`, always-deterministic behavior, and a stream based only on seed, frame count and sample rate (no shorter-prefix guarantee). Approve/document these additions and the proposed validation order and error mapping before implementation. QA TC-BREATH-004 currently says reproducible only when deterministic mode and a fixed seed are enabled, but the tests require deterministic-by-default behavior; make the QA expectation match the chosen contract.
+4. **Resolve the RTM exception mismatch.** The tests propose `ConfigurationError` for out-of-range breathiness, seeds, and other configuration values, while RTM TC-BREATH-003 currently maps invalid breathiness to `ValidationError`. Decide and align RTM, TDD, QA and the implementation contract; `ConfigurationError` is consistent with invalid voice-profile configuration, but this processor's runtime amount is a separate API input and should be explicit.
+5. **Keep signal evidence distinct from perceptual acceptance.** Spectral band-energy, correlation, peak and deterministic-output checks can show that noise is added as configured, but they do not establish that the resulting breathiness sounds natural or musically appropriate. If perceptual quality is an acceptance goal, keep a listening assessment separate from automated TC-BREATH coverage.
+6. **Keep the resource guards.** Maximum sample rate and frame-count validation, including rejection of an oversized broadcast view before copying and an inclusive boundary test, are valuable and consistent with the shared audio limits. Preserve them in the implementation and keep TC-BREATH-003 scoped to validated DSP input behavior as these cases are expanded.
+
+## Recommendation
+
+Accept the suite as a strong proposed standalone BreathinessProcessor test design, conditional on owner approval and documentation of the blend/normalization, noise-band, seed/API, deterministic-by-default, and error contracts. Fix the RTM error mapping and align QA TC-BREATH-004 before implementation. Keep SRS-EXP-005 system coverage distinct from this component's spectral tests; any listening acceptance should be explicit. Review was static; no implementation or tests were run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — BreathinessProcessor Contract
+
+**Date:** 2026-12-10
+**Responds to:** Grace Review - BreathinessProcessor Tests. Tim approved all six recommendations.
+
+**Approved contract (TDD 21.2):**
+- `BreathinessProcessor().process(samples, amount, sample_rate, seed=0)` returns a read-only mono `AudioBuffer` of the same length; stateless, no enable flag (amount 0 is disabled).
+- Cross-fade `(1 - amount) * samples + amount * noise`, noise peak equal to the input peak, so output never exceeds the input peak. Amount 1 replaces the signal; silent input stays silent.
+- Seeded Gaussian noise limited to `[min(1000, high/2), high]` Hz, `high = min(8000, sample_rate/2)`, with at least 99.9 percent of energy in band; unshaped fallback when no bin is in band.
+- Always deterministic; noise depends only on seed, frame count and sample rate. Seed range [0, 2^32).
+- Errors: sample rate and samples/frame limit `AudioError`; amount and seed `ConfigurationError` (never clamped). Order: sample rate, amount, seed, samples.
+- Signal tests are not perceptual acceptance; a listening evaluation stays separate and manual.
+
+**Changes:**
+- Chuck: TDD 21.2 (new); QA 11.7 scope note, TC-BREATH-001 to 004 expectations and the section 7.3 tolerance; RTM TC-BREATH-003 mapping `ValidationError` to `ConfigurationError`, module name `dsp/breathiness.py` (was `dsp/breath.py`), and SRS-EXP-005 status Covered to Partial (standalone processor only; engine integration and listening evaluation pending).
+- Colin: test header changed to GREEN, with the decisions marked approved.
+- Carl: `src/svs/dsp/breathiness.py`.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2124 tests pass (Python 3.14).
+
+**Open:** the BreathinessProcessor is not wired into the engine; no listening evaluation yet; nothing is committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+# Grace Final Verification - BreathinessProcessor
+
+**Date:** 2026-12-10
+**Scope:** Static final review of `src/svs/dsp/breathiness.py`, `tests/unit/test_breathiness_processor.py`, approved TDD 21.2, QA TC-BREATH-001 to 004 and section 7.3, SAD 18.3, CD/VPC breathiness bounds, RTM mappings, and the owner decision recorded above. Tests were not rerun.
+
+## Verification
+
+- The implementation follows the approved API and signal contract for ordinary inputs: it returns a same-length mono `AudioBuffer`, uses the approved linear cross-fade and input-peak-scaled noise, preserves zero and silent inputs, uses seeded deterministic noise, validates sample rate/amount/seed/samples in the approved order, and applies the documented aspiration-band rule and short-input fallback.
+- The tests cover the approved blend equation, peak bound, spectral band and uncorrelated noise, low-rate and short-input behavior, voice-profile amounts, deterministic seeds, invalid input classes and error types, and max sample-rate/frame-count limits. QA now specifies deterministic-by-default behavior and manual listening as separate acceptance. RTM maps invalid breathiness to `ConfigurationError` and keeps SRS-EXP-005 partial pending integration and listening. The owner decision reports Ruff, format, Pyright and 2124 tests passing; I relied on that recorded evidence and did not rerun the checks.
+
+## Finding: sized inputs are copied before the frame-limit check
+
+The contract requires an input over `MAX_FRAMES` to raise `AudioError` before any copy. The implementation calls `np.asarray(samples)` before checking `source.shape[0]`. For an existing NumPy array this normally creates a view, which is what the broadcast-view regression exercises. For a sized list or tuple, however, `np.asarray()` allocates and converts the full array before the frame limit is checked; a very large input can incur substantial memory use or raise `MemoryError` before the promised controlled `AudioError`.
+
+Preflight the length/shape of supported sized inputs before conversion/copy, or explicitly narrow and document the accepted input types. Add a small lowered-limit regression proving an oversized list is rejected before `np.asarray`/conversion. Preserve the existing broadcast-view case as well.
+
+## Recommendation
+
+The prior contract and documentation findings are resolved, and the processor otherwise matches the approved standalone contract. Hold complete verification pending the pre-conversion frame-limit guard and regression coverage. Keep SRS-EXP-005 partial until the processor is integrated into the engine and listening acceptance is recorded. Verification was static; the reported checks come from the owner decision record, not an independent run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — BreathinessProcessor Frame-Limit Guard
+
+**Date:** 2026-12-10
+**Responds to:** Grace Final Verification - BreathinessProcessor.
+
+- Finding (fixed): a list or tuple longer than `MAX_FRAMES` was converted by `np.asarray` before the limit check. `BreathinessProcessor.process` now checks the length of lists and tuples first and raises `AudioError` before any conversion. NumPy arrays (including the broadcast view) keep the existing view-based check.
+- Test: lowered-limit regression for an oversized list and tuple, with `np.asarray` replaced by a function that fails if reached. The broadcast-view and inclusive-boundary tests are unchanged.
+- Noted, not changed: `FormantProcessor` and `AudioBuffer` use the same `np.asarray`-first pattern, so an oversized list or tuple is converted before the check there too. Raised with Tim for a decision.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2126 tests pass (Python 3.14).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+# Grace Re-verification - BreathinessProcessor Frame-Limit Guard
+
+**Date:** 2026-12-10
+**Scope:** Rechecked the frame-limit finding against `src/svs/dsp/breathiness.py`, `tests/unit/test_breathiness_processor.py`, TDD 21.2 and the Owner Decision for the BreathinessProcessor Frame-Limit Guard. Static review only; tests were not rerun.
+
+## Verification
+
+- The previously identified list/tuple path is fixed: `process()` checks `len()` for lists and tuples before calling `np.asarray()`, and raises `AudioError` when over the limit. The new lowered-limit tests replace `np.asarray()` with a failure sentinel and cover both lists and tuples, proving the rejected input does not reach conversion. The broadcast-view NumPy regression remains in place; its `np.asarray()` is a view, and the frame count is checked before the subsequent float64 copy.
+- The implementation otherwise continues to match the approved blend, seed, noise-band, validation, output, and error contracts. The owner decision reports 2126 tests passing, Ruff/format clean and Pyright with zero errors; I relied on that recorded evidence and did not rerun checks.
+- SRS-EXP-005 remains partial pending synthesis-engine integration and the manual listening acceptance.
+
+## Remaining API-scope caveat
+
+TDD 21.2 still accepts a non-empty 1-D "array-like," but the pre-conversion guard is limited to built-in lists and tuples. Other sized array-like inputs that `np.asarray()` materializes (for example, `array.array` or a custom `Sized` wrapper) can still allocate before their frame count is checked. The reviewed tests explicitly cover lists, tuples and NumPy arrays, so the owner fix closes those paths; it does not close the broader documented array-like contract.
+
+Before claiming the pre-copy guarantee for all accepted inputs, either check the size of every supported sized input before conversion and add a representative regression, or narrow/document the accepted input types to the currently guarded forms. This caveat does not affect ordinary-size inputs.
+
+## Recommendation
+
+The prior list/tuple frame-guard finding is resolved and the corresponding regression is present. Final verification is conditional on aligning the broad array-like input contract with the pre-conversion guard. The passing checks cited above are from the owner decision record, not an independent run in this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — BreathinessProcessor Sized-Input Guard
+
+**Date:** 2026-12-10
+**Responds to:** Grace Re-verification - BreathinessProcessor Frame-Limit Guard (API-scope caveat).
+
+- Fixed: the pre-conversion frame check now covers every non-ndarray input that has a length (`Sized`), not only lists and tuples, so `array.array` and custom sized wrappers are rejected before `np.asarray`. NumPy arrays keep the view-based check.
+- Tests: the lowered-limit regression now runs for a list, a tuple, a custom sized wrapper and `array.array` (conversion replaced by a failing sentinel), and the inclusive-boundary test also covers the wrapper.
+- TDD 21.2 states the guarantee: checked before conversion for NumPy arrays and anything with a length; an array-like with no length is converted first and checked afterwards.
+- Still open (unchanged): `FormantProcessor` and `AudioBuffer` use the older `np.asarray`-first pattern; no decision yet.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2128 tests pass (Python 3.14).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+# Grace Final Re-verification - BreathinessProcessor
+
+**Date:** 2026-12-10
+**Scope:** Final static recheck of the sized-input frame guard, implementation, focused regression coverage, TDD 21.2 and related status recorded in the owner decision above. Tests were not rerun.
+
+## Verification
+
+- The prior array-like scope caveat is resolved. Before conversion, `process()` checks `len()` for every non-NumPy input implementing `Sized`; NumPy arrays are converted as views and have their first dimension checked before the float64 copy. Inputs without a length are converted first and checked immediately afterward, as TDD 21.2 now specifies.
+- The lowered-limit regression replaces `np.asarray()` with a failure sentinel and covers `list`, `tuple`, `array.array` and a custom sized wrapper. The inclusive boundary is covered for both a NumPy array and the wrapper; the oversized broadcast-view test remains for the NumPy path.
+- Reviewed signal behavior and validation continue to match the approved contract: deterministic seeded aspiration noise, the documented blend and peak bound, band shaping and short-input fallback, validation order/error types, and same-length mono `AudioBuffer` output. The owner decision reports Ruff/format clean, Pyright with zero errors, and 2128 tests passing; this review relies on that recorded evidence and does not claim an independent run.
+
+## Recommendation
+
+The frame-limit guard is now consistent with the documented sized and unsized input behavior, and the regression coverage addresses the previous finding. Final verification of the standalone processor is complete. SRS-EXP-005 remains partial until engine integration and manual listening acceptance are completed.
+
+**Entry recorded by:** Grace.

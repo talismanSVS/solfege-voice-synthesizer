@@ -522,7 +522,7 @@ Recommended baseline audio settings:
 | Bit Depth | Configurable; default 16-bit PCM |
 | Reference Tuning | A4 = 440 Hz |
 | Frequency Calculation | Equal-tempered MIDI frequency formula |
-| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Formant peak location (a test-analysis tolerance for TC-FORM-001, not a filter-accuracy requirement): the response maximum within 8 percent of each configured formant, and a local maximum of the response. Synthesized audio samples (bounded by ±1): absolute 1e-9, because relative error is meaningless near zero crossings. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz |
+| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Formant peak location (a test-analysis tolerance for TC-FORM-001, not a filter-accuracy requirement): the response maximum within 8 percent of each configured formant, and a local maximum of the response. Synthesized audio samples (bounded by ±1): absolute 1e-9, because relative error is meaningless near zero crossings. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz. Breathiness: exact blend relations absolute 1e-12, noise peak equals input peak absolute 1e-9, and at least 99.9 percent of noise energy inside the aspiration band `[min(1000, high / 2), high]` Hz with `high = min(8000, sample_rate / 2)` |
 | Rendering Mode | Offline |
 | Sample Representation | Floating-point during internal processing |
 
@@ -2181,6 +2181,8 @@ Transitions occur in the expected order.
 
 ## 11.7 Breathiness
 
+*Scope (approved 2026-12-10): TC-BREATH-001 to TC-BREATH-004 verify the standalone processor (TDD 21.2) with signal measurements only. They do not establish that the result sounds natural: a listening evaluation is a separate manual step, and SRS-EXP-005 stays partial until the processor is integrated into the engine. An out-of-range amount or seed raises `ConfigurationError`.*
+
 ### TC-BREATH-001 — Verify Breathiness Disabled
 
 | Attribute | Value |
@@ -2198,7 +2200,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- No intentional breath noise is introduced.
+- With an amount of 0 the output equals the input exactly, and no high-band noise is introduced.
+- The samples are still validated.
 
 ### TC-BREATH-002 — Verify Breathiness Blending
 
@@ -2217,9 +2220,10 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Controlled noise is blended into the signal.
-- The output remains finite and valid.
-- Breathiness changes according to the configured parameter.
+- Output equals `(1 - amount) * samples + amount * noise`, with the noise peak equal to the input peak, so the output peak never exceeds the input peak.
+- The noise lies in the aspiration band (at least 99.9 percent of its energy, section 7.3) and is not correlated with the signal.
+- The output remains finite and valid, including for very short inputs.
+- High-band energy rises with the configured amount; a silent input stays silent.
 
 ### TC-BREATH-003 — Verify Breathiness Boundary Values
 
@@ -2238,8 +2242,9 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Values within 0.0–1.0 are handled according to the specification.
-- Values outside the permitted range are rejected or normalized only where explicitly documented.
+- Amounts of 0.0 and 1.0, and values just inside them, are accepted.
+- A negative amount, an amount above 1.0, NaN, infinity, a string, `None` or a boolean raises `ConfigurationError`; values are never clamped.
+- Sample-rate, sample and frame-count limits raise `AudioError`.
 
 ### TC-BREATH-004 — Verify Deterministic Noise Generation
 
@@ -2258,7 +2263,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- The generated noise is reproducible when deterministic mode and a fixed seed are enabled.
+- The processor is deterministic by default: the same samples, amount, sample rate and seed always give identical output, across calls and instances (default seed 0).
+- Different seeds give different noise; a seed outside [0, 2^32) or a boolean raises `ConfigurationError`.
 
 # 12. Audio Effects and Mixing Test Case Suite
 
