@@ -1120,3 +1120,95 @@ The previous unbounded sample-rate finding is resolved, and the implementation m
 Accept EnvelopeGenerator against the approved standalone contract, including the 2^25-frame ceiling. The prior maximum-frame/resource-bound finding is resolved for this component. Re-verification was static; the test and static-check results cited above come from the coordination record, not an independent run in this review.
 
 **Entry recorded by:** Grace.
+
+# Grace Review - VibratoProcessor Tests
+
+**Date:** 2026-12-09
+**Scope:** Static review of `tests/unit/test_vibrato_processor.py` against QA Test Plan TC-VIB-001 to 005, TDD section 20, SAD section 18.2, SRS-EXP-002, VPC Specification sections 3.1 and 8, and Canonical Definitions sections 1 and 8. `svs.dsp.vibrato` is not present, so the test module documents a RED state and was not run.
+
+## Review
+
+The proposed suite gives useful formula-level coverage for a stateless frequency curve: output shape and read-only behavior, half-up frame counts, absolute and delayed modulation, disabled/zero-depth behavior, rate and depth measurements, continuity, shipped voice profiles, parameter validation, Nyquist handling, maximum sample rate, and maximum frame count. The test header also appropriately separates curve generation from later oscillator integration.
+
+## Findings and recommendations
+
+1. **Approve and document the API and curve contract before implementation.** TDD 20.3 currently lists only five positional parameters and says the result may be supplied to an oscillator. The tests add `delay_seconds=0.0` and `enabled=True`, a read-only 1-D float64 frequency array, sample times `i / sample_rate`, half-up sizing, statelessness, and exact behavior for a delay longer than the event. Confirm and record these in TDD/QA, including that delay means no modulation before the delay and phase-zero sinusoidal modulation starting at the delay, without a fade-in. QA TC-VIB-004 currently allows modulation to be "absent or reduced," which is looser than the test contract; make the approved expected result precise.
+2. **Resolve the vibrato depth bound consistently across authoritative documents.** The tests require `0 <= depth < 1`; the header says this needs approval and application to voice-profile loading. CD section 1 and VPC section 3.1 currently say only `depth >= 0`, and `test_voice_profile_validation.py` still marks depth-under-one as RED/pending approval even though a nearby case comment says Approved 2026-12-09. Treat this as a documentation/status inconsistency: verify the recorded approval, then update the canonical/VPC constraints, test header, and registry behavior together. The proposed rationale is sound: depth at or above 1 can drive instantaneous frequency to zero or below.
+3. **Approve Nyquist and error semantics.** The tests reject a curve if `base_frequency * (1 + depth)` reaches or exceeds Nyquist, use `AudioError` for this and invalid sample rates, `InvalidNoteError` for invalid base frequency, and `ConfigurationError` for vibrato parameter failures. TDD 20 does not define these rules. Approve/document the limits and exception mapping. Also add an exact-equality Nyquist case: current "reaching Nyquist" examples actually exceed Nyquist, while the stated contract rejects equality as well as values above it.
+4. **Fix the RTM exception mismatch.** TC-VIB-005 tests expect `ConfigurationError` for invalid rate/depth/delay/enabled values, while the RTM error mapping currently lists `ValidationError` for invalid vibrato depth. Align the RTM with the approved exception contract and make sure all invalid vibrato fields, not only depth, use the intended error type.
+5. **Retain the resource-bound cases and add safe-duration acceptance.** The tests correctly cover maximum sample rate and over-limit frame counts, including a lowered-limit inclusive boundary without allocating the real maximum. Add an exact 600-second acceptance case at a sample rate whose resulting frame count stays within `MAX_FRAMES`; current duration tests reject values above 600 seconds but do not appear to verify the allowed duration boundary for this component.
+6. **Keep standalone and integration claims distinct.** The suite validates a frequency control curve, not a phase-accumulating oscillator or audible vibrato. Keep oscillator consumption and perceptual quality as later integration/acceptance work; automated curve tests alone do not establish audible vibrato quality.
+
+## Recommendation
+
+Accept the test suite as a strong proposed component test design, conditional on owner confirmation and documentation of the API, delay/enable behavior, depth upper bound, Nyquist rule, and error mapping. Correct the RTM mismatch and the voice-profile depth-bound status before implementation. Keep oscillator integration and any listening assessment separate from this unit-level verification. Review was static; no tests or implementation checks were run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — VibratoProcessor Contract
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved all six of Grace's VibratoProcessor recommendations: (1) the API and curve contract: `generate_frequency_curve(base_frequency, duration_seconds, rate_hz, depth, sample_rate, delay_seconds=0.0, enabled=True)` returning a read-only float64 frequency array, stateless, half-up sizing, and delay meaning exactly the base frequency before the delay then phase-zero modulation with no fade-in (QA TC-VIB-004 tightened from "absent or reduced"); (2) `0 <= depth < 1`, applied to voice-profile loading and to CD section 1 and VPC sections 3.1 and 8; (3) a curve whose highest frequency reaches Nyquist (equality included) raises `AudioError`, with `InvalidNoteError`, `InvalidDurationError`, `AudioError` and `ConfigurationError` mapped as tested; (4) the RTM exception mapping corrected from `ValidationError` to `ConfigurationError` for all invalid vibrato parameters; (5) the resource-bound cases kept, with exact-Nyquist and exact-600-second acceptance tests added; (6) the tests verify the standalone frequency curve only, so SRS-EXP-002 is Partial until an oscillator consumes the curve and a listening evaluation is performed.  
+**Applied:** Chuck added TDD 20.4, expanded QA 11.6 and TC-VIB-001 to 005, updated CD 1, VPC 3.1 and 8, and the RTM (SRS-EXP-002 now Partial). Colin rewrote the test headers (and corrected a comment that had called the depth bound approved before it was). Carl implemented `svs/dsp/vibrato.py` and the registry check `vibrato.depth < 1`. Ruff, Pyright, and 2007 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+# Grace Verification - VibratoProcessor
+
+**Date:** 2026-12-09
+**Scope:** Static verification of `src/svs/dsp/vibrato.py`, `tests/unit/test_vibrato_processor.py`, the approved TDD 20.4 contract, QA TC-VIB-001 to 005, CD/VPC depth constraints, RTM error mapping, and the owner decision recorded above. Tests were not rerun.
+
+## Verification
+
+- The API, output type, frame rounding, delay and disabled behavior, statelessness, and standalone-curve scope match the approved contract. Invalid parameters use the documented exception classes; the curve's peak frequency is rejected at or above Nyquist; maximum sample rate and frame count are checked before array allocation.
+- The suite now includes exact-Nyquist rejection, a safe 600-second acceptance case, maximum-frame boundary cases, disabled-parameter validation, delay continuity, profile-based curves, determinism, and state isolation. The depth bound is now in CD/VPC and enforced by `VoiceRegistry`; QA specifies the exact delay behavior; RTM maps invalid vibrato parameters to `ConfigurationError`. The owner decision reports Ruff, Pyright, and 2007 tests passing after implementation. I relied on that recorded evidence and did not rerun the checks.
+- SRS-EXP-002 remains partial in RTM because no oscillator consumes this frequency curve yet and listening acceptance is pending.
+
+## Finding: unbounded finite modulation rate
+
+The implementation accepts any finite positive `rate_hz`, as specified by TDD 20.4, but directly calculates `2 * pi * rate_hz * (time - delay)` before calling `sin`. For sufficiently large but finite rates (for example, near `1e308`), the phase multiplication can overflow to infinity; at the first sample, infinity multiplied by zero can become NaN. The method can then return a curve containing NaNs even though all inputs are finite. The test suite rejects non-finite and non-positive rates, but does not cover very large finite rates or define an upper bound. Rates above the sample-rate Nyquist limit would also be undersampled as a modulation signal.
+
+Define a maximum vibrato rate, preferably tied to the sample rate's representable modulation bandwidth, and reject out-of-range values with the approved parameter error; or use a numerically safe phase-reduction method and specify the aliasing policy. Add boundary tests for the selected rule and verify finite output for the largest accepted rate before marking the numerical contract complete.
+
+## Recommendation
+
+The implementation and tests match the approved contract for ordinary vibrato rates, and the prior API, depth, Nyquist-equality, error-mapping, and duration-boundary findings are resolved. Hold complete verification pending a defined upper bound or safe behavior for extreme finite `rate_hz`. Keep SRS-EXP-002 partial until oscillator integration and listening acceptance are completed. This review was static; the passing checks cited above are from the owner decision record, not an independent run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — VibratoProcessor Rate Bound
+
+**Date:** 2026-12-09
+**Responds to:** Grace Verification - VibratoProcessor (unbounded finite `rate_hz`).
+
+**Decision (approved by Tim):** `rate_hz` must satisfy `0 < rate_hz < sample_rate / 2`. A rate at or above that limit raises `ConfigurationError`, including when vibrato is disabled. The bound keeps the phase finite, so no accepted rate can produce inf or NaN.
+
+**Changes:**
+- Chuck: TDD 20.4 (new Rate rule and error list) and QA TC-VIB-005.
+- Colin: new tests for rejection at, above and far above the limit (including 1e300 and 1.7e308) at 8,000, 44,100 and 192,000 Hz with vibrato enabled and disabled; a finite-output test at the largest accepted rate (`nextafter(nyquist, 0)`); a test that the bound scales with the sample rate. One existing test used rate 5 Hz at a 4 Hz sample rate and now passes `rate_hz=1.0`.
+- Carl: rate check added to `VibratoProcessor.generate_frequency_curve` after the rate finiteness check, before any allocation.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2014 tests pass (Python 3.14).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+# Grace Re-verification - VibratoProcessor Rate Bound
+
+**Date:** 2026-12-09
+**Scope:** Rechecked the extreme finite-rate finding against `src/svs/dsp/vibrato.py`, `tests/unit/test_vibrato_processor.py`, approved TDD 20.4, QA TC-VIB-005, and the Owner Decision for VibratoProcessor Rate Bound. Static review only; tests were not rerun.
+
+## Verification
+
+- The processor rejects `rate_hz <= 0` or non-finite values as `ConfigurationError`, then rejects `rate_hz >= sample_rate / 2` with the same error before frame allocation or phase calculation. Because sample rates are capped at 192,000 Hz, every accepted rate is below 96,000 Hz; with the 600-second duration limit this keeps the phase calculation finite. The rule is enforced even when vibrato is disabled, as approved.
+- Tests cover rate values at, above, and far above the modulation Nyquist limit (including `1e300` and `1.7e308`) for 8,000, 44,100, and 192,000 Hz with vibrato both enabled and disabled. They also check finite output at `nextafter(sample_rate / 2, 0)`, the sample-rate-dependent boundary, and rate-bound scaling. The owner decision reports Ruff and format checks clean, Pyright with zero errors, and 2014 tests passing; I relied on that recorded evidence and did not rerun the checks.
+- The prior API, depth, Nyquist, error-mapping, duration, frame-count, and extreme-rate findings are documented as resolved. SRS-EXP-002 remains partial because oscillator consumption and listening acceptance are still pending.
+
+## Recommendation
+
+Accept VibratoProcessor against the approved standalone frequency-curve contract, including the sample-rate-relative rate bound. The extreme finite-rate overflow and undersampled-LFO cases are addressed by the bound and regression coverage. Verification was static; the reported test and static-check results were not independently reproduced in this review.
+
+**Entry recorded by:** Grace.

@@ -67,7 +67,7 @@ Field names, units and defaults are governed by the Canonical Definitions docume
 | Release | adsr.release_seconds | float | $\ge 0.0\text{ s}$ | Time for amplitude to fall to silence after note-off. |
 | Vibrato Enabled | vibrato.enabled | bool | true or false | Enables or disables periodic LFO frequency modulation. |
 | Vibrato Rate | vibrato.rate_hz | float | $> 0.0\text{ Hz}$ (typically $4.5\text{–}6.5\text{ Hz}$) | Modulation frequency ($r$) of the vibrato oscillator. |
-| Vibrato Depth | vibrato.depth | float | ≥ 0.0, dimensionless fraction of f0 (e.g. 0.01 = 1%) | Modulation intensity ($d$) applied to base frequency $f_0$. |
+| Vibrato Depth | vibrato.depth | float | ≥ 0.0 and < 1.0, dimensionless fraction of f0 (e.g. 0.01 = 1%) | Modulation intensity ($d$) applied to base frequency $f_0$. |
 | Breathiness | breathiness | float | $0.0 \le \text{breathiness} \le 1.0$ | Mix ratio of filtered aspiration noise blended with the harmonic vocal source. |
 | Brightness | brightness | float | $0.0 \le \text{brightness} \le 1.0$ | High-frequency spectral tilt / upper-harmonic emphasis control. |
 | Reverb Amount | reverb_amount | float | $0.0 \le \text{reverb\_amount} \le 1.0$ | Wet/dry send level for the spatial reverb processor. |
@@ -241,7 +241,7 @@ class VoiceRangeValidator:
 ## 8. Validation and Testing Requirements
 
 - **Schema & Bounds Validation: Loading a voice profile JSON file must validate that 0 < minimum_frequency < maximum_frequency, attack_seconds >= 0, decay_seconds >= 0, 0 <= sustain_level <= 1, release_seconds >= 0, 0.0 <= breathiness <= 1.0, 0.0 <= brightness <= 1.0, 0.0 <= reverb_amount <= 1.0, and harmonics is non-empty with every weight >= 0 and at least one weight > 0 (approved 2026-12-09). Invalid configurations must raise ConfigurationError.**
-- **Finite Numbers and Disabled Vibrato (Approved 2026-12-08):** every numeric field, including each harmonic weight and formant frequency, must be a finite number; NaN and infinity raise `ConfigurationError`. The vibrato bounds apply even when `vibrato.enabled` is false. A minimum frequency that is not below the maximum frequency raises `ConfigurationError` naming both frequency fields.
+- **Finite Numbers and Disabled Vibrato (Approved 2026-12-08):** every numeric field, including each harmonic weight and formant frequency, must be a finite number; NaN and infinity raise `ConfigurationError`. The vibrato bounds (`rate_hz` > 0, 0 <= `depth` < 1; the upper depth bound approved 2026-12-09) apply even when `vibrato.enabled` is false. A minimum frequency that is not below the maximum frequency raises `ConfigurationError` naming both frequency fields.
 - **Unknown Voice Handling:** Requesting an unregistered `voice_id` via `VoiceRegistry.get()`, the Python API, CLI (`--voice`), or a JSON composition track must raise a controlled `VoiceNotFoundError`.
 - **Range Enforcement Tests:** Unit tests for `VoiceRangeValidator` must verify boundary acceptance (`f == minimum_frequency` and `f == maximum_frequency`), `VoiceRangeError` raising in `strict` mode, and accurate octave transposition in `octave_shift` mode.
 - **Timbral Differentiation:** Integration tests must confirm that synthesizing the identical note and syllable (e.g., `C4` / `"Do"`) with different voice profiles (e.g., `soprano` vs. `bass`) yields measurably distinct spectral profiles while maintaining identical fundamental frequency and duration.

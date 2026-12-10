@@ -5,13 +5,14 @@ vibrato, breathiness/brightness, effect (reverb) and the optional parameters
 against the documented constraints; invalid profiles are rejected.
 
 TDD status: GREEN. Bound checks (including, since 2026-12-09, at least one harmonic
-weight above 0) are implemented in src/svs/voices/registry.py and all tests pass.
+weight above 0 and vibrato depth below 1) are implemented in
+src/svs/voices/registry.py and all tests pass.
 
 Constraints under test (VPC_Spec 3.1 and 8, Canonical Definitions section 1):
 
     0 < minimum_frequency < maximum_frequency          harmonics: non-empty, each >= 0, one > 0
     attack_seconds >= 0, decay_seconds >= 0, release_seconds >= 0
-    0 <= sustain_level <= 1                           vibrato.rate_hz > 0, vibrato.depth >= 0
+    0 <= sustain_level <= 1                           vibrato.rate_hz > 0, 0 <= vibrato.depth < 1
     0 <= breathiness, brightness, reverb_amount <= 1
     optional: consonant_intensity >= 0, -1 <= pan <= 1,
               range_policy in {strict, octave_shift, pitch_clamp}
@@ -170,6 +171,10 @@ REJECTED = {
     "vibrato_rate_zero": (nested(("vibrato", "rate_hz"), 0.0), "vibrato.rate_hz"),
     "vibrato_rate_negative": (nested(("vibrato", "rate_hz"), -5.0), "vibrato.rate_hz"),
     "vibrato_depth_negative": (nested(("vibrato", "depth"), -0.01), "vibrato.depth"),
+    # Approved 2026-12-09 (CD section 1, VPC section 8): depth is a fraction of f0 and must
+    # stay below 1.0, otherwise the vibrato frequency would reach zero or go negative.
+    "vibrato_depth_one": (nested(("vibrato", "depth"), 1.0), "vibrato.depth"),
+    "vibrato_depth_above_one": (nested(("vibrato", "depth"), 1.5), "vibrato.depth"),
     "breathiness_below_zero": (nested(("breathiness",), -0.01), "breathiness"),
     "breathiness_above_one": (nested(("breathiness",), 1.01), "breathiness"),
     "brightness_below_zero": (nested(("brightness",), -0.01), "brightness"),
@@ -199,6 +204,14 @@ def test_voice_004_out_of_range_values_rejected(tmp_path, case):
     assert "custom.json" in message
     for name in (field,) if isinstance(field, str) else field:
         assert name in message
+
+
+def test_voice_004_disabled_vibrato_depth_bound_is_still_enforced(tmp_path):
+    doc = nested(("vibrato", "enabled"), False)
+    doc["vibrato"]["depth"] = 1.0
+
+    with pytest.raises(ConfigurationError):
+        load(tmp_path, doc)
 
 
 def test_voice_004_disabled_vibrato_is_still_validated(tmp_path):

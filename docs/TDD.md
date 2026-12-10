@@ -1502,6 +1502,19 @@ class VibratoProcessor:
 
 The resulting frequency curve may be supplied to the oscillator.
 
+## 20.4 VibratoProcessor Contract (Approved 2026-12-09)
+
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated). This is the standalone frequency curve; the oscillators currently take a constant frequency, so a phase-accumulating oscillator that consumes the curve is a later step.*
+
+- Module and API: `svs.dsp.vibrato.VibratoProcessor()` with `generate_frequency_curve(base_frequency, duration_seconds, rate_hz, depth, sample_rate, delay_seconds=0.0, enabled=True)`. The five arguments of section 20.3 keep their order; `delay_seconds` and `enabled` follow them. The processor is stateless and deterministic (SRS-SYN-005).
+- Output: a read-only 1-D `float64` array of instantaneous frequency in Hz, with `floor(duration_seconds * sample_rate + 0.5)` values (round half up). Sample `i` is at `t = i / sample_rate`.
+- Curve: `base_frequency * (1 + depth * sin(2*pi*rate_hz*(t - delay_seconds)))` for `t >= delay_seconds`, and exactly `base_frequency` before that. Modulation starts at phase zero at the delay, so the curve is continuous, with no fade-in; with no delay it is the Canonical Definitions formula. A delay longer than the event gives a constant curve.
+- Disabled: `enabled=False` gives a constant `base_frequency` curve, as does `depth = 0`. A disabled vibrato still has its parameters validated (VPC_Spec section 8).
+- Rate: `0 < rate_hz < sample_rate / 2`. A modulation rate at or above the modulation Nyquist limit is undersampled, and the bound also keeps the phase `2*pi*rate_hz*t` finite (no overflow or NaN for any accepted rate). Rejection is `ConfigurationError`, and applies when vibrato is disabled too (approved 2026-12-09).
+- Depth: `0 <= depth < 1` (a fraction of the base frequency, not hertz). The highest frequency of the curve, `base_frequency * (1 + depth)`, must be below Nyquist (`sample_rate / 2`); reaching it exactly is rejected.
+- Errors: a base frequency that is non-numeric, boolean, non-finite or not above zero raises `InvalidNoteError`; a duration that is invalid, above 600 seconds, more than 2^25 frames, or rounds to zero frames raises `InvalidDurationError`; a sample rate that is invalid or above 192,000 raises `AudioError`, as does a curve that reaches Nyquist; a `rate_hz` that is not a finite number above zero or is at or above `sample_rate / 2`, a `depth` outside [0, 1), a `delay_seconds` that is not a finite number >= 0, or an `enabled` that is not a boolean raises `ConfigurationError` (the voice-profile rule).
+- The curve is a control signal. These tests do not establish audible vibrato; oscillator consumption and listening evaluation are later integration and acceptance work.
+
 # 21. Breathiness Design
 
 Breathiness shall introduce a configurable noise contribution.

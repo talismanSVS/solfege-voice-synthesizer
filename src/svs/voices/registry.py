@@ -111,6 +111,9 @@ def _check_bounds(profile: VoiceProfile, file: str) -> None:
             file, f"'vibrato.rate_hz' must be greater than 0, got {profile.vibrato_rate_hz!r}"
         )
 
+    if not profile.vibrato_depth < 1:
+        raise _fail(file, f"'vibrato.depth' must be less than 1, got {profile.vibrato_depth!r}")
+
     unit_range = {
         "adsr.sustain_level": profile.sustain_level,
         "breathiness": profile.breathiness,

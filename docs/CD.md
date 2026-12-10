@@ -24,7 +24,7 @@ Authoritative detail lives in the *Voice-Profile Configuration Specification*; t
 | `adsr.release_seconds` | `release_seconds` | float, **seconds** | >= 0 |
 | `vibrato.enabled` | `vibrato_enabled` | bool | |
 | `vibrato.rate_hz` | `vibrato_rate_hz` | float, Hz | > 0 |
-| `vibrato.depth` | `vibrato_depth` | float, **dimensionless fraction of f0** | >= 0 (0.01 = 1 %). Hz deviation is not allowed |
+| `vibrato.depth` | `vibrato_depth` | float, **dimensionless fraction of f0** | >= 0 and < 1 (0.01 = 1 %); a depth of 1 or more would drive the frequency to zero or below (approved 2026-12-09). Hz deviation is not allowed |
 | `breathiness` | `breathiness` | float | 0..1 |
 | `brightness` | `brightness` | float | 0..1 |
 | `reverb_amount` | `reverb_amount` | float | 0..1 |

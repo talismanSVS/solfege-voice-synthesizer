@@ -2084,6 +2084,8 @@ Transitions occur in the expected order.
 
 ## 11.6 Vibrato
 
+*Scope (approved 2026-12-09): TC-VIB-001 to TC-VIB-005 verify the standalone frequency control curve (TDD 20.4) only. They do not establish audible vibrato: oscillator consumption of the curve and any listening evaluation are later integration and acceptance work, and SRS-EXP-002 stays partial until then. Invalid vibrato parameters raise `ConfigurationError`; a depth of 1 or more is invalid.*
+
 ### TC-VIB-001 — Verify Vibrato Disabled
 
 | Attribute | Value |
@@ -2101,7 +2103,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- No intentional vibrato modulation is applied.
+- No intentional vibrato modulation is applied: the curve is the constant base frequency, and invalid parameters are still rejected.
 - The output remains valid.
 
 ### TC-VIB-002 — Verify Vibrato Rate
@@ -2140,7 +2142,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Increased vibrato depth produces increased pitch modulation.
+- Increased vibrato depth produces increased pitch modulation; depth is a fraction of the base frequency, and the peak deviation equals the configured depth.
 - Zero depth produces no intentional pitch deviation.
 
 ### TC-VIB-004 — Verify Vibrato Delay
@@ -2160,8 +2162,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Vibrato is absent or reduced during the configured delay period.
-- Modulation begins according to the configured timing.
+- Vibrato is absent during the configured delay period: the curve equals the base frequency exactly.
+- Modulation then begins at phase zero at the configured delay, with no jump and no fade-in.
 
 ### TC-VIB-005 — Verify Invalid Vibrato Parameters
 
@@ -2174,7 +2176,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Invalid rate or depth settings are rejected or constrained according to the approved parameter specification.
+- Invalid rate (not finite and above 0, or at or above `sample_rate / 2`; a rate just below that limit is accepted with finite output), depth (outside 0 to below 1), delay, enabled-flag, base-frequency, duration and sample-rate values are rejected (`ConfigurationError` for the vibrato parameters, `InvalidNoteError`, `InvalidDurationError`, `AudioError`); a curve whose highest frequency reaches Nyquist is rejected.
 - No NaN or infinity values are introduced.
 
 ## 11.7 Breathiness
