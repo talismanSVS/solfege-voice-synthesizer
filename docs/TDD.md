@@ -2187,6 +2187,18 @@ The output implementation shall validate:
 - Supported channel count.
 - Writable output path.
 
+## 32.3 WavOutputAdapter Contract (Approved 2026-12-10)
+
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the standalone file writer; no renderer, CLI or `export_wav()` API calls it yet. The name `WavOutputAdapter` (section 32.1) is the one used throughout; "WAV Exporter", "WAVExporter" and "WavFileOutputAdapter" in other documents mean the same component.*
+
+- Module and API: `svs.audio.wav.WavOutputAdapter(bit_depth=16)` with `write(buffer, path) -> None`. The adapter is stateless. `bit_depth` is 16 (default) or 24 and is read-only; anything else (including a boolean) raises `ConfigurationError`.
+- Format: a plain PCM WAV file (format tag 1), little-endian, containing only the `fmt ` and `data` chunks, so the file is exactly 44 bytes plus the sample data. The sample rate and channel count (mono or stereo, interleaved left then right) come from the buffer. The file is written with the standard-library `wave` module.
+- Sample conversion: a value `x` becomes `rint(x * full_scale)`, rounding half to even, with `full_scale = 2^(bit_depth - 1) - 1` (32,767 or 8,388,607). So 1.0 and -1.0 are the largest codes, 0.0 is 0, and the most negative code is never used. There is no dither, so the same buffer always gives the same bytes (SRS-REL-003). 24-bit samples are three bytes each.
+- Range: a buffer with any value of magnitude above 1.0 (headroom the mixer's `none` strategy can leave) raises `AudioError` and writes nothing. The exporter never clips or wraps silently; clipping protection is the mixer's job (CD section 8), so a caller applies `normalize` or `hard_clip` first.
+- Path: `path` is a `str` or `os.PathLike` whose name ends in `.wav` (case-insensitive). The parent directory must already exist (nothing is created), and the path must not be a directory, empty or blank, or contain a null character. A buffer that is not an `AudioBuffer`, a non-path, or any of these path problems raises `AudioError`. Validation (buffer, then path, then range) happens before the file system is touched.
+- Overwrite and failure: an existing file is replaced. The data is written to a temporary file in the same directory and moved into place with `os.replace`, so a failed export (including a failure while writing, or an operating system error) raises `AudioError`, leaves any existing file unchanged, leaves no temporary file behind, and never reports success when the file was not written. A reader never sees a half-written file.
+- The tests read files back with the standard-library `wave` module and by parsing the RIFF header directly, so they do not depend on the exporter's own reader. They do not establish listening quality.
+
 # 33. Real-Time Audio Design
 
 Real-time operation is a future extension, but the design shall support it.

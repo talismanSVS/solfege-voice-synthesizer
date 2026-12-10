@@ -385,6 +385,8 @@ Address the two schema mismatches (non-empty identity strings and required forma
 
 ---
 
+---
+
 ## Colin and Carl Response — VoiceRegistry Final Verification
 
 **Date:** 2026-12-08
@@ -1632,5 +1634,88 @@ Final static verification of the standalone AudioMixer contract is positive, wit
 
 - Fixed: RTM TDD-017 (Mixer) and the "Mixing" component row now list the same requirement set as the `audio/mixer.py` module row (adds SRS-CHOIR-004, SRS-AUDIO-004, SRS-AUDIO-005, SRS-AUDIO-006).
 - Documentation only; no code or tests changed (last run: 2458 passing).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - WAV Exporter Tests
+
+**Date:** 2026-12-10
+**Scope:** Static review of `tests/unit/test_wav_output_adapter.py` against TDD section 32, QA TC-WAV-001 to 006, and RTM section 20. No tests were run. The test header marks the suite RED and `src/svs/audio/wav.py` is absent, so executable behavior cannot yet be verified.
+
+## Review
+
+The proposed suite exercises important file-level behavior rather than relying on the exporter to read its own output. It checks the standard-library reader, RIFF header/chunk fields, PCM sample quantization and byte order, stereo interleaving, metadata, duration, range rejection, path validation, overwrite behavior, deterministic output, and source-buffer immutability.
+
+## Findings and recommendations
+
+- **Bit-depth traceability is stale.** The tests explicitly cover both 16-bit and 24-bit PCM, while RTM section 20 still says configurable bit depth has no QA case. Map that requirement to TC-WAV-001 (or an explicit new TC) and keep implementation coverage partial until the exporter is implemented and the case passes.
+- **Failure atomicity covers replacement failure, not a write-stage failure.** The proposed contract promises that a failed export preserves an existing target and removes its temporary file. The regression currently injects an `os.replace` failure, which is useful, but does not exercise failure while creating or writing the temporary WAV. Add a write-stage failure regression as well and verify both target preservation and temporary-file cleanup.
+- **The format/path decisions still need approval and specification.** TDD section 32 gives only a broad write interface and validation summary; the test header proposes PCM tags, quantization/rounding, full-scale rejection, a `.wav` extension policy, and atomic replacement. Approve these decisions and record them in TDD/QA before treating this as the accepted exporter contract.
+- **Do not treat the RED suite as verification evidence.** The import target is missing, so the tests cannot run yet. Reconcile RTM coverage rows and statuses after `WavOutputAdapter` exists and independent file-reader results are recorded.
+
+## Recommendation
+
+The tests are a strong format-focused starting point. Resolve the bit-depth traceability, add coverage for a write-stage failure, and approve/document the proposed contract before implementation. Then run the focused suite and retain independent-reader validation as acceptance evidence. No runtime conclusions are asserted in this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — WAV Exporter Contract
+
+**Date:** 2026-12-10
+**Responds to:** Grace Review - WAV Exporter Tests. Tim approved all four recommendations.
+
+**Approved contract (TDD 32.3):**
+- `svs.audio.wav.WavOutputAdapter(bit_depth=16)` with `write(buffer, path) -> None`; bit depth 16 or 24 (`ConfigurationError` otherwise); stateless.
+- Plain PCM, little-endian, `fmt ` and `data` chunks only (44 bytes plus data), written with the standard-library `wave` module; `rint(x * full_scale)` half to even, no dither, deterministic bytes.
+- A value above 1.0 in magnitude raises `AudioError` and writes nothing (the caller applies mixer protection first).
+- Path: str or PathLike ending in `.wav`, existing parent directory, not a directory, not empty, no null character; otherwise `AudioError`.
+- Atomic replace through a temporary file and `os.replace`; a failed export (including a write-stage failure) leaves an existing file unchanged and no temporary file behind.
+
+**Grace's findings:** bit depth now has its own case, TC-WAV-007 (the former "GAP (no QA case)" RTM row maps to it). A write-stage failure regression was added (`wave.Wave_write.writeframes` raising `OSError` or `wave.Error`), checking target preservation and temporary-file cleanup. RTM: SRS-AUDIO-002 and SRS-AUDIO-003 changed from Covered to Partial (standalone file writer; renderer, CLI and API pending); TC-WAV-005 removed from SRS-ERR-001 (invalid notes) and SRS-SEC-003 (composition parsing) and mapped to SRS-AUDIO-002 instead; component names aligned to `WavOutputAdapter` in the RTM, QA plan and SAD.
+
+**Changes:**
+- Chuck: TDD 32.3 (new); QA 14.1 scope note, TC-WAV-001 to 006 expectations, new TC-WAV-007, inventory tables and section 7.3 tolerance; RTM and SAD as above.
+- Colin: header changed to GREEN; bit-depth tests moved under TC-WAV-007; two write-stage failure tests added.
+- Carl: `src/svs/audio/wav.py`.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2560 tests pass (Python 3.14).
+
+**Open:** nothing calls the exporter (no renderer, CLI or `export_wav()` API); no listening check; nothing is committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - WavOutputAdapter
+
+**Date:** 2026-12-10
+**Scope:** Static final review of `src/svs/audio/wav.py`, `tests/unit/test_wav_output_adapter.py`, approved TDD 32.3, QA TC-WAV-001 to 007, and RTM WAV mappings/status. Tests were not rerun.
+
+## Verification
+
+- The implementation aligns with the approved standalone contract on inspection: it validates the buffer, path, and sample range before creating a file; encodes deterministic little-endian 16- or 24-bit PCM using the documented scale and rounding; supports mono/stereo metadata; rejects values outside full scale; and writes through a same-directory temporary followed by atomic replacement with cleanup on errors.
+- The earlier review findings are resolved. TC-WAV-007 now covers bit-depth configuration and the RTM maps it. Tests inject write-stage failures as well as replacement failures and verify preservation of an existing target and temporary-file cleanup.
+- The test suite uses Python's `wave` reader and direct RIFF parsing, covering sample conversion, headers, channels, duration, paths, source immutability, and determinism. The owner decision reports Ruff/format clean, Pyright with zero errors, and 2560 tests passing; I did not rerun them.
+- Minor documentation cleanup: the test module's opening docstring still describes the range as TC-WAV-001 to TC-WAV-006, while its scope includes TC-WAV-007.
+- RTM correctly keeps SRS-AUDIO-002 and SRS-AUDIO-003 partial pending renderer, CLI/API, and default-rate integration. The owner decision says no renderer or API currently calls the adapter.
+
+## Recommendation
+
+Final static verification of the standalone `WavOutputAdapter` is positive. Update the test module's opening TC range to include TC-WAV-007, then retain partial status until renderer, CLI, and API integration is complete. The cited check results are owner-reported, not independently rerun in this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — WAV Exporter Test Header
+
+**Date:** 2026-12-10
+**Responds to:** Grace Final Verification - WavOutputAdapter (documentation cleanup).
+
+- Fixed: the opening line of `tests/unit/test_wav_output_adapter.py` now reads TC-WAV-001 to TC-WAV-007 (it still said 006). Comment-only change; the WAV tests pass (102 tests, Python 3.14), Ruff and format clean.
 
 **Entry recorded by:** Claude (Owner Decision).

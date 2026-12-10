@@ -316,12 +316,12 @@ Do Re Mi Fa Sol La Ti Do
 
 | Requirement | SRS ID | Design | Implementation | Verification |
 |---|---|---|---|---|
-| System shall export WAV | SRS-AUDIO-002 | WAV Writer | WavExporter | TC-WAV-001 |
+| System shall export WAV | SRS-AUDIO-002 | WAV Writer | WavOutputAdapter | TC-WAV-001 |
 | WAV sample rate shall be configurable | SRS-AUDIO-003 | Audio Configuration | AudioConfig | TC-WAV-002 |
 | Default sample rate shall be 44.1 kHz | SRS-PERF-001, SRS-AUDIO-003 | Audio Configuration | AudioConfig | TC-WAV-002 |
-| System shall support configurable bit depth | SRS-AUDIO-002 | WAV Writer | WavExporter | GAP (no QA case) |
-| System shall support configurable channels | SRS-AUDIO-004 | WAV Writer | WavExporter | TC-WAV-003 |
-| Exported WAV shall be structurally valid | SRS-AUDIO-002 | Audio Infrastructure | WavExporter | TC-WAV-001 |
+| System shall support configurable bit depth | SRS-AUDIO-002 | WAV Writer | WavOutputAdapter | TC-WAV-007 |
+| System shall support configurable channels | SRS-AUDIO-004 | WAV Writer | WavOutputAdapter | TC-WAV-003 |
+| Exported WAV shall be structurally valid | SRS-AUDIO-002 | Audio Infrastructure | WavOutputAdapter | TC-WAV-001 |
 | Exported WAV shall have requested duration | SRS-AUDIO-002 | Renderer | Renderer pipeline | TC-WAV-004 |
 | Exported WAV shall contain non-empty audio | SRS-AUDIO-002 | Audio Validation | Output validator | TC-WAV-001 |
 
@@ -525,7 +525,7 @@ The following table maps requirements to the major architectural layers defined 
 | TDD-018 | Composition Model | SRS-COMP-002, SRS-COMP-003, SRS-ERR-002, SRS-MIDI-003, SRS-COMP-004 |
 | TDD-019 | Composition Parser | SRS-COMP-001, SRS-COMP-004, SRS-COMP-003, SRS-COMP-002, SRS-ERR-004, SRS-COMP-006 |
 | TDD-020 | Offline Renderer | SRS-SYN-001, SRS-SYN-003, SRS-SYN-002, SRS-SYN-004, SRS-PHON-003, 160–197 |
-| TDD-021 | WAV Exporter | SRS-AUDIO-002, SRS-AUDIO-003, SRS-PERF-001, SRS-AUDIO-004 |
+| TDD-021 | WAV Output Adapter (WavOutputAdapter) | SRS-AUDIO-002, SRS-AUDIO-003, SRS-PERF-001, SRS-AUDIO-004 |
 | TDD-022 | CLI | SRS-CLI-001, SRS-CLI-002, SRS-CLI-003, SRS-COMP-006, SRS-CLI-004, SRS-ERR-001 |
 | TDD-023 | Python API | SRS-API-001, SRS-API-003, SRS-API-004, SRS-AUDIO-002, SRS-API-002, SRS-FR-002 |
 | TDD-024 | MIDI Adapter | SRS-MIDI-004, SRS-MIDI-001, SRS-MIDI-002, SRS-MIDI-003, SRS-NOTE-001, SRS-MIDI-005 |
@@ -742,6 +742,7 @@ WAV / Playback Output
 | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004 | BreathinessProcessor (standalone; engine integration pending) | SRS-EXP-005 |
 | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004 | ReverbEffect and EffectChain (standalone; pipeline integration pending) | SRS-EXP-003, SRS-NFR-002 |
 | TC-AUDIO-001, TC-AUDIO-002, TC-AUDIO-004, TC-AUDIO-003, TC-AUDIO-005 | AudioBuffer | SRS-AUDIO-001, SRS-AUDIO-003, SRS-AUDIO-004, SRS-AUDIO-005 |
+| TC-WAV-007 | Bit depth | SRS-AUDIO-002 |
 | TC-WAV-002, TC-WAV-003 | Audio configuration | SRS-AUDIO-003, SRS-PERF-001, SRS-AUDIO-002, SRS-AUDIO-004 |
 | TC-VOICE-001, TC-VOICE-002, TC-NOTE-002 | Python API utility functions | SRS-API-002, SRS-FR-002, SRS-API-001 |
 | TC-CONFIG-001, TC-CONFIG-002, TC-SOL-005, TC-CONFIG-003 | Configuration | SRS-MAINT-002, SRS-VOICE-002, SRS-VOICE-003, SRS-SOL-003 |
@@ -2350,8 +2351,8 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-COMP-005 | Mapping Mode | GAP | GAP |
 | SRS-COMP-006 | Validation | TC-COMP-001, TC-COMP-003, TC-COMP-004, TC-COMP-005, TC-COMP-006, TC-CLI-003 | Covered |
 | SRS-AUDIO-001 | Audio Buffer | TC-AUDIO-001, TC-AUDIO-002, TC-AUDIO-003, TC-AUDIO-004, TC-AUDIO-005 | Covered |
-| SRS-AUDIO-002 | WAV Export | TC-WAV-001, TC-WAV-004 | Covered |
-| SRS-AUDIO-003 | Sample Rate | TC-WAV-002 | Covered |
+| SRS-AUDIO-002 | WAV Export | TC-WAV-001, TC-WAV-004, TC-WAV-005, TC-WAV-007 | Partial (standalone file writer only; renderer, CLI and API integration pending) |
+| SRS-AUDIO-003 | Sample Rate | TC-WAV-002 | Partial (file sample rate only; default-rate configuration pending) |
 | SRS-AUDIO-004 | Output Channels | TC-MIX-005, TC-WAV-003 | Partial (mixer output channels only; WAV export pending) |
 | SRS-AUDIO-005 | Clipping Protection | TC-AUDIO-004, TC-MIX-004 | Partial (mixer protection only; output stage and WAV export pending) |
 | SRS-AUDIO-006 | Gain | TC-MIX-007 | Partial (per-track gain in the mixer only; no master gain or configuration yet) |
@@ -2367,7 +2368,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-CLI-002 | Single Note Command | TC-CLI-001 | Covered |
 | SRS-CLI-003 | Composition Command | TC-CLI-002, TC-CLI-003 | Covered |
 | SRS-CLI-004 | Voice Listing | TC-CLI-004 | Covered |
-| SRS-ERR-001 | Invalid Notes | TC-NOTE-002, TC-NOTE-005, TC-FREQ-006, TC-WAV-005, TC-CLI-005, TC-ERR-002 | Covered |
+| SRS-ERR-001 | Invalid Notes | TC-NOTE-002, TC-NOTE-005, TC-FREQ-006, TC-CLI-005, TC-ERR-002 | Covered |
 | SRS-ERR-002 | Invalid Duration | TC-VOC-006, TC-COMP-004, TC-PHON-007 | Covered |
 | SRS-ERR-003 | Unknown Voice | TC-VOICE-003 | Covered |
 | SRS-ERR-004 | Invalid Composition | TC-COMP-002, TC-ERR-001 | Covered |
@@ -2396,7 +2397,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-PORT-002 | Audio Abstraction | TC-PORT-005 | Covered |
 | SRS-SEC-001 | Local Processing | TC-SEC-003 | Covered |
 | SRS-SEC-002 | Input Validation | TC-SEC-001, TC-SEC-002 | Covered |
-| SRS-SEC-003 | File Safety | TC-WAV-005, TC-SEC-004 | Covered |
+| SRS-SEC-003 | File Safety | TC-SEC-004 | Covered |
 | SRS-SEC-004 | Service Security | GAP | GAP |
 | SRS-TEST-001 | Unit Tests | GAP | GAP |
 | SRS-TEST-002 | Integration Tests | GAP | GAP |

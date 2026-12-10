@@ -1523,7 +1523,7 @@ Initial implementations:
 
 PlaybackOutputAdapter
 
-WavFileOutputAdapter
+WavOutputAdapter
 
 # 24. Data Architecture
 

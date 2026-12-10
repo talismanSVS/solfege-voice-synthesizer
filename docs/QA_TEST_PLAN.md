@@ -198,7 +198,7 @@ The following components are included in the initial QA scope.
 | Composition Parser | JSON parsing and composition validation |
 | Composition Scheduler | Event timing, overlap, sequencing |
 | Offline Renderer | Complete composition rendering |
-| WAV Exporter | File generation, metadata, format validation |
+| WavOutputAdapter | File generation, metadata, format validation |
 | CLI | Command parsing, execution, validation, error reporting |
 | Configuration | Defaults, file configuration, environment overrides |
 | Logging and Exceptions | Diagnostic messages and controlled error handling |
@@ -328,7 +328,7 @@ Examples:
 - DSP processors → AudioBuffer
 - CompositionParser → CompositionScheduler
 - CompositionScheduler → OfflineRenderer
-- OfflineRenderer → WAVExporter
+- OfflineRenderer → WavOutputAdapter
 
 ### 5.1.3 System Testing
 
@@ -522,7 +522,7 @@ Recommended baseline audio settings:
 | Bit Depth | Configurable; default 16-bit PCM |
 | Reference Tuning | A4 = 440 Hz |
 | Frequency Calculation | Equal-tempered MIDI frequency formula |
-| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Formant peak location (a test-analysis tolerance for TC-FORM-001, not a filter-accuracy requirement): the response maximum within 8 percent of each configured formant, and a local maximum of the response. Synthesized audio samples (bounded by ±1): absolute 1e-9, because relative error is meaningless near zero crossings. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz. Mixer: exact sums, gains and pan-law values absolute 1e-12; normalized peak equals 1.0 absolute 1e-9. Reverb: exact blend relations absolute 1e-12, wet peak equals input peak and time-shift equality absolute 1e-9, and decay time (T30 estimate from the impulse response) within 15 percent of the configured decay (a test-analysis tolerance, not a reverb-accuracy requirement). Breathiness: exact blend relations absolute 1e-12, noise peak equals input peak absolute 1e-9, and at least 99.9 percent of noise energy inside the aspiration band `[min(1000, high / 2), high]` Hz with `high = min(8000, sample_rate / 2)` |
+| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Formant peak location (a test-analysis tolerance for TC-FORM-001, not a filter-accuracy requirement): the response maximum within 8 percent of each configured formant, and a local maximum of the response. Synthesized audio samples (bounded by ±1): absolute 1e-9, because relative error is meaningless near zero crossings. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz. WAV export: round trip within 0.5 / full scale plus 1e-12 (16-bit and 24-bit codes round-trip exactly). Mixer: exact sums, gains and pan-law values absolute 1e-12; normalized peak equals 1.0 absolute 1e-9. Reverb: exact blend relations absolute 1e-12, wet peak equals input peak and time-shift equality absolute 1e-9, and decay time (T30 estimate from the impulse response) within 15 percent of the configured decay (a test-analysis tolerance, not a reverb-accuracy requirement). Breathiness: exact blend relations absolute 1e-12, noise peak equals input peak absolute 1e-9, and at least 99.9 percent of noise energy inside the aspiration band `[min(1000, high / 2), high]` Hz with `high = min(8000, sample_rate / 2)` |
 | Rendering Mode | Offline |
 | Sample Representation | Floating-point during internal processing |
 
@@ -2851,6 +2851,8 @@ Transitions occur in the expected order.
 
 ## 14.1 WAV Export
 
+*Scope (approved 2026-12-10): TC-WAV-001 to TC-WAV-007 verify the standalone `WavOutputAdapter` (TDD 32.3) only, with files read back by an independent reader. A renderer, CLI and `export_wav()` API are later integration work, so the requirements they complete stay partial. A bad bit depth raises `ConfigurationError`; invalid buffers, paths, out-of-range samples and file-system failures raise `AudioError`.*
+
 ### TC-WAV-001 — Export Valid WAV File
 
 | Attribute | Value |
@@ -2869,9 +2871,9 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- A valid WAV file is created.
-- The file is readable.
-- Audio data matches the rendered buffer within encoding precision.
+- A valid plain-PCM WAV file is created (a `fmt ` and a `data` chunk, 44 bytes plus the sample data) and is readable by an independent reader.
+- Audio data matches the buffer within half a code step (0.5 / full scale); output is deterministic.
+- A file name must end in `.wav`; an existing file is replaced.
 
 ### TC-WAV-002 — Verify Sample Rate
 
@@ -2889,7 +2891,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- The file declares the configured sample rate.
+- The file declares the buffer's sample rate (checked from 100 Hz to 192,000 Hz).
 
 ### TC-WAV-003 — Verify Channel Count
 
@@ -2908,8 +2910,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- The channel count matches the configured output.
-- Audio data is correctly encoded for the selected channel configuration.
+- The channel count matches the buffer (mono or stereo).
+- Stereo samples are interleaved left then right and not swapped.
 
 ### TC-WAV-004 — Verify Output Duration
 
@@ -2928,7 +2930,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- File duration is consistent with the source buffer and encoding.
+- The frame count and duration equal the source buffer's.
 
 ### TC-WAV-005 — Verify Invalid Output Path
 
@@ -2946,7 +2948,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- A controlled AudioError or equivalent is raised.
+- A controlled `AudioError` is raised for a missing parent directory (not created), a directory, an empty or null-containing path, a non-path, a name not ending in `.wav`, a non-buffer, or samples above full scale; nothing is written.
+- A failure while writing or replacing leaves an existing file unchanged and no temporary file behind.
 - The application does not report success when the file was not written.
 
 ### TC-WAV-006 — Verify Export Does Not Corrupt Source Buffer
@@ -2966,7 +2969,29 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Export does not unexpectedly mutate the source AudioBuffer.
+- Export does not mutate the source `AudioBuffer`, including when the export fails; two exports of one buffer are byte-identical.
+
+### TC-WAV-007 — Verify Bit Depth
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Audio Format |
+| Component | WavOutputAdapter |
+| Requirement(s) Covered | SRS-AUDIO-002 |
+
+**Steps**
+
+- Export known sample values at 16-bit (the default) and 24-bit.
+- Inspect the header, the raw bytes and the decoded codes.
+- Request an unsupported bit depth.
+
+**Expected Results**
+
+- The header declares the configured bit depth; 16-bit is the default.
+- Values convert as `rint(x * (2^(bits - 1) - 1))` with half-to-even rounding; 1.0 and -1.0 map to the largest codes and the most negative code is never used.
+- Samples are little-endian (three bytes each at 24-bit), and exported codes round-trip exactly.
+- A depth other than 16 or 24, or a boolean, raises `ConfigurationError`.
 
 ## 14.2 Command-Line Interface
 
@@ -3889,7 +3914,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Composition | TC-COMP-001 to TC-COMP-006 | Parsing and validation |
 | Scheduling | TC-SCHED-001 to TC-SCHED-005 | Timing and overlap |
 | Offline Rendering | TC-RENDER-001 to TC-RENDER-006 | Single and multi-track rendering |
-| WAV Export | TC-WAV-001 to TC-WAV-006 | File validity and metadata |
+| WAV Export | TC-WAV-001 to TC-WAV-007 | File validity and metadata |
 | CLI | TC-CLI-001 to TC-CLI-005 | Command execution |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
 | Error Handling | TC-ERR-001 to TC-ERR-007 | Exception behavior and recovery |
@@ -4442,7 +4467,7 @@ The following inventory provides a compact reference for the test cases defined 
 | Composition | TC-COMP-001–006 | Composition parsing |
 | Scheduling | TC-SCHED-001–005 | Event timing |
 | Rendering | TC-RENDER-001–006 | Offline rendering |
-| WAV | TC-WAV-001–006 | Audio file export |
+| WAV | TC-WAV-001–007 | Audio file export |
 | CLI | TC-CLI-001–005 | Command-line workflows |
 | Configuration | TC-CONFIG-001–005 | Configuration handling |
 | Exceptions | TC-ERR-001–007 | Error handling |
