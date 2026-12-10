@@ -1719,3 +1719,19 @@ Final static verification of the standalone `WavOutputAdapter` is positive. Upda
 - Fixed: the opening line of `tests/unit/test_wav_output_adapter.py` now reads TC-WAV-001 to TC-WAV-007 (it still said 006). Comment-only change; the WAV tests pass (102 tests, Python 3.14), Ruff and format clean.
 
 **Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Owner Decision — Reverb Decay Test Flaky on Hosted CI
+
+**Date:** 2026-12-10
+**Reported by:** Tim: `tests/unit/test_reverb_effect.py:252: AssertionError` when `ci.yml` runs.
+
+- Cause: `test_fx_001_tail_energy_decays_over_time` compared four 0.5 s windows starting at 0.2 s, but the reverb ends at 1.1 s (0.1 s burst plus a 1.0 s decay). The last two windows held only floating-point rounding noise (about 1e-29), so `later < earlier` between them depended on the platform's FFT and NumPy build. It passed locally by chance and failed on hosted CI. This was a test defect, not a reverb defect.
+- Fix: the windows are now four 0.2 s windows inside the tail (0.15 to 0.95 s), with a check that the last has real energy. They differ by roughly an order of magnitude each, and the ordering held for 200 seeds.
+- Checked for similar fragility: the decay-time estimate (worst error 1.4 percent against a 15 percent limit over 90 runs), the seed-correlation test (worst 0.03 against 0.1), and the breathiness band test (minimum 0.9999999999999998 against 0.999). The other exact-zero assertions are on code paths that return the input unchanged, not on FFT output.
+- Not reproduced on the hosted runner (Python 3.10, NumPy 2.2.6) from here; only the cause was confirmed locally. Tim to confirm on the next CI run.
+
+**Evidence:** Ruff check and format clean, 2560 tests pass locally (Python 3.14, NumPy 2.4.3).
+
+**Entry recorded by:** Claude (Owner Decision).

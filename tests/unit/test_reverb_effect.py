@@ -245,11 +245,14 @@ def test_fx_001_tail_follows_the_burst_and_dry_is_silent_there():
 
 
 def test_fx_001_tail_energy_decays_over_time():
+    # The reverb lasts decay_seconds after the 0.1 s burst (to 1.1 s), so every window
+    # here lies inside the tail; later windows hold only floating-point rounding noise.
     wet = run(burst(), 1.0, decay=1.0)
 
-    windows = [window_energy(wet, start, start + 0.5) for start in (0.2, 0.7, 1.2, 1.7)]
+    windows = [window_energy(wet, start, start + 0.2) for start in (0.15, 0.35, 0.55, 0.75)]
 
     assert all(later < earlier for earlier, later in zip(windows, windows[1:], strict=False))
+    assert windows[-1] > 1e-12
 
 
 @pytest.mark.parametrize("decay", [0.5, 1.0, 2.0])
