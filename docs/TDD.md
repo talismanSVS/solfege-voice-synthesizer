@@ -863,7 +863,7 @@ class SingingEvent:
     voice_id: str
 ```
 
-This model represents the complete event immediately before synthesis.
+This model represents the complete event immediately before synthesis. The contract (validation, conversion boundary) is in section 16.1.1.
 
 # 12. Musical Note Processing Design
 
@@ -1183,6 +1183,18 @@ class VocalSynthesisEngine(ABC):
         pass
 ```
 
+## 16.1.1 Engine Contract, Phase 3 (Approved 2026-12-09)
+
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated). This is an explicitly interim milestone; see "Scope" below.*
+
+- Modules (section 45.4): the abstract `VocalSynthesisEngine` is in `svs.synthesis.base`; `AdditiveVocalSynthesisEngine` is in `svs.synthesis.additive`. The engine has no constructor arguments and keeps no state between calls.
+- Internal event model: `MusicalEvent` (`svs.domain.musical_event`, section 11.2) and `SingingEvent` (`svs.domain.singing_event`, section 11.5) are the internal contract, and the engine's inputs. `MusicalEvent` validates at construction and stores numbers as floats: a non-positive or non-finite duration raises `InvalidDurationError`; a negative or non-finite start time, a velocity outside 0.0 to 1.0, or a note that is not a `MusicalNote` raises `ValidationError`. `SingingEvent` carries its parts without validation of its own.
+- Conversion boundary: the `SingingEvent` fields in SRS 15.2 and the PRD (event ID, MIDI note, duration in milliseconds, integer velocity) are the external input shape. The adapter that receives them (MIDI adapter, composition loader, `SynthesisService`) converts to the internal model: `normalized_velocity = midi_velocity / 127.0` (section 29) and `duration_seconds = duration_ms / 1000`. The engine only ever sees normalized values.
+- Synthesis: the pitch is `musical_event.note.frequency` and the duration is `musical_event.duration_seconds`. The output is `HarmonicGenerator` (section 17.3) at that frequency with `voice_profile.harmonic_profile`, as a mono `AudioBuffer`, multiplied by the event velocity as a linear gain (velocity 0 gives silence). Gain shaping (section 48.2) is deferred.
+- Range validation is the caller's job (`SynthesisService`, section 47.1, via `VoiceRangeValidator`); the engine synthesizes any note the sample rate can represent. An unknown voice is a `VoiceRegistry` lookup error (`VoiceNotFoundError`), not an engine error.
+- Errors: an event that is not a `SingingEvent`, a profile that is not a `VoiceProfile`, or `event.voice_id` differing from `voice_profile.voice_id` raises `SynthesisError`. An invalid sample rate or a note at or above Nyquist raises `AudioError`. A duration above 600 seconds raises `InvalidDurationError`, enforced through `HarmonicGenerator`. `SynthesisError` is added to `svs.domain.errors` (Canonical Definitions section 3).
+- Scope (interim): this milestone generates the harmonic source only. Formant processing, the ADSR envelope, vibrato, breathiness and reverb (sections 16.2, 18 to 22) arrive in Phase 4 and 5. Until then there is no release tail, and the phonetic event is not used for synthesis. SRS-SYN-003 and SRS-SYN-004 are only partly covered and are not claimed as covered until the formant and envelope integration tests exist.
+
 ## 16.2 Initial Engine
 
 The MVP shall implement:
@@ -1270,8 +1282,8 @@ class HarmonicGenerator:
         frequency: float,
         duration_seconds: float,
         sample_rate: int,
-        harmonic_profile: list[float]
-    ):
+        harmonic_profile: list[float] | tuple[float, ...]
+    ) -> AudioBuffer:
         ...
 ```
 
@@ -1302,6 +1314,17 @@ A voice profile can define relative amplitudes:
   ]
 }
 ```
+
+## 17.3 HarmonicGenerator Contract (Approved 2026-12-09)
+
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated). This section replaces the raw weighted sum in section 17 with the normalized form below.*
+
+- Module and API: `svs.synthesis.harmonics.HarmonicGenerator()` with `generate(frequency, duration_seconds, sample_rate, harmonic_profile) -> AudioBuffer`. `sample_rate` is a per-call argument (section 17.1). The result is a mono `AudioBuffer`. All partials start at phase 0.
+- `harmonic_profile` is a list or tuple; `harmonic_profile[n - 1]` is the weight `w_n` of harmonic `n` (`n = 1` is the fundamental).
+- Signal: sample `i` is `sum over retained n of w_n * sin(2*pi*n*f*i/sample_rate)`, divided by `sum of all weights in the profile`. The divisor covers the whole profile, so the output never exceeds 1.0 in magnitude (Canonical Definitions section 8) and the level of each retained partial does not change when higher partials are dropped. A partial's amplitude is `w_n / sum(w)`; scaling the whole profile by any positive factor gives identical output.
+- Nyquist: harmonic `n` is retained only when `n * f < sample_rate / 2`; others are omitted, not aliased. A fundamental at or above Nyquist raises `AudioError`. If every retained weight is zero the output is silence.
+- Profile validation: a list or tuple of one or more finite numbers (booleans excluded), each at least 0, with at least one above 0, otherwise `ConfigurationError`. A zero weight is legal. Any finite weights are accepted: the implementation divides by the largest weight before summing, so very large weights cannot overflow and the output depends only on the weight ratios. `VoiceRegistry` applies the same at-least-one-positive rule when loading a profile.
+- Frequency, duration and sample-rate rules and errors match section 45.4.1, including the 600-second maximum duration, the 192,000 Hz maximum sample rate, the 2^25 maximum frame count and the half-up frame count.
 
 # 18. Formant Processing Design
 
@@ -1364,6 +1387,18 @@ A voice profile may provide vowel formant data conceptually as:
 
 These values shall be treated as configurable synthesis parameters rather than embedded directly into orchestration logic.
 
+## 18.4 FormantProcessor Contract (Approved 2026-12-09)
+
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated).*
+
+- Module and API: `svs.dsp.formants.FormantProcessor()` with `process(samples, vowel, voice_profile, sample_rate) -> AudioBuffer`. `samples` is a non-empty 1-D array-like of finite numbers; `vowel` is one of `a`, `e`, `i`, `o` (case-sensitive); `sample_rate` is a positive integer up to 192,000, and `samples` has at most 2^25 frames (checked before any copy; `AudioError` otherwise). The result is a mono `AudioBuffer` with exactly as many frames as the input; the filter's ring-out past the end of the input is not appended.
+- Processing is stateless with zero initial conditions, linear (scaling the input scales the output), deterministic (SRS-SYN-005), and does not modify its input. Silence in gives silence out.
+- Formant source: only `voice_profile.formants[vowel]`, a tuple `(F1, F2, F3)` in Hz. The Canonical Definitions section 4 baseline lives in the voice profiles, not in the processor.
+- Filter: a cascade of three second-order resonators centered on F1, F2 and F3 with fixed bandwidths of 80, 100 and 120 Hz (module constants; the voice profile has no bandwidth field). The cascade is scaled so the largest magnitude of its frequency response is exactly 1.0 (unity peak gain), computed over the resonators actually used. Above 8 kHz the response of the shipped formant sets is below 10 percent of its peak.
+- Nyquist: a formant is used only when it is below `sample_rate / 2`. A formant at or above Nyquist is omitted and the remaining resonators apply. If F1 is at or above Nyquist, `AudioError` is raised.
+- Validation scope: only the selected vowel's entry is validated; whole-profile validation is `VoiceRegistry`'s job. Errors: a vowel other than `a`, `e`, `i`, `o` raises `ValidationError`; a `voice_profile` that is not a `VoiceProfile` raises `SynthesisError`; a profile with no entry for the vowel, or an entry that is not three finite numbers above zero (booleans excluded), raises `ConfigurationError`; invalid samples or an invalid sample rate raise `AudioError`.
+- The processor is not yet part of the synthesis engine (section 16.1.1); integration is a later step.
+
 # 19. ADSR Envelope Design
 
 ## 19.1 Interface
@@ -1413,6 +1448,24 @@ Duration > 0
 
 If ADSR segments exceed total duration, the generator shall proportionally adjust or reject the configuration according to the selected validation policy.
 
+## 19.4 EnvelopeGenerator Contract (Approved 2026-12-09)
+
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated). This is the standalone control curve; applying it to audio and integrating it into the synthesis engine are later steps.*
+
+- Module and API: `svs.dsp.envelope.EnvelopeGenerator()` with `generate(duration_seconds, sample_rate, attack_seconds, decay_seconds, sustain_level, release_seconds)` (section 19.1). It is stateless and deterministic (SRS-SYN-005).
+- Output: a read-only 1-D `float64` NumPy array of gains, every value in [0.0, 1.0] (a control curve, not an `AudioBuffer`), with `floor(duration_seconds * sample_rate + 0.5)` values (round half up). At least 2 frames are required.
+- Duration: `duration_seconds` is the total envelope length including the release, so the release is the last `release_seconds` of the envelope and a note's buffer does not grow by a release tail.
+- Sample times: sample `i` is at `t = i / sample_rate`; the envelope ends at `t_end = (frames - 1) / sample_rate`, the time of its last sample.
+- Curve (linear segments), with attack `A`, decay `D`, sustain `S`, release `R`:
+  - attack, `0 <= t < A`: `t / A` (0 at the first sample);
+  - decay, `A <= t < A + D`: `1 - (1 - S) * (t - A) / D`;
+  - sustain: `S`;
+  - release, `t >= t_end - R` (when `R > 0`): `S * (1 - (t - (t_end - R)) / R)`, exactly 0 at the last sample.
+  - `A = 0` starts at full level (at `S` if `D = 0` too); `D = 0` steps from the attack peak to `S`; `R = 0` ends at `S` with no release (an abrupt end, as configured).
+- Overlong segments: when `A + D + R` exceeds `t_end`, all three are scaled by `t_end / (A + D + R)`. The sustain segment disappears, the order attack, decay, release is kept, and the envelope runs from 0 to 0. Segments are adjusted, not rejected (section 19.3 allows either policy).
+- Validation: `sample_rate` is an integer from 1 to 192,000 (booleans excluded; Canonical Definitions section 8) or `AudioError` is raised. The sample-rate cap keeps the frame calculation representable; memory is bounded by the maximum frame count below, which is checked before any array is allocated. A duration that is non-numeric, boolean, non-finite, not above zero, above 600 seconds, under 2 frames, or more than 2^25 (33,554,432) frames raises `InvalidDurationError`; the frame cap is checked before any array is allocated. At the cap one array is about 270 MB and the generator holds a small multiple of that at peak. An attack, decay or release that is non-numeric, boolean, non-finite or negative, or a sustain level that is such or outside [0, 1], raises `ConfigurationError` (the voice-profile rule, VPC_Spec section 8).
+- The lifecycle (attack, decay, sustain, release, complete) is observable from the curve: rising, falling, flat, falling, ending at zero.
+
 # 20. Vibrato Design
 
 Vibrato shall produce periodic frequency variation.
@@ -1448,6 +1501,19 @@ class VibratoProcessor:
 ```
 
 The resulting frequency curve may be supplied to the oscillator.
+
+## 20.4 VibratoProcessor Contract (Approved 2026-12-09)
+
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated). This is the standalone frequency curve; the oscillators currently take a constant frequency, so a phase-accumulating oscillator that consumes the curve is a later step.*
+
+- Module and API: `svs.dsp.vibrato.VibratoProcessor()` with `generate_frequency_curve(base_frequency, duration_seconds, rate_hz, depth, sample_rate, delay_seconds=0.0, enabled=True)`. The five arguments of section 20.3 keep their order; `delay_seconds` and `enabled` follow them. The processor is stateless and deterministic (SRS-SYN-005).
+- Output: a read-only 1-D `float64` array of instantaneous frequency in Hz, with `floor(duration_seconds * sample_rate + 0.5)` values (round half up). Sample `i` is at `t = i / sample_rate`.
+- Curve: `base_frequency * (1 + depth * sin(2*pi*rate_hz*(t - delay_seconds)))` for `t >= delay_seconds`, and exactly `base_frequency` before that. Modulation starts at phase zero at the delay, so the curve is continuous, with no fade-in; with no delay it is the Canonical Definitions formula. A delay longer than the event gives a constant curve.
+- Disabled: `enabled=False` gives a constant `base_frequency` curve, as does `depth = 0`. A disabled vibrato still has its parameters validated (VPC_Spec section 8).
+- Rate: `0 < rate_hz < sample_rate / 2`. A modulation rate at or above the modulation Nyquist limit is undersampled, and the bound also keeps the phase `2*pi*rate_hz*t` finite (no overflow or NaN for any accepted rate). Rejection is `ConfigurationError`, and applies when vibrato is disabled too (approved 2026-12-09).
+- Depth: `0 <= depth < 1` (a fraction of the base frequency, not hertz). The highest frequency of the curve, `base_frequency * (1 + depth)`, must be below Nyquist (`sample_rate / 2`); reaching it exactly is rejected.
+- Errors: a base frequency that is non-numeric, boolean, non-finite or not above zero raises `InvalidNoteError`; a duration that is invalid, above 600 seconds, more than 2^25 frames, or rounds to zero frames raises `InvalidDurationError`; a sample rate that is invalid or above 192,000 raises `AudioError`, as does a curve that reaches Nyquist; a `rate_hz` that is not a finite number above zero or is at or above `sample_rate / 2`, a `depth` outside [0, 1), a `delay_seconds` that is not a finite number >= 0, or an `enabled` that is not a boolean raises `ConfigurationError` (the voice-profile rule).
+- The curve is a control signal. These tests do not establish audible vibrato; oscillator consumption and listening evaluation are later integration and acceptance work.
 
 # 21. Breathiness Design
 
@@ -1493,6 +1559,18 @@ class BreathinessProcessor:
 Validation:
 
 0.0 <= amount <= 1.0
+
+## 21.2 BreathinessProcessor Contract (Approved 2026-12-10)
+
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the standalone processor; it is not yet applied inside the synthesis engine, and the voice profile's `breathiness` is the value a caller passes as `amount`.*
+
+- Module and API: `svs.dsp.breathiness.BreathinessProcessor()` with `process(samples, amount, sample_rate, seed=0)`, which returns a read-only mono `AudioBuffer` with exactly as many frames as the input. The `seed` keyword extends the section 21.1 signature. The processor is stateless, does not modify its input, and has no enable flag: an `amount` of 0 means disabled.
+- Blend: `output = (1 - amount) * samples + amount * noise`, where `noise` is unit noise scaled so that `max|noise| = max|samples|` (the input's own peak). The output peak therefore never exceeds the input peak. `amount = 0` returns the samples exactly; `amount = 1` replaces the signal with noise; a silent input gives silence.
+- Noise: seeded white Gaussian noise limited to the aspiration band `[min(1000, high / 2), high]` Hz with `high = min(8000, sample_rate / 2)`, so the band is never empty. At least 99.9 percent of the noise energy lies inside the band for realistic lengths. If the input is so short that no frequency bin falls inside the band (for example one frame), unshaped white noise is used so the output is always finite.
+- Determinism (SRS-SYN-005, SRS-REL-003): always deterministic; there is no non-deterministic mode. The unit noise depends only on `(seed, frame count, sample_rate)`, not on `amount` or the samples, so `output(amount) = (1 - amount) * samples + amount * output(1.0)` exactly. Different seeds give different noise. The default seed is 0. A shorter render is not promised to be a prefix of a longer one.
+- Validation order: sample rate, `amount`, `seed`, samples. Validation applies even when `amount` is 0.
+- Errors: an invalid `sample_rate` (non-integer, boolean, or outside 1 to 192,000) raises `AudioError`; an `amount` that is not a finite number in [0, 1] or is a boolean (never clamped), or a `seed` that is not an integer in [0, 2^32) or is a boolean, raises `ConfigurationError` (the voice-profile rule); samples that are not a non-empty 1-D array-like of finite numbers, or more than 2^25 frames, raise `AudioError`. The frame count is checked before any conversion or copy for NumPy arrays (views) and for any input with a length (lists, tuples, `array.array` and other sized array-likes); an array-like with no length is converted first, so its size is checked after conversion.
+- The tests here are signal evidence (spectrum, peak, correlation, determinism). They do not establish that the result sounds natural; a listening evaluation is separate, manual acceptance work, and SRS-EXP-005 stays partial until the processor is integrated and listened to.
 
 # 22. Effects and Reverb Design
 
@@ -1551,6 +1629,17 @@ ChorusEffect
 EqualizerEffect
 
 CompressorEffect
+
+## 22.2 Reverb and EffectChain Contract (Approved 2026-12-10)
+
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). These are standalone effects; they are not yet applied inside the synthesis engine, and a voice profile's `reverb_amount` is the value a caller passes as `amount`.*
+
+- Modules and API: `svs.dsp.effects` holds the abstract `AudioEffect` (`process(samples, sample_rate)`, section 22.1) and `EffectChain(effects)`; `svs.dsp.reverb` holds `ReverbEffect(amount, decay_seconds=1.5, seed=0)`. Parameters are set in the constructor, are read-only, and processing keeps no state. `process` returns a read-only mono `AudioBuffer` with exactly as many frames as the input, so the reverb tail is cut at the end of the input; a caller who wants the tail pads the input with silence.
+- Validation: `amount` must be a finite number in [0, 1], `decay_seconds` (the RT60) a finite number in [0.1, 10.0], and `seed` an integer in [0, 2^32); a boolean is rejected for each, nothing is clamped, and a violation raises `ConfigurationError` at construction. In `process`, an invalid `sample_rate` (outside 1 to 192,000) raises `AudioError`, then samples that are not a non-empty 1-D array-like of finite numbers, or more than 2^25 frames, raise `AudioError`. The frame count is checked before any conversion or copy for NumPy arrays (views) and for any input with a length; an array-like with no length is converted first. Samples are validated even when `amount` is 0.
+- Method: convolution with a synthetic impulse response of seeded Gaussian noise under an exponential envelope that falls 60 dB over `decay_seconds`, `max(1, round(decay_seconds * sample_rate))` frames long. The convolution shall be computed by FFT (NumPy only); direct convolution is not acceptable, because at the maximum input length it would need on the order of 10^12 operations. FFT convolution holds several complex arrays of about the padded input length at once. At the 2^25-frame limit with a long decay this is roughly 1.5 to 2 GB at peak (an estimate, not a measurement), the same order as the other generators (CD section 8); chunked processing is deferred.
+- Blend: the wet signal is the convolution scaled so its peak equals the input's peak, and `output = (1 - amount) * samples + amount * wet`. The output never exceeds the input peak; `amount = 0` returns the samples exactly (bypass); a silent input gives silence. The impulse response depends only on `(seed, decay_seconds, sample_rate)`, so `output(amount) = (1 - amount) * samples + amount * output(1.0)` exactly, the reverb is time-invariant, scaling the input scales the output, and processing is always deterministic (SRS-SYN-005). The default seed is 0.
+- `EffectChain(effects)`: an `AudioEffect` that applies a sequence of effects in the given order, each receiving the previous output's samples. An empty sequence is a pass-through, with the same frame-count check before conversion as `ReverbEffect`; for a non-empty chain the first effect applies its own check. The chain keeps its own copy of the sequence and chains nest. A member that is not an `AudioEffect`, or an argument that is not a list or tuple, raises `ConfigurationError` at construction. Delay, chorus and other effects are later milestones.
+- The tests here are signal evidence (decay time, peak, determinism, order). They do not establish that the reverb sounds natural; a listening evaluation is separate, manual acceptance work, and SRS-EXP-003 stays partial until the effects are integrated and listened to.
 
 # 23. Voice Profile Design
 
@@ -1817,6 +1906,20 @@ class Track:
     events: tuple
 ```
 
+## 27.3 Offline Renderer (approved 2026-12-10)
+
+Modules: `svs/composition/models.py` and `svs/composition/renderer.py` (`OfflineRenderer(voices, sample_rate=44100, reverb_decay_seconds=1.5, engine=None)`, `render(composition, channels=1, clipping="normalize", seed=0)`, `render_to_wav(composition, path, bit_depth=16, channels=1, clipping="normalize", seed=0)`).
+
+- **Models.** `Track` and `Composition` are frozen; lists are stored as tuples. A track needs non-empty `track_id` and `voice_id` and `MusicalEvent` items; a composition needs a `str` title, a finite `tempo_bpm` above 0 (kept for the scheduler, unused by the renderer) and unique track ids. Violations raise `ValidationError`.
+- **Construction.** `voices` is any object with `get(voice_id)`; `sample_rate` 1 to 192000 (`AudioError`); `reverb_decay_seconds` 0.1 to 10 (`ConfigurationError`); `engine` defaults to `AdditiveVocalSynthesisEngine`. `render` validates `seed` (integer, 0 to 2^32 - 1), `channels` and `clipping`.
+- **Per event.** Solfège syllable (`FixedDoMapper`); the voice's range policy on the note frequency; phonetics for the event duration; engine synthesis; `FormantProcessor`; `EnvelopeGenerator` from the voice ADSR; `BreathinessProcessor`. Events run in composition order.
+- **Per track.** All voices are resolved first (`VoiceNotFoundError` before any synthesis). Events are placed at their start frame (round half up) and summed without protection. If `reverb_amount` is above 0, `reverb_decay_seconds` of silence is appended and `ReverbEffect` is applied, so the output is longer than the last event by that amount.
+- **Master.** `AudioMixer` with the voice pan, `channels` and `clipping` (default `normalize`). A composition with no tracks, or no events, raises `ValidationError`.
+- **Timeline limit.** Before any synthesis, each track's end frame (latest start plus duration, plus the reverb tail) is checked against the shared 2^25-frame limit (`AudioError`).
+- **Seeds.** Each event's noise seed derives from `seed`, the track id and the event index; the reverb seed from `seed` and the track id. Rendering is deterministic, and track order does not change any track's audio.
+- **Errors.** Errors keep their type and the message is prefixed with the track id (and the event index). A non-`Composition` raises `SynthesisError`. `render_to_wav` renders completely, then writes with `WavOutputAdapter`; nothing is written on failure.
+- **Not rendered yet.** Vibrato (no frequency-curve oscillator), JSON parsing and beat-to-second scheduling.
+
 # 28. JSON Composition Format
 
 A recommended initial structure is:
@@ -1944,7 +2047,7 @@ The implementation should use a numerical array representation internally.
 
 - Module layout: `AudioBuffer` is in `svs.audio.buffer`; errors are raised as `AudioError` (Canonical Definitions section 3).
 - Array library: NumPy. `samples` is stored as a read-only `float64` array that does not alias the caller's array. Mono data has shape `(frames,)`; stereo data has shape `(frames, 2)`. Only 1 or 2 channels are valid.
-- `sample_rate` is a positive integer (booleans excluded). An invalid sample rate, channel count, array shape, or non-numeric sample data raises `AudioError`.
+- `sample_rate` is a positive integer from 1 to 192,000 (booleans excluded; Canonical Definitions section 8). An invalid or larger sample rate, an invalid channel count, array shape, or non-numeric sample data raises `AudioError`. A buffer of more than 2^25 (33,554,432) frames is rejected with `AudioError` before the samples are copied (Canonical Definitions section 8).
 - NaN and infinite samples are rejected at construction with `AudioError`, so they cannot reach WAV export.
 - An empty buffer (zero frames) is rejected at construction with `AudioError`; every buffer therefore has a positive duration.
 - A buffer may hold sample values beyond [-1.0, 1.0] (mixing headroom). `peak` reports them, and clipping protection (SRS-AUDIO-005) is applied at the output stage before export.
@@ -2032,6 +2135,18 @@ Configurable Limiter
 
 The MVP should select one deterministic strategy and expose the behavior through configuration.
 
+## 31.1 AudioMixer Contract (Approved 2026-12-10)
+
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the standalone mixer; it is not yet used by a renderer or composition layer, and there is no master gain, soft limiter or humanization yet.*
+
+- Module and API: `svs.audio.mixer` holds `MixerTrack(buffer, start_seconds=0.0, gain=1.0, pan=0.0)`, `AudioMixer` with `mix(tracks, channels=1, clipping="normalize") -> AudioBuffer` and `mix_detailed(...) -> MixResult`, and the frozen `MixResult(buffer, peak_before_protection, clipped, gain_applied, clipped_samples)`. `tracks` is a list or tuple of `MixerTrack`; a bare `AudioBuffer` is accepted as `MixerTrack(buffer)`. This extends the section 26.1 signature, which has no place for start time, gain or pan. The mixer is stateless and deterministic and does not modify its inputs.
+- `MixerTrack` is immutable and validated at construction: `buffer` must be an `AudioBuffer` (`AudioError`); `start_seconds` a finite number >= 0, `gain` a finite number from 0 to 16, and `pan` a finite number from -1 (left) to 1 (right), none a boolean (`ConfigurationError`, never clamped).
+- Timeline: a track starts at frame `floor(start_seconds * sample_rate + 0.5)` (round half up). All tracks must share one sample rate, which is the output's (`AudioError` otherwise). The output has `max(start_frame + frames)` frames (a gain-0 track still counts), with silence where nothing plays, summed in track order in float64. An output longer than 2^25 frames raises `AudioError` before anything is allocated.
+- Channels and pan: `channels` is 1 (default) or 2 (`ConfigurationError` otherwise). Gain is applied first. Stereo output: a mono track uses a constant-power pan, `theta = (pan + 1) * pi / 4`, `left = cos(theta) * x`, `right = sin(theta) * x` (centre is `1 / sqrt(2)` per side); a stereo track uses a balance with left gain `1 - max(0, pan)` and right gain `1 + min(0, pan)`. Mono output: a mono track is unchanged and a stereo track is the average of its channels; pan is ignored, so one composition can render mono or stereo.
+- Clipping protection (SRS-AUDIO-005): `clipping` is `"normalize"` (default), `"hard_clip"` or `"none"` (case-sensitive; `ConfigurationError` otherwise). `normalize` scales the whole mix by `1 / peak` when the mixed peak exceeds 1.0, so the output peak is exactly 1.0 and the shape is kept; a mix at or below 1.0 is never scaled. `hard_clip` clamps to [-1, 1]. `none` applies no protection (headroom for a later stage; the buffer may exceed 1.0).
+- Diagnostics: `mix_detailed` reports the mixed peak before protection, whether it was above 1.0, the gain applied by `normalize` (1.0 otherwise), and how many values had magnitude above 1.0 before protection. `mix` returns only the buffer.
+- Errors: an empty list or tuple (there is no sample rate to give a result), an argument that is not a list or tuple, a member that is neither `MixerTrack` nor `AudioBuffer`, or a sample-rate mismatch raises `AudioError`. Validation order: `channels`, `clipping` (`ConfigurationError`), then the tracks. An all-silent mix is valid.
+
 # 32. WAV Export Design
 
 ## 32.1 Interface
@@ -2085,6 +2200,18 @@ The output implementation shall validate:
 - Non-empty samples.
 - Supported channel count.
 - Writable output path.
+
+## 32.3 WavOutputAdapter Contract (Approved 2026-12-10)
+
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the standalone file writer; no renderer, CLI or `export_wav()` API calls it yet. The name `WavOutputAdapter` (section 32.1) is the one used throughout; "WAV Exporter", "WAVExporter" and "WavFileOutputAdapter" in other documents mean the same component.*
+
+- Module and API: `svs.audio.wav.WavOutputAdapter(bit_depth=16)` with `write(buffer, path) -> None`. The adapter is stateless. `bit_depth` is 16 (default) or 24 and is read-only; anything else (including a boolean) raises `ConfigurationError`.
+- Format: a plain PCM WAV file (format tag 1), little-endian, containing only the `fmt ` and `data` chunks, so the file is exactly 44 bytes plus the sample data. The sample rate and channel count (mono or stereo, interleaved left then right) come from the buffer. The file is written with the standard-library `wave` module.
+- Sample conversion: a value `x` becomes `rint(x * full_scale)`, rounding half to even, with `full_scale = 2^(bit_depth - 1) - 1` (32,767 or 8,388,607). So 1.0 and -1.0 are the largest codes, 0.0 is 0, and the most negative code is never used. There is no dither, so the same buffer always gives the same bytes (SRS-REL-003). 24-bit samples are three bytes each.
+- Range: a buffer with any value of magnitude above 1.0 (headroom the mixer's `none` strategy can leave) raises `AudioError` and writes nothing. The exporter never clips or wraps silently; clipping protection is the mixer's job (CD section 8), so a caller applies `normalize` or `hard_clip` first.
+- Path: `path` is a `str` or `os.PathLike` whose name ends in `.wav` (case-insensitive). The parent directory must already exist (nothing is created), and the path must not be a directory, empty or blank, or contain a null character. A buffer that is not an `AudioBuffer`, a non-path, or any of these path problems raises `AudioError`. Validation (buffer, then path, then range) happens before the file system is touched.
+- Overwrite and failure: an existing file is replaced. The data is written to a temporary file in the same directory and moved into place with `os.replace`, so a failed export (including a failure while writing, or an operating system error) raises `AudioError`, leaves any existing file unchanged, leaves no temporary file behind, and never reports success when the file was not written. A reader never sees a half-written file.
+- The tests read files back with the standard-library `wave` module and by parsing the RIFF header directly, so they do not depend on the exporter's own reader. They do not establish listening quality.
 
 # 33. Real-Time Audio Design
 
@@ -2820,13 +2947,25 @@ oscillator.py
 
 harmonics.py
 
-vocal_engine.py
-
 Responsibilities:
 
 - Vocal source generation.
 - Harmonic generation.
 - Engine implementations.
+
+### 45.4.1 SineOscillator Contract (Approved 2026-12-09)
+
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated).*
+
+`SineOscillator` is a separately verifiable component (TC-OSC-001, TC-OSC-002). HarmonicGenerator (TC-OSC-003 to 005) is verified separately and may build on it.
+
+- Module and API: `svs.synthesis.oscillator.SineOscillator(sample_rate=44100)` with a read-only `sample_rate` and `generate(frequency, duration_seconds, amplitude=1.0, phase=0.0) -> AudioBuffer`.
+- Output: a mono `AudioBuffer` at the oscillator's sample rate. Sample `n` is `amplitude * sin(2*pi*frequency*n/sample_rate + phase)`, with `phase` in radians (any finite value) as the phase of the first sample.
+- Each call renders one event and keeps no state between calls, so identical inputs give bit-identical output (SRS-SYN-005). Samples are computed from their index, so no phase error accumulates in long events.
+- Frame count: `floor(duration_seconds * sample_rate + 0.5)` (round half up). A duration that yields zero frames raises `InvalidDurationError`.
+- Maximum duration: 600 seconds per `generate()` call (approved 2026-12-09). A longer duration raises `InvalidDurationError` before any frame count is computed or memory allocated, so oversized values cannot leak `OverflowError`, `ValueError` or `MemoryError`.
+- `amplitude` must be in [0.0, 1.0]; zero yields silence. Values outside the range raise `AudioError`.
+- Errors: an invalid frequency (non-numeric, boolean, non-finite, or not above zero) raises `InvalidNoteError`; a frequency at or above Nyquist (`sample_rate / 2`) raises `AudioError`; an invalid duration (non-numeric, boolean, non-finite, not above zero, or above 600 seconds) raises `InvalidDurationError`; an invalid amplitude or phase (non-numeric, boolean, or non-finite) raises `AudioError`; an invalid `sample_rate` (including one above 192,000) raises `AudioError` (as `AudioBuffer`). An event of more than 2^25 frames raises `InvalidDurationError` before any array is allocated.
 
 ## 45.5 dsp
 
@@ -3499,6 +3638,17 @@ Additional future capabilities may include:
 - Distributed offline rendering.
 - Additional audio formats.
 - Custom voice profile authoring.
+
+## 53.1 Embedded and Single-Board Computer Deployment (Future)
+
+Future, post-MVP; no design is approved. Technical points already known from the current implementation:
+
+- The shared limits in `svs.audio.limits` (`MAX_SAMPLE_RATE = 192000`, `MAX_FRAMES = 2**25`) are desktop defaults. One float64 array of 2^25 frames is about 270 MB and generators hold a small multiple of it, so the Raspberry Pi Zero 2 W (about 512 MB of RAM) needs lower, configurable limits. A profile may only lower them; the Canonical Definitions values remain the maximum.
+- Components compute in float64. A float32 path would need a `dtype` choice at the component boundary and a defined tolerance against the float64 reference (the 1e-9 absolute tolerance used in unit tests would not apply to float32).
+- The code uses only NumPy, with no SciPy, which helps portability. NumPy availability on RISC-V (MangoPi MQ-Pro) and on each distribution shall be checked before commitment.
+- The component contracts in sections 17.3 (harmonics), 18.4 (formants), 19.4 (envelope) and 20.4 (vibrato) are written as stateless, deterministic functions of their inputs. This lets a reduced C/C++ or MicroPython port for a microcontroller (Arduino Nano ESP32) be validated against reference vectors produced by the Python implementation.
+- Open design items before approval: an immutable per-render or per-engine resource policy that reaches every component (including direct-component use, not only the engine) with no mutable global limits and no cross-talk between concurrent profiles; a coherent float32 type policy across `AudioBuffer`, each DSP stage, mixing and WAV conversion, with a reference-vector format; and per-board performance and acceptance targets mapped to TC-EMB-001 to TC-EMB-006.
+- Frequency curves from `VibratoProcessor` are not yet consumed by any oscillator, so any real-time port design should wait until the phase-accumulating oscillator is specified.
 
 # Appendix A: Python Data Models
 

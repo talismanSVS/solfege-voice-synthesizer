@@ -16,7 +16,7 @@ Authoritative detail lives in the *Voice-Profile Configuration Specification*; t
 | `display_name` | `display_name` | str | required. `name` is **not** accepted |
 | `minimum_frequency` | `minimum_frequency` | float, Hz | > 0 and < maximum |
 | `maximum_frequency` | `maximum_frequency` | float, Hz | > minimum |
-| `harmonics` | `harmonic_profile` | tuple[float, ...] | non-empty, each >= 0 |
+| `harmonics` | `harmonic_profile` | tuple[float, ...] | non-empty, each >= 0, at least one > 0 |
 | `formants` | `formants` | read-only mapping vowel -> (F1, F2, F3) Hz | vowels a, e, i, o; defaults from section 4 |
 | `adsr.attack_seconds` | `attack_seconds` | float, **seconds** | >= 0 |
 | `adsr.decay_seconds` | `decay_seconds` | float, seconds | >= 0 |
@@ -24,7 +24,7 @@ Authoritative detail lives in the *Voice-Profile Configuration Specification*; t
 | `adsr.release_seconds` | `release_seconds` | float, **seconds** | >= 0 |
 | `vibrato.enabled` | `vibrato_enabled` | bool | |
 | `vibrato.rate_hz` | `vibrato_rate_hz` | float, Hz | > 0 |
-| `vibrato.depth` | `vibrato_depth` | float, **dimensionless fraction of f0** | >= 0 (0.01 = 1 %). Hz deviation is not allowed |
+| `vibrato.depth` | `vibrato_depth` | float, **dimensionless fraction of f0** | >= 0 and < 1 (0.01 = 1 %); a depth of 1 or more would drive the frequency to zero or below (approved 2026-12-09). Hz deviation is not allowed |
 | `breathiness` | `breathiness` | float | 0..1 |
 | `brightness` | `brightness` | float | 0..1 |
 | `reverb_amount` | `reverb_amount` | float | 0..1 |
@@ -156,6 +156,9 @@ Worked examples: Sol at 1.0 s = 80 / 840 / 80 ms. Do at 0.5 s = 20 / 480 ms. Sol
 - Default output: 44.1 kHz, **16-bit PCM**, WAV. 24-bit PCM is configurable.
 - Internal samples: floating point, normalized to [-1.0, 1.0]. An `AudioBuffer` may hold values beyond this range as mixing headroom (approved 2026-12-08); clipping protection (SRS-AUDIO-005) is applied at the output stage, before WAV export.
 - Channels: 1 (mono) or 2 (stereo).
+- Sample rate: a positive integer from 1 to **192,000 Hz** (approved 2026-12-09). Every component that accepts a sample rate (`AudioBuffer`, `SineOscillator`, `HarmonicGenerator`, `FormantProcessor`, `EnvelopeGenerator`, and the synthesis engine through them) rejects a larger value with `AudioError`. 
+- Deployment profiles (future): the sample-rate and frame-count limits above are the desktop maximums. A future deployment resource profile for a single-board computer or other constrained device may set lower limits and shall never raise them.
+- Maximum frame count: **2^25 = 33,554,432 frames** per event or buffer (approved 2026-12-09). The sample-rate cap alone does not bound memory (600 seconds at 192 kHz would be 115 million frames), so the same components also reject a larger frame count before allocating anything: the generators (`SineOscillator`, `HarmonicGenerator`, `EnvelopeGenerator`, and the synthesis engine through them) with `InvalidDurationError`, and `AudioBuffer` and `FormantProcessor`, which receive an existing array, with `AudioError`. One float64 array of this size is about 270 MB, and the generators hold a small multiple of that at peak (roughly 1 to 1.5 GB). The 600-second duration cap is still met in full up to 48 kHz; at 96 kHz an event may last about 349 seconds and at 192 kHz about 175 seconds. Longer events are rendered in segments by the composition layer.
 
 ## 9. Python version
 

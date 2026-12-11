@@ -1356,6 +1356,10 @@ Mix
 
 Export
 
+## 34.1 Implemented Renderer Scope (approved 2026-12-10)
+
+The implemented renderer covers the Resolve, Synthesize, Process, Mix and Export steps for an in-memory `Composition` whose events are already in seconds. Parse, Validate, Normalize and Schedule remain separate milestones. The detailed rules are in TDD 27.3.
+
 # 35. WAV Output Specifications
 
 The initial required audio file format shall be WAV.
@@ -2279,6 +2283,13 @@ Future versions may specify:
 - Voice cloning where legally and ethically appropriate.
 - Advanced singing expression.
 - Humanization models.
+
+## TSD 5.x
+
+- Single-board computer deployment (Class A): Raspberry Pi Zero 2 W, Radxa Zero 3W, MangoPi MQ-Pro.
+- Deployment resource profiles, optional float32 processing, headless CLI and MIDI operation.
+- Microcontroller feasibility (Class B): Arduino Nano ESP32, with a reduced DSP core and reference-vector validation.
+- Per-board dependency verification (NumPy availability, especially on RISC-V) and render-time budgets.
 
 # Appendix A — Python Data Models
 

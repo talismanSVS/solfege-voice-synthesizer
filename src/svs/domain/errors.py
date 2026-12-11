@@ -39,3 +39,7 @@ class VoiceRangeError(SVSError):
 
 class AudioError(SVSError):
     """Audio data or an audio operation is invalid."""
+
+
+class SynthesisError(SVSError):
+    """A synthesis engine received invalid or mismatched inputs."""

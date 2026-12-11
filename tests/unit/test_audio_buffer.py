@@ -8,7 +8,7 @@ Interface (TDD section 30, SAD AudioBuffer, CD section 8, SRS-AUDIO-001):
     svs.audio.buffer.AudioBuffer(samples, sample_rate, channels=1)
         samples            float64 NumPy array, normalized floats (CD section 8)
                            mono: shape (frames,); stereo: shape (frames, 2)
-        sample_rate        positive int, Hz
+        sample_rate        int from 1 to 192000 Hz (CD section 8)
         channels           1 (mono) or 2 (stereo)  (CD section 8)
         frame_count        number of frames (sample instants)
         len(buffer)        frame_count   (TDD 30.2 "Length")
@@ -350,3 +350,35 @@ def test_audio_005_failed_empty_construction_leaves_later_use_unaffected():
         AudioBuffer([], sample_rate=44100)
 
     assert AudioBuffer([0.5], sample_rate=44100).frame_count == 1
+
+
+# --- maximum sample rate (approved 2026-12-09) -------------------------------------------
+
+
+def test_audio_001_maximum_sample_rate_accepted():
+    assert AudioBuffer(np.zeros(4), sample_rate=192000).sample_rate == 192000
+
+
+@pytest.mark.parametrize("rate", [192001, 384000, 10**9, 10**30])
+def test_audio_001_sample_rate_above_maximum_rejected(rate):
+    with pytest.raises(AudioError):
+        AudioBuffer(np.zeros(4), sample_rate=rate)
+
+
+# --- maximum frame count (approved 2026-12-09) -------------------------------------------
+
+
+def test_audio_001_frame_count_above_the_maximum_rejected_before_copying():
+    # A broadcast view holds no memory, so this checks the size is tested before any copy.
+    too_long = np.broadcast_to(np.float64(0.0), (2**25 + 1,))
+
+    with pytest.raises(AudioError):
+        AudioBuffer(too_long, sample_rate=44100)
+
+
+def test_audio_001_frame_count_limit_is_inclusive(monkeypatch):
+    monkeypatch.setattr("svs.audio.buffer.MAX_FRAMES", 100)
+
+    assert AudioBuffer(np.zeros(100), sample_rate=44100).frame_count == 100
+    with pytest.raises(AudioError):
+        AudioBuffer(np.zeros(101), sample_rate=44100)

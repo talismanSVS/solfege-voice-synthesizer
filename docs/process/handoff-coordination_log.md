@@ -383,6 +383,12 @@ Address the two schema mismatches (non-empty identity strings and required forma
 
 ---
 
+---
+
+---
+
+---
+
 ## Colin and Carl Response — VoiceRegistry Final Verification
 
 **Date:** 2026-12-08
@@ -661,5 +667,1212 @@ Do not mark the immutability portion fully verified until the bypass is addresse
 ## Recommendation
 
 Accept the AudioBuffer read-only sample behavior; the prior finding is closed. This follow-up verifies the mutability correction and focused AudioBuffer suite only; it does not claim a full-project test or hosted CI rerun.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Grace Review — SineOscillator Tests
+
+**Date:** 2026-12-09  
+**Scope:** `tests/unit/test_sine_oscillator.py` reviewed against QA Test Plan TC-OSC-001/002, SRS-SYN-001/002/005, TSD section 21, SAD section 17.3, and the project floating-point guidance in QA Test Plan section 7.3.  
+**Recommendation:** Request contract approval and one tolerance/traceability correction before implementation. Review was static; the test module states that `svs.synthesis.oscillator` and its implementation do not yet exist, so tests were not run.
+
+## Review
+
+The proposed tests provide broad coverage for mono output metadata, frame counts, finite/non-empty samples, dominant frequency, direct sine-formula agreement, amplitude scaling, phase offsets, within-event continuity, deterministic repeated calls, and invalid input handling. The parameter sets cover multiple sample rates and frequencies, including values near Nyquist.
+
+## Findings and recommendations
+
+1. **The public contract is still provisional.** The test header says the API and six design choices await Grace review and Tim approval, but these requirements are not established by the cited SRS/TSD interface text. In particular, confirm the module/API and return type; duration-to-frame rounding and zero-frame behavior; whether each call restarts at the supplied phase or preserves phase across calls; amplitude range `[0, 1]`; Nyquist rejection and its error type; and validation/error types for frequency, duration, amplitude, phase, and sample rate. Record approved choices in TDD, SRS/QA as applicable, then replace the provisional header before assigning implementation.
+2. **Formula tolerance conflicts with QA guidance.** The test header and assertions use absolute tolerance `1e-9` (`rtol=0`), while QA Test Plan section 7.3 specifies relative tolerance `1e-9` for formula comparisons. Define a synthesis-sample-specific tolerance in the QA plan or update these assertions to the approved rule, including behavior near zero-valued samples.
+3. **Traceability does not identify SineOscillator.** The test scope targets a new `SineOscillator`, while the RTM maps TC-OSC-001/002 under the Oscillator/HarmonicGenerator group and the SRS requirement describes the synthesis engine rather than this class. Clarify in RTM/TDD whether SineOscillator is a separately verifiable component or an implementation detail of HarmonicGenerator, and map the test accordingly.
+4. **The duration quantization rule needs a tie case.** The proposed rule is Python `round(duration_seconds * sample_rate)`, but the tests do not cover an exact half-frame value. Since Python uses ties-to-even rounding, add cases at half-frame boundaries (or specify a different rounding rule) so the behavior at the quantization boundary is deliberate and stable.
+
+## Recommendation
+
+The DSP assertions are a useful foundation, especially the direct sample-formula, FFT, amplitude, and determinism checks. Hold implementation assignment until the proposed interface and behavior choices are approved, the comparison tolerance agrees with the QA plan, and RTM traceability is explicit. Add a half-frame quantization case once that rule is confirmed.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — SineOscillator Contract
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved all four of Grace's SineOscillator recommendations: (1) the six proposed contract decisions (module `svs.synthesis.oscillator`, mono `AudioBuffer` output, stateless per-event rendering with a radians phase argument, amplitude in [0, 1], Nyquist rejection with `AudioError`, and the stated error types); (2) absolute 1e-9 tolerance for synthesized samples; (3) `SineOscillator` as a separately verifiable component mapped to TC-OSC-001/002; (4) frame count rounded half up, with half-frame tests.  
+**Applied:** Chuck added TDD 45.4.1, a QA 7.3 sample-tolerance row, expanded TC-OSC-001/002 expected results (adding SRS-SYN-005 to TC-OSC-001), and updated the RTM (PRD-FR-061/064, TDD-008, the TC-OSC mapping rows, and SRS-SYN-005); the PRD-FR-064 GAP is closed. Colin replaced the provisional header, switched the test helper to half-up rounding, and added four half-frame cases. Carl implemented `svs/synthesis/oscillator.py`. Ruff, Pyright, and 1292 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Final Verification — SineOscillator
+
+**Date:** 2026-12-09  
+**Scope:** `src/svs/synthesis/oscillator.py`, `tests/unit/test_sine_oscillator.py`, approved TDD section 45.4.1, QA Test Plan sections 7.3 and 11.2, and RTM mappings for TC-OSC-001/002.  
+**Result:** Conditional. The approved interface, duration rounding rule, tolerance, and RTM trace are reflected in the current documents and tests. Standard-path focused tests pass, but one invalid-duration edge case and one lint issue remain.
+
+## Verification
+
+- The implementation matches the approved API and renders a mono `AudioBuffer`; it uses the approved half-up frame calculation, stateless phase formula, amplitude bounds, Nyquist rejection, and error types.
+- Tests now cover the approved half-frame ties, formula tolerance, amplitude/phase behavior, determinism, and validation matrix. SineOscillator is separately traced from HarmonicGenerator in the RTM.
+- `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_sine_oscillator.py` — **161 passed**. Pytest emitted a cache-path permission warning; execution completed successfully.
+- Ruff format check passed and Pyright reported **0 errors, 0 warnings, 0 informations**. Ruff lint reported one fixable `I001` import-order error in `tests/unit/test_sine_oscillator.py`.
+
+## Findings
+
+1. **Very large finite duration leaks `OverflowError`.** `generate(440.0, 1e308)` passes the finite-positive check, but `seconds * sample_rate` overflows to infinity and `math.floor()` raises `OverflowError: cannot convert float infinity to integer`. The approved contract routes invalid durations through `InvalidDurationError`; convert this case into a controlled error (and add a regression), or define and enforce an explicit maximum duration/frame count before calculating or allocating frames.
+2. **Ruff import ordering fails.** `ruff check` reports `I001` in the test module because `from svs.synthesis.oscillator import SineOscillator` appears before the other project imports. Reorder the imports and rerun lint.
+
+## Recommendation
+
+Do not mark final verification complete until the oversized-duration failure is controlled and the Ruff import-order finding is cleared. The remaining reviewed behavior and the 161 focused tests are consistent with the approved contract. Full-project tests and hosted CI were not independently rerun.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision and Fix Note — SineOscillator Maximum Duration
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**In response to:** Grace Final Verification — SineOscillator (findings 1 and 2)  
+**Decision:** Approved a 600-second maximum duration per `generate()` call; longer durations raise `InvalidDurationError` before any frame calculation or allocation. Without a cap, `1e308` raised `OverflowError`, `1e300` raised `ValueError`, and `1e12` raised `MemoryError`.  
+**Applied:** Chuck recorded the cap in TDD 45.4.1 and TC-OSC-001. Colin added regression tests (seven oversized values, plus an exactly-600-second case at 8 kHz), which failed first. Carl added `MAX_DURATION_SECONDS` and the check. Finding 2 (`I001` import order in the test module) was fixed with `ruff check --fix`; it appeared once `svs.synthesis` existed on disk. Ruff, format, and Pyright (0 errors) pass; 1300 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+## Grace Re-verification Addendum — SineOscillator
+
+**Date:** 2026-12-09  
+**Scope:** Follow-up to Grace Final Verification — SineOscillator; rechecked the approved 600-second duration cap, oversized-duration regression cases, Ruff import-order correction, and the focused oscillator suite.  
+**Result:** Accepted against the approved contract. Both prior findings are resolved in the current working tree.
+
+## Verification
+
+- `generate()` rejects durations above the approved 600-second maximum with `InvalidDurationError` before frame calculation or allocation. Regression cases cover `600.001`, `601`, `3600`, `1e12`, `1e300`, `1e308`, and an oversized integer; exactly 600 seconds is accepted at the tested sample rate.
+- The test module imports are now Ruff-compliant. Half-frame tests continue to verify the approved round-half-up rule.
+- Focused suite: `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_sine_oscillator.py` — **169 passed**. Pytest emitted a cache-path permission warning; execution completed successfully.
+- Ruff lint passed; Ruff format check reports both files already formatted; Pyright reports **0 errors, 0 warnings, 0 informations** for the implementation and tests.
+
+## Recommendation
+
+Accept SineOscillator. The oversized-duration `OverflowError` and import-order finding are closed. This re-verification covers the oscillator implementation and focused tests only; full-project tests and hosted CI were not rerun independently.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Grace Review — HarmonicGenerator Tests
+
+**Date:** 2026-12-09  
+**Scope:** `tests/unit/test_harmonic_generator.py` reviewed against QA Test Plan TC-OSC-003/004/005, TDD section 17, SRS-SYN-001/002/005, VPC harmonic-profile requirements, Canonical Definitions sections 5/6, and the approved SineOscillator contract.  
+**Recommendation:** Request approval and specification alignment for the proposed signal-level and Nyquist behavior before implementation. Review was static; `svs.synthesis.harmonics` is not present, so tests were not run.
+
+## Review
+
+The suite has broad proposed coverage for output shape and finiteness, partial frequencies and amplitudes, spectral leakage, profile values, determinism, invalid inputs, and high-frequency behavior. Tests also exercise shipped voice harmonic profiles and use exact-bin FFT cases for partial-amplitude measurements, which makes those checks straightforward to interpret.
+
+## Findings and recommendations
+
+1. **Choose normalized versus raw partial amplitudes.** The tests define each retained partial's absolute amplitude as `weight / sum(retained_weights)` and require profile-wide scale invariance and peak <= 1. TDD section 17 instead gives a raw weighted sum (`sum amplitude(n) * sin(...)`), while VPC/CD describe harmonic weights as relative amplitudes without specifying output normalization. This choice changes absolute loudness; renormalizing only retained weights also changes the fundamental level as upper partials are removed near Nyquist. Tim should approve the intended rule and record it in TDD/QA. Reconcile it with the approved AudioBuffer headroom behavior, which permits over-range intermediate samples.
+2. **Specify Nyquist behavior in acceptance criteria.** The tests omit partials at or above Nyquist, normalize using only the remaining partials, reject a fundamental at/above Nyquist, and require no aliased energy. TC-OSC-005 currently says behavior follows the synthesis design and aliasing is controlled by the selected strategy. Approve the omission/rejection policy and its exact boundary (`n*f < sample_rate/2`) in TDD and QA before implementation.
+3. **Align the all-zero profile contract with voice-profile validation.** Tests reject a non-empty profile when all weights are zero, but VPC section 8 and CD section 1 require a non-empty profile with non-negative finite weights and do not require any positive weight. Decide whether all-zero profiles are invalid at registry load, invalid only for this generator, or valid and produce silence; ensure VoiceRegistry and HarmonicGenerator tests agree. The separate test allowing a valid profile whose retained weights are all zero to produce silence makes the distinction especially important.
+4. **Confirm API and error behavior.** The test header marks the signature, mono AudioBuffer return, list/tuple support, 600-second duration cap, fundamental Nyquist error, and error types as proposals. Align these with the approved SineOscillator contract where appropriate, and record HarmonicGenerator-specific requirements in TDD/QA. In particular, decide whether sample rate belongs per call and whether an invalid harmonic profile raises `ConfigurationError`.
+
+## Recommendation
+
+The spectral and profile-mapping tests are a strong starting point, and the use of exact FFT bins supports meaningful amplitude checks. Hold implementation assignment until normalization, Nyquist handling, all-zero profile semantics, and the proposed API/error contract are approved and documented. Then update the test header and traceability as needed before Carl implements the generator.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — HarmonicGenerator Contract
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved all four of Grace's HarmonicGenerator recommendations: (1) output is divided by the sum of the whole profile (replacing the raw sum in TDD section 17), so samples never exceed 1.0 and the level of retained partials does not change when higher partials are omitted; (2) a partial is retained only when `n * f < sample_rate / 2`, others are omitted, and a fundamental at or above Nyquist raises `AudioError`; (3) a harmonic profile needs at least one weight above 0, enforced by both `HarmonicGenerator` and `VoiceRegistry` (a valid profile whose retained weights are all zero gives silence); (4) the TDD 17.1 signature with `sample_rate` per call, a mono `AudioBuffer`, list or tuple profiles, `ConfigurationError` for invalid profiles, and `SineOscillator`'s frequency, duration (600 s maximum) and sample-rate rules.  
+**Applied:** Chuck added TDD 17.3, expanded TC-OSC-003/004/005 and TC-VOICE-004, added the at-least-one-positive rule to CD section 1 and VPC_Spec section 8, and updated the RTM (TC-OSC-003 to 005 mapped to HarmonicGenerator, SRS-SYN-005). Colin rewrote the harmonic test header and normalization helper, added a fundamental-level-invariance test, and added two all-zero profile cases to the voice-profile validation tests, which failed first. Carl implemented `svs/synthesis/harmonics.py` and the registry check. Ruff, Pyright, and 1473 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Follow-up Review — HarmonicGenerator Contract and Test Changes
+
+**Date:** 2026-12-09  
+**Scope:** Current changes to `tests/unit/test_harmonic_generator.py`, `src/svs/synthesis/harmonics.py`, the HarmonicGenerator contract in TDD section 17.3, QA Test Plan TC-OSC-003/004/005 and TC-VOICE-004, VPC/CD profile validation, and RTM traceability.  
+**Recommendation:** The prior contract decisions are resolved and reflected consistently in the tests and specifications. Request two final corrections for numeric robustness and API typing before treating the implementation contract as fully aligned. Review was static; tests were not run.
+
+## Review
+
+The changes address the previous review's four open items: normalization uses the sum of the whole profile; partials at or above Nyquist are omitted and a fundamental at/above Nyquist is rejected; all-zero input profiles are rejected at registry load and generator use while a valid profile with no retained positive weights yields silence; and the proposed API, validation rules, traceability, and TDD/QA text are now recorded. The added fundamental-level-invariance and all-zero profile tests exercise the key resolved cases.
+
+## Findings and recommendations
+
+1. **Finite harmonic weights can overflow during normalization.** The approved profile contract permits any finite non-negative weights and sets no upper bound. The implementation calculates `sum(weights)` directly and accumulates `weight * sin(...)` before dividing. A valid profile such as `[1e308, 1e308]` makes the divisor infinite and can overflow the numerator, yielding incorrect silence or non-finite samples. Normalize weights with a stable scale (for example, divide each by the maximum weight before summing and accumulating), or approve and enforce a finite upper bound. Add a regression showing that large finite weights produce the same output as their ordinary-scale ratio, while keeping the current profile-scale invariance cases.
+2. **The type annotation is broader than runtime acceptance.** `generate()` annotates `harmonic_profile` as `Sequence[float]`, but `_validated_weights()` accepts only `list` or `tuple`. The test header and TDD section 17.3 specify list or tuple, while the original TDD section 17.1 still shows only `list[float]`. Align the Python annotation and both TDD signatures with the approved list-or-tuple contract, or intentionally support the full annotated `Sequence` at runtime.
+
+## Recommendation
+
+The test changes are a substantial improvement and the prior review findings can be closed. Before final acceptance, make normalization safe for all inputs allowed by the finite-weight contract and make the API annotation agree with runtime validation and TDD. Then run the HarmonicGenerator and voice-profile validation suites plus Ruff/Pyright.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Fix Note — HarmonicGenerator Follow-up Findings
+
+**Date:** 2026-12-09  
+**In response to:** Grace Follow-up Review — HarmonicGenerator Contract and Test Changes (findings 1 and 2)  
+**Action:** Both fixes stay within the approved contract (profile-scale invariance, list-or-tuple profiles), so no new decision was needed.  
+1. **Overflow:** Colin added regressions for huge finite weights (`1e100`, `1e200`, `1e308`), equal maximum weights `[1e308, 1e308]`, and mixed tiny and huge weights; the equal-maximum case failed first (the divisor overflowed to infinity and the output was silent). Carl now divides every weight by the largest weight before summing and accumulating, so no sum can exceed the profile length. Chuck added this to TDD 17.3.  
+2. **Typing:** the `generate()` annotation is now `list[float] | tuple[float, ...]`, and TDD 17.1 shows the same signature (and the `AudioBuffer` return type).  
+Ruff, format, and Pyright (0 errors) pass; 1478 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+## Grace Re-verification Addendum — HarmonicGenerator
+
+**Date:** 2026-12-09  
+**Scope:** Follow-up to Grace's HarmonicGenerator contract/test review; rechecked stable weight normalization, the list-or-tuple API contract, large-weight regression coverage, and validation/static checks.  
+**Result:** The two findings from the prior review are resolved in the current working tree. HarmonicGenerator is accepted based on its focused suite; independent VoiceRegistry test verification remains incomplete in this environment.
+
+## Verification
+
+- The implementation scales weights by their maximum before summing and accumulating, avoiding overflow for very large finite weights while preserving ratios. Tests cover `[1e308, 1e308]`, mixed huge/tiny weights, and scaled profiles.
+- `generate()` now annotates `harmonic_profile` as `list[float] | tuple[float, ...]`, matching runtime validation. TDD sections 17.1 and 17.3 specify the same accepted containers.
+- Focused HarmonicGenerator suite: `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_harmonic_generator.py` — **176 passed**. Pytest emitted a cache-path warning; execution completed successfully.
+- Ruff lint and format checks passed for the generator, registry, and both related test modules. Pyright reported **0 errors, 0 warnings, 0 informations** for those files.
+- The combined HarmonicGenerator and voice-profile validation run collected and passed HarmonicGenerator tests, but voice-profile tests had **135 setup errors** before test execution because pytest could not use its temporary-directory fixtures in this environment. The new registry-level all-zero-profile regression therefore needs a rerun where pytest temp storage is accessible.
+
+## Recommendation
+
+Accept the HarmonicGenerator normalization and API-typing fixes. Re-run `tests/unit/test_voice_profile_validation.py` in an environment with working pytest temporary storage to independently confirm registry rejection of all-zero profiles; the generator's own all-zero and large-weight cases pass in the focused suite.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Grace Review — AdditiveVocalSynthesisEngine Tests
+
+**Date:** 2026-12-09  
+**Scope:** `tests/unit/test_additive_engine.py` reviewed against QA Test Plan TC-VOC-001 through TC-VOC-006, TDD sections 16, 47.1 and 49.1, SAD synthesis interfaces, SRS-SYN-001 through 005, SRS-MIDI-003, and RTM mappings.  
+**Recommendation:** Request resolution of shared event contracts and explicit approval of the staged engine scope before implementation. Review was static; `svs.synthesis.base`, `svs.synthesis.additive`, and the referenced event models are not present, so tests were not run.
+
+## Review
+
+The proposed suite covers base-class behavior, harmonic-source integration, natural-note/Solfège mapping, pitch and duration, voice-profile effects, velocity scaling, determinism, and invalid inputs. Separating range validation into the caller is consistent with the TDD 47.1 sequence, which invokes `VoiceRangeValidator` before the synthesis engine. Resolving unknown IDs through `VoiceRegistry` rather than the engine also respects that boundary.
+
+## Findings and recommendations
+
+1. **Resolve the event-model dependency first.** These tests rely on `MusicalEvent` with normalized float velocity and `SingingEvent(musical_event, solfege, phonetics, voice_id)`. `tests/unit/test_event_models.py` explicitly says those models are provisional and conflict with the SRS/PRD `SingingEvent` shape (event ID, MIDI note, duration in milliseconds, integer velocity). Approve one shared event contract and its conversion boundary before baselining the engine tests; otherwise the engine interface and velocity tests rest on types that may change.
+2. **Clarify phased scope versus full synthesis acceptance.** The test header says this engine only generates a harmonic source and excludes formants, envelope, vibrato, breathiness, and reverb. However, SRS-SYN-003 requires harmonic generation, formant processing, and envelope processing, SRS-SYN-004 requires sustained-vowel behavior, and TDD 16.2 lists those stages in the initial engine pipeline. Confirm whether this is an explicitly partial Phase 3 milestone. If so, label these tests as interim source-generation coverage and defer claiming full TC-VOC/SRS-SYN-003/004 acceptance until the formant and envelope integration tests exist; otherwise include the required stages now.
+3. **Align module ownership and paths.** The proposed ABC is `svs.synthesis.base.VocalSynthesisEngine` and the implementation is `svs.synthesis.additive.AdditiveVocalSynthesisEngine`, while SAD/RTM refer to `vocal_engine.py` / `synthesis/vocal_engine.py` and TDD 45.4 uses another layout. Choose the approved module boundary and update TDD, SAD, RTM, and test imports together.
+4. **Record velocity conversion and gain behavior.** The tests assume event velocity is already normalized to 0..1 and applies as a linear multiplier to every output sample (including zero-to-silence). SRS-MIDI-003 only requires MIDI velocity input and influence on amplitude; RTM records a MIDI 0..127 to normalized 0..1 conversion elsewhere. Confirm the boundary owns normalization and approve linear gain as this engine's behavior, then document it in TDD/QA. Do not conflate raw MIDI velocity with the engine's normalized event field.
+5. **Approve provisional error and duration behavior.** The tests propose `SynthesisError` for wrong event/profile types and voice-ID mismatch, and no release tail before ADSR is implemented. They also expect over-600-second durations to fail at engine entry. Align these with the shared event validation and duration contract, and clarify whether the release-tail expectation is temporary until ADSR or a permanent engine contract.
+
+## Recommendation
+
+The integration and signal assertions are useful, including exact harmonic-amplitude checks and deterministic repeated calls. Hold implementation assignment until the event-model contract and partial-versus-complete engine scope are settled. Then reconcile module paths and record the normalized-velocity and error boundaries in the authoritative design and QA cases. Keep range validation in the caller as shown in TDD 47.1.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — AdditiveVocalSynthesisEngine Contract
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved all five of Grace's AdditiveVocalSynthesisEngine recommendations: (1) the TDD 11.2/11.5 `MusicalEvent` and `SingingEvent` are the internal event contract, and the SRS/PRD `SingingEvent` shape is the external input shape, converted by adapters (velocity / 127, milliseconds / 1000); (2) Phase 3 is an explicitly interim milestone covering harmonic source generation only, so SRS-SYN-003 and SRS-SYN-004 are marked Partial until formant and envelope integration tests exist; (3) module paths follow TDD 45.4 (`svs/synthesis/base.py`, `additive.py`), with the SAD layout and RTM updated; (4) the engine takes normalized velocity and applies it as a linear gain, with the caller or adapter owning the MIDI conversion; (5) `SynthesisError` for wrong argument types and voice mismatch, the 600-second cap enforced through `HarmonicGenerator`, and "no release tail" is temporary until ADSR.  
+**Applied:** Chuck added TDD 16.1.1, notes in SRS 15.2 and the PRD, the SAD layout and RTM path changes, Partial statuses for SRS-SYN-003/004, and interim-scope and error wording in QA section 11.3 and TC-VOC-005/006. Colin rewrote both test headers. Carl implemented `SynthesisError`, `MusicalEvent`, `SingingEvent`, `VocalSynthesisEngine` and `AdditiveVocalSynthesisEngine`. Ruff, Pyright, and 1583 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Final Verification — AdditiveVocalSynthesisEngine
+
+**Date:** 2026-12-09  
+**Scope:** `src/svs/synthesis/base.py`, `src/svs/synthesis/additive.py`, the internal event models and `SynthesisError`, `tests/unit/test_additive_engine.py`, `tests/unit/test_event_models.py`, approved TDD section 16.1.1, QA Test Plan section 11.3, and RTM interim coverage.  
+**Result:** Accepted for the approved Phase 3 harmonic-source scope. Focused tests and static checks pass. One QA traceability cleanup remains before the documentation can be considered fully consistent.
+
+## Verification
+
+- The approved internal `MusicalEvent` / `SingingEvent` contract and MIDI conversion boundary are documented and implemented. The engine accepts normalized velocity and applies it as linear gain; range checking remains the caller's responsibility.
+- The engine returns a mono `AudioBuffer` from the voice's harmonic profile at the event pitch and duration. It checks event/profile types and voice-ID agreement; HarmonicGenerator enforces frequency, sample-rate, Nyquist, frame-count, and 600-second duration rules.
+- The approved Phase 3 boundary is explicit: formants, ADSR, vibrato, breathiness, and reverb are deferred. RTM marks SRS-SYN-003/004 as partial pending those stages.
+- `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_additive_engine.py tests/unit/test_event_models.py` — **105 passed**. Pytest emitted a cache-path warning; execution completed successfully.
+- Ruff lint and format checks passed on the engine, event models, errors, and test modules. Pyright reported **0 errors, 0 warnings, 0 informations** on the implementation and tests.
+
+## Finding
+
+**QA test metadata overstates interim requirement coverage.** The introductory note in QA Test Plan section 11.3 says TC-VOC-001 through 006 do not establish SRS-SYN-003 or SRS-SYN-004, and the RTM marks both requirements partial. However, TC-VOC-001, TC-VOC-002, and TC-VOC-005 still list SRS-SYN-003/004 under “Requirement(s) Covered.” Change those rows to identify them as interim/partial or otherwise distinguish association from verified coverage. Also reconcile the stale `vocal_engine.py` entry in the TDD 45.4 file list with the approved `base.py` and `additive.py` paths.
+
+## Recommendation
+
+Accept the AdditiveVocalSynthesisEngine implementation and tests for Phase 3 harmonic-source generation. Keep SRS-SYN-003/004 marked partial until formant and envelope integration is implemented and verified; update the QA metadata and stale TDD file listing for consistent traceability. Full-project tests and hosted CI were not independently rerun.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Fix Note — AdditiveVocalSynthesisEngine Traceability
+
+**Date:** 2026-12-09  
+**In response to:** Grace Final Verification — AdditiveVocalSynthesisEngine (QA metadata and stale file listing)  
+**Action:** Documentation only. Chuck changed the "Requirement(s) Covered" rows of TC-VOC-001, 002 and 005 to list SRS-SYN-003 and SRS-SYN-004 as "associated; interim, partial", and tightened the QA 11.3 interim note to say such cases are linked to the requirement but do not yet verify it. The stale `vocal_engine.py` entry was removed from the TDD 45.4 file list (`base.py`, `additive.py`, `oscillator.py` and `harmonics.py` remain). No code or tests changed.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+## Grace Re-verification Addendum — AdditiveVocalSynthesisEngine
+
+**Date:** 2026-12-09  
+**Scope:** Follow-up to Grace Final Verification — AdditiveVocalSynthesisEngine; rechecked QA interim traceability, the TDD 45.4 synthesis module list, focused tests, and static analysis.  
+**Result:** Accepted for the approved Phase 3 harmonic-source scope. The prior documentation finding is resolved in the current working tree.
+
+## Verification
+
+- QA Test Plan section 11.3 now explains that SRS-SYN-003/004 are associated but not verified by interim TC-VOC cases; TC-VOC-001, 002, and 005 label them “associated; interim, partial.” The RTM continues to report both requirements as Partial pending formant and envelope integration.
+- The TDD 45.4 file list now names `base.py` and `additive.py` and no longer includes the stale `vocal_engine.py` entry. This matches the implemented module paths.
+- Focused engine and event-model suites: `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_additive_engine.py tests/unit/test_event_models.py` — **105 passed**. Pytest emitted a cache-path warning; execution completed successfully.
+- Ruff lint and format checks passed for the engine, event models, errors, and test modules. Pyright reported **0 errors, 0 warnings, 0 informations** for the implementation and tests.
+
+## Recommendation
+
+Accept AdditiveVocalSynthesisEngine for Phase 3 harmonic-source generation. The prior QA traceability and TDD module-list findings are closed. SRS-SYN-003/004 correctly remain partial until formant and ADSR integration is implemented and tested. Full-project tests and hosted CI were not independently rerun.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Grace Review — FormantProcessor Tests
+
+**Date:** 2026-12-09  
+**Scope:** `tests/unit/test_formant_processor.py` reviewed against QA Test Plan TC-FORM-001/002/003, TDD section 18, TSD section 22, SAD formant architecture, VPC Specification formant data, Canonical Definitions section 4, and SRS-SYN-003.  
+**Recommendation:** Request approval of the filter and signal-level contract before implementation. Review was static; `svs.dsp.formants` is not present, so tests were not run.
+
+## Review
+
+The proposed tests provide broad coverage of response peaks for all configured vowels, voice-specific overrides, spectral differentiation, input scaling, silence, determinism, no cross-call state, input preservation, common sample rates, Nyquist handling, and invalid inputs. Impulse-response analysis and a separate harmonic-source check give useful automated evidence that the configured resonances affect both the filter response and a source signal.
+
+## Findings and recommendations
+
+1. **Approve the filter model and gain contract.** TDD 18 specifies the input/output concept and profile formant frequencies, but not the proposed cascade of three second-order resonators, fixed bandwidths (80/100/120 Hz), or unity peak-gain normalization. These choices determine the sound and absolute output level. Tim should approve the filter structure, bandwidth policy, and gain normalization, or direct the tests toward a different contract; then record the decision in TDD and QA. The far-above-formant attenuation threshold (`< 0.1` of peak) should be tied to that approved response design.
+2. **Approve Nyquist and error behavior.** The tests propose omitting F2/F3 at or above Nyquist while raising `AudioError` when F1 is at or above Nyquist. TDD 18 does not define this rule or the exception contract. Approve the distinction and its exact boundary, and record how a formant set with F1 below Nyquist but F2/F3 omitted should behave.
+3. **Keep automated spectral coverage distinct from listening acceptance.** TC-FORM-002 requires a listening evaluation that can identify vowel differences. The tests quantify impulse-response separation and processed-signal differences, but do not conduct or report a listening evaluation. Retain these as automated evidence and keep the manual listening check explicit; spectral separation alone does not verify perceptual vowel quality.
+4. **Clarify response-peak tolerance.** `PEAK_TOLERANCE = 0.08` allows each measured maximum to differ by 8% from the configured center, but neither TDD nor QA defines that threshold. Approve/document the tolerance and local-maximum method so it is reproducible and does not become an accidental filter-accuracy requirement.
+5. **Align the proposed API and validation contract.** The test header proposes `svs.dsp.formants.FormantProcessor.process(samples, vowel, voice_profile, sample_rate) -> AudioBuffer`, selected-vowel-only profile validation, stateless zero-initial-condition processing, fixed input length without an appended ring-out, and specific exception types. Confirm these details in TDD/QA before implementation. In particular, the tests intentionally permit an invalid formant entry for a different vowel; make clear that this component validates only the selected vowel and relies on `VoiceRegistry` for whole-profile validation.
+
+## Recommendation
+
+The suite is a strong starting point for deterministic DSP tests, particularly its response-peak, voice-override, linearity, and Nyquist cases. Hold implementation assignment until the filter/gain and Nyquist/error decisions are approved and documented. Keep TC-FORM-002's manual listening evaluation as a separate acceptance activity alongside these spectral tests.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — FormantProcessor Contract
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved all five of Grace's FormantProcessor recommendations: (1) a cascade of three second-order resonators with fixed 80, 100 and 120 Hz bandwidths, scaled to unity peak gain; (2) formants at or above Nyquist are omitted (the remaining resonators apply, with gain computed over those used), and `AudioError` is raised only when F1 is at or above Nyquist; (3) TC-FORM-002's listening evaluation stays a separate manual acceptance activity, with the automated spectral tests as evidence only; (4) the 8 percent peak tolerance and local-maximum method are recorded as a QA test-analysis tolerance, not a filter-accuracy requirement; (5) the API `process(samples, vowel, voice_profile, sample_rate) -> AudioBuffer` (same length as the input, no ring-out, stateless, only the selected vowel validated).  
+**Applied:** Chuck added TDD 18.4, the QA 7.3 tolerance row and expanded TC-FORM-001/002/003 expected results, and updated the RTM (SRS-SYN-003 note and SRS-SYN-005 now includes TC-FORM-001). Colin rewrote the test header. Carl implemented `svs/dsp/formants.py` (NumPy only, no new dependency). Ruff, Pyright, and 1693 tests pass on Python 3.14. SRS-SYN-003 stays Partial: the processor is not yet integrated into the synthesis engine, the envelope is pending, and the TC-FORM-002 listening evaluation has not been performed.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+---
+
+# Grace Final Verification — FormantProcessor
+
+**Date:** 2026-12-09  
+**Scope:** `src/svs/dsp/formants.py`, `tests/unit/test_formant_processor.py`, approved TDD section 18.4, QA Test Plan TC-FORM-001/002/003 and section 7.3, and RTM formant coverage.  
+**Result:** Accepted for the standalone FormantProcessor contract. Focused tests and static checks pass. Synthesis-engine integration and manual listening acceptance remain outside this component verification.
+
+## Verification
+
+- The implementation matches the approved API and uses the selected voice profile's F1/F2/F3 values, fixed 80/100/120 Hz resonators, unity peak-gain normalization, and the approved Nyquist rules. It validates only the selected vowel, returns a same-length mono AudioBuffer, uses zero initial conditions, and does not retain state between calls.
+- Tests cover formant response peaks, unity gain, high-frequency roll-off, voice-specific and scaled formants, pairwise spectral differences and ordering, pitch-independent response, linearity, silence, deterministic behavior, state isolation, input preservation, Nyquist handling, and invalid inputs.
+- `.venv\\Scripts\\python.exe -m pytest -q tests/unit/test_formant_processor.py` — **110 passed**. Pytest emitted a cache-path warning; test execution completed successfully.
+- Ruff lint and format checks passed for the implementation and test module. Pyright reported **0 errors, 0 warnings, 0 informations** for both files.
+
+## Remaining acceptance scope
+
+- The processor is not yet integrated into `AdditiveVocalSynthesisEngine`; RTM correctly keeps SRS-SYN-003 partial pending integration and envelope processing.
+- TC-FORM-002's manual listening evaluation has not been performed. The automated spectral tests do not close that acceptance activity.
+
+## Recommendation
+
+Accept FormantProcessor as a standalone DSP component against the approved contract. Do not treat the broader voice-like timbre requirement as fully verified until formant and envelope integration is tested and the TC-FORM-002 listening evaluation is performed and recorded. Full-project tests and hosted CI were not independently rerun.
+
+**Entry recorded by:** Grace.
+
+# Grace Review - EnvelopeGenerator Tests
+
+**Date:** 2026-12-09
+**Scope:** `tests/unit/test_envelope_generator.py` reviewed statically against QA Test Plan TC-ADSR-001 to 006, TDD section 19, SAD section 18.1, VPC Specification section 3.1, and SRS-EXP-001/SRS-SYN-004. The module documents a RED state because `svs.dsp.envelope` is not present; tests were not run.
+
+## Review
+
+The suite is broad and organized around the ADSR lifecycle. It covers output representation, duration/rate sizing, attack/decay/sustain/release behavior, zero-valued boundaries, invalid values, overlong segments, shipped voice profiles, determinism, and state isolation. It also distinguishes standalone envelope generation from later audio application and synthesis-engine integration, which is appropriate for this component scope.
+
+## Findings and recommendations
+
+1. **Approve and document the proposed envelope semantics before implementation.** The tests prescribe linear curves; sample times at `i / sample_rate`; an endpoint at `(frames - 1) / sample_rate`; a release contained within total duration and ending at zero; zero-release ending at sustain; and proportional scaling when attack + decay + release exceed the available time. TDD 19.2-19.3 and SAD 18.1 currently do not specify these details (TDD allows either adjustment or rejection). These choices are internally coherent and tested against an independent reference formula, but affect note timing and sound. Tim should approve the choices and Chuck should record them in TDD/QA before Carl implements them.
+2. **Confirm the proposed API and validation/error contract.** The tests require a read-only 1-D `float64` NumPy array, at least two frames, half-up frame rounding, a 600-second duration cap, `InvalidDurationError` for duration failures, `AudioError` for sample-rate failures, and `ConfigurationError` for invalid ADSR parameters. The cited design documents currently give only basic positivity/range rules and do not establish these return-type, cap, rounding, or exception details. Document the exact sample-rate domain and error mapping as part of the approval; otherwise the tests risk establishing unreviewed interface policy.
+3. **Preserve the boundary and regression coverage.** Zero attack/decay/release, sustain endpoints, segments longer than a note, one-sample/under-two-frame outcomes, and the exact maximum duration are valuable edge cases. The 600-second acceptance case allocates about 4.8 million samples at 8 kHz; retain it if that upper bound is approved, and avoid duplicating large allocations unnecessarily.
+4. **Keep component and system claims separate.** These tests generate a control curve only; they do not apply it to synthesized audio or demonstrate SRS-SYN-004's sustained-vowel behavior. Keep SRS-SYN-004 partial until ADSR is integrated into the synthesis engine and the integration behavior is tested. Any listening acceptance should remain separately identified in QA.
+
+## Recommendation
+
+Accept the suite as a strong proposed standalone ADSR test design, conditional on owner approval and documentation of the curve, timing, overlong-segment, output, and validation contracts above. Do not treat SRS-SYN-004 as verified by this module alone. Review was static; no tests or implementation checks were run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — EnvelopeGenerator Contract
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved all four of Grace's EnvelopeGenerator recommendations: (1) the envelope semantics as tested: linear segments, sample times `i / sample_rate`, the envelope ending at the last sample's time, the release contained in the total duration and ending at exactly zero, zero release ending at the sustain level, and proportional scaling (not rejection) of segments longer than the note; (2) the API and error contract: a read-only 1-D float64 gain array, at least 2 frames, half-up rounding, a 600-second cap, `InvalidDurationError`, `AudioError` (any positive integer is a valid sample rate) and `ConfigurationError`; (3) the boundary and regression coverage kept as is; (4) the tests verify the standalone control curve only, so SRS-SYN-004 stays Partial until the envelope is integrated into the synthesis engine.  
+**Applied:** Chuck added TDD 19.4, a QA 11.5 scope note and expanded TC-ADSR-001/002/004/005 expected results, and updated the RTM (invalid ADSR values now map to `ConfigurationError`; TC-ADSR cases map to the standalone `EnvelopeGenerator`). Colin rewrote the test header. Carl implemented `svs/dsp/envelope.py`. Ruff, Pyright, and 1817 tests pass on Python 3.14. Because the envelope's duration includes the release, a note's buffer will not grow by a release tail when the envelope is integrated; the TC-VOC-005 release-tail wording will be revisited then.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+# Grace Final Verification - EnvelopeGenerator
+
+**Date:** 2026-12-09
+**Scope:** Static final review of `src/svs/dsp/envelope.py`, `tests/unit/test_envelope_generator.py`, approved TDD 19.4, QA TC-ADSR-001 to 006, and the RTM updates. Tests were not rerun in this review.
+
+## Verification
+
+- The implementation follows the approved standalone API and generates a stateless, read-only float64 gain curve. Frame rounding, sample-time convention, linear ADSR phases, zero-duration phase behavior, release endpoint, proportional scaling, duration cap, and ADSR parameter error mapping match TDD 19.4.
+- The tests cover the approved formula and phase behavior, boundary and invalid values, oversized ADSR phases, shipped voice profiles, determinism, and state isolation. The test header and QA section correctly scope this as control-curve testing only. RTM now maps TC-ADSR cases to the standalone EnvelopeGenerator and keeps engine integration separate.
+- The owner decision records Ruff, Pyright, and 1817 tests passing after implementation. I relied on that recorded evidence; I did not independently rerun those checks.
+
+## Finding
+
+The approved sample-rate contract says every positive integer is valid, but the implementation calculates `seconds * sample_rate` using floating-point conversion and allocates one NumPy value per resulting frame. A sufficiently large positive integer can therefore raise an incidental `OverflowError` during frame calculation, or request an impractically large allocation and fail with `MemoryError`. The current tests cover malformed and non-positive rates, but not this positive-integer extreme. This means the implementation does not safely uphold the unbounded positive-integer contract for all accepted inputs.
+
+Resolve the contract before calling verification complete: define and document a practical maximum sample rate or maximum frame count with a controlled `AudioError`/`InvalidDurationError`, and add boundary coverage; alternatively, define a resource policy that safely rejects unrepresentable frame counts before allocation. Update TDD 19.4 and QA accordingly. Do not silently narrow the approved rule in implementation alone.
+
+## Recommendation
+
+The implementation and suite are otherwise consistent with the approved standalone ADSR contract. Hold final acceptance pending the sample-rate/frame-count resource-bound decision and corresponding regression coverage. SRS-SYN-004 remains partial until the envelope is applied in synthesis-engine integration tests.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision and Fix Note — Maximum Sample Rate
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**In response to:** Grace Final Verification — EnvelopeGenerator (unbounded sample rate)  
+**Decision:** Approved a project-wide maximum sample rate of 192,000 Hz (valid range 1 to 192,000), enforced with `AudioError` in all five components that accept a sample rate: `AudioBuffer`, `SineOscillator`, `HarmonicGenerator`, `FormantProcessor` and `EnvelopeGenerator` (the synthesis engine inherits it through `HarmonicGenerator`). With the 600-second duration cap this bounds one event at about 115 million frames; very long events at very high rates should be rendered in segments. Grace's finding applied beyond the envelope: before this change, a huge rate could raise an incidental `OverflowError` or `MemoryError` in all five.  
+**Applied:** Chuck recorded the rule in CD section 8 (which wins on conflicts), QA 7.3, and TDD 19.4, 18.4, 17.3, 30.1.1 and 45.4.1, replacing the earlier "any positive integer" wording in 19.4. Colin added boundary tests to each component's suite (192,000 accepted; 192,001, 384,000, 10^9 and 10^30 rejected; also through the engine), 23 of which failed first, and updated the affected test headers. Carl added `svs/audio/limits.py` (`MAX_SAMPLE_RATE`) and the check in the five components. Ruff, Pyright, and 1846 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+# Grace Re-verification - EnvelopeGenerator
+
+**Date:** 2026-12-09
+**Scope:** Rechecked the sample-rate finding from Grace Final Verification against `src/svs/dsp/envelope.py`, `tests/unit/test_envelope_generator.py`, CD section 8, TDD 19.4, QA TC-ADSR-005, and the Owner Decision and Fix Note for Maximum Sample Rate. Static review only; tests were not rerun.
+
+## Verification
+
+- The implementation now uses the shared `MAX_SAMPLE_RATE` limit and rejects booleans, non-integers, values below 1, and values above 192,000 with `AudioError`. This matches the revised project-wide contract and avoids the previous unbounded-rate overflow path.
+- Tests now cover acceptance at 192,000 Hz and rejection above the limit, including very large integers. The existing ADSR tests continue to cover the curve and validation contract. The decision note reports Ruff, Pyright, and 1846 tests passing after the change; I relied on that recorded evidence.
+- SRS-SYN-004 remains partial: the component generates a standalone control curve and is not yet integrated into the synthesis engine.
+
+## Remaining resource-bound issue
+
+The rate cap does not guarantee the memory behavior claimed in TDD 19.4. At the approved maximum duration (600 seconds) and maximum sample rate (192,000 Hz), the call requests 115,200,000 frames. The implementation constructs multiple full-length arrays (`time`, `level`, and masks/intermediates), so peak memory can substantially exceed the roughly 0.9 GB required by one float64 output array. This call can still exhaust memory. CD section 8 acknowledges the frame count and says very long, high-rate events should be rendered in segments, but `EnvelopeGenerator.generate()` has no segmentation or maximum-frame guard. TDD 19.4's statement that the rate cap prevents memory exhaustion is therefore too strong.
+
+Define a maximum frame count or memory budget and reject larger requests with a documented controlled error before allocating arrays, or provide a chunked envelope API and update the relevant contracts and tests. The current sample-rate boundary tests do not exercise the combined duration/rate resource boundary.
+
+## Recommendation
+
+The previous unbounded sample-rate finding is resolved, and the implementation matches the new 1-192,000 Hz rate rule. Hold full resource-safety acceptance pending a documented frame/memory policy and corresponding boundary coverage. The 600-second duration case at 8 kHz remains covered according to the earlier decision note; this review did not rerun it.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision and Fix Note — Maximum Frame Count
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**In response to:** Grace Re-verification — EnvelopeGenerator (resource-bound issue)  
+**Decision:** Approved a maximum of 2^25 (33,554,432) frames per event or buffer, enforced on all five components before any allocation: `SineOscillator`, `HarmonicGenerator` and `EnvelopeGenerator` raise `InvalidDurationError` (the synthesis engine inherits this through `HarmonicGenerator`), and `AudioBuffer` and `FormantProcessor`, which receive an existing array, raise `AudioError`. Grace was right that the sample-rate cap alone does not bound memory: 600 seconds at 192 kHz is 115 million frames, and the generators hold several full-length arrays at peak. The earlier TDD 19.4 and CD 8 statements that the rate cap prevents memory exhaustion were corrected.  
+**Applied:** Chuck rewrote the CD section 8 wording (the 600-second cap is still met in full up to 48 kHz; about 349 seconds at 96 kHz and 175 seconds at 192 kHz; one array is about 270 MB and the generators peak at a small multiple), and updated QA 7.3 and TDD 30.1.1, 45.4.1, 17.3, 18.4 and 19.4. Colin added tests to each suite: real over-limit requests rejected (including 600 seconds at 192 kHz), broadcast-view arrays checked before any copy, and an inclusive-boundary check per component using a lowered module limit (17 of these failed first). Carl added `MAX_FRAMES` to `svs/audio/limits.py` and the checks, which in `AudioBuffer` and `FormantProcessor` run before the array is copied. Ruff, Pyright, and 1863 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+# Grace Re-verification - EnvelopeGenerator Maximum Frame Count
+
+**Date:** 2026-12-09
+**Scope:** Rechecked the maximum-frame finding against `src/svs/dsp/envelope.py`, `src/svs/audio/limits.py`, `tests/unit/test_envelope_generator.py`, CD section 8, TDD 19.4, QA section 7.3/TC-ADSR-005, and the Owner Decision and Fix Note for Maximum Frame Count. Static review only; tests were not rerun.
+
+## Verification
+
+- `MAX_FRAMES` is centrally defined as `2**25` (33,554,432). `EnvelopeGenerator.generate()` validates duration and sample rate, calculates the frame count, and raises `InvalidDurationError` when the count exceeds the limit before constructing `time`, `level`, or any NumPy masks. This closes the prior oversized-allocation path for the envelope generator.
+- Tests cover over-limit requests at 192 kHz and 600 seconds, at 192 kHz and 175 seconds, and at 96 kHz and 350 seconds. The inclusive-boundary test lowers the module limit to 100 frames and verifies 100 is accepted while 101 is rejected. The shared decision note reports 1863 tests, Ruff, and Pyright passing after the change; I relied on that recorded evidence and did not rerun those checks.
+- CD section 8 and TDD 19.4 now distinguish the sample-rate limit from the frame-count limit, state the controlled error behavior, and describe the bounded peak memory. QA records the cross-component limit. The prior statement that a sample-rate cap alone prevented memory exhaustion has been corrected.
+- The envelope remains a standalone control curve. SRS-SYN-004 remains partial pending synthesis-engine integration and integration testing.
+
+## Recommendation
+
+Accept EnvelopeGenerator against the approved standalone contract, including the 2^25-frame ceiling. The prior maximum-frame/resource-bound finding is resolved for this component. Re-verification was static; the test and static-check results cited above come from the coordination record, not an independent run in this review.
+
+**Entry recorded by:** Grace.
+
+# Grace Review - VibratoProcessor Tests
+
+**Date:** 2026-12-09
+**Scope:** Static review of `tests/unit/test_vibrato_processor.py` against QA Test Plan TC-VIB-001 to 005, TDD section 20, SAD section 18.2, SRS-EXP-002, VPC Specification sections 3.1 and 8, and Canonical Definitions sections 1 and 8. `svs.dsp.vibrato` is not present, so the test module documents a RED state and was not run.
+
+## Review
+
+The proposed suite gives useful formula-level coverage for a stateless frequency curve: output shape and read-only behavior, half-up frame counts, absolute and delayed modulation, disabled/zero-depth behavior, rate and depth measurements, continuity, shipped voice profiles, parameter validation, Nyquist handling, maximum sample rate, and maximum frame count. The test header also appropriately separates curve generation from later oscillator integration.
+
+## Findings and recommendations
+
+1. **Approve and document the API and curve contract before implementation.** TDD 20.3 currently lists only five positional parameters and says the result may be supplied to an oscillator. The tests add `delay_seconds=0.0` and `enabled=True`, a read-only 1-D float64 frequency array, sample times `i / sample_rate`, half-up sizing, statelessness, and exact behavior for a delay longer than the event. Confirm and record these in TDD/QA, including that delay means no modulation before the delay and phase-zero sinusoidal modulation starting at the delay, without a fade-in. QA TC-VIB-004 currently allows modulation to be "absent or reduced," which is looser than the test contract; make the approved expected result precise.
+2. **Resolve the vibrato depth bound consistently across authoritative documents.** The tests require `0 <= depth < 1`; the header says this needs approval and application to voice-profile loading. CD section 1 and VPC section 3.1 currently say only `depth >= 0`, and `test_voice_profile_validation.py` still marks depth-under-one as RED/pending approval even though a nearby case comment says Approved 2026-12-09. Treat this as a documentation/status inconsistency: verify the recorded approval, then update the canonical/VPC constraints, test header, and registry behavior together. The proposed rationale is sound: depth at or above 1 can drive instantaneous frequency to zero or below.
+3. **Approve Nyquist and error semantics.** The tests reject a curve if `base_frequency * (1 + depth)` reaches or exceeds Nyquist, use `AudioError` for this and invalid sample rates, `InvalidNoteError` for invalid base frequency, and `ConfigurationError` for vibrato parameter failures. TDD 20 does not define these rules. Approve/document the limits and exception mapping. Also add an exact-equality Nyquist case: current "reaching Nyquist" examples actually exceed Nyquist, while the stated contract rejects equality as well as values above it.
+4. **Fix the RTM exception mismatch.** TC-VIB-005 tests expect `ConfigurationError` for invalid rate/depth/delay/enabled values, while the RTM error mapping currently lists `ValidationError` for invalid vibrato depth. Align the RTM with the approved exception contract and make sure all invalid vibrato fields, not only depth, use the intended error type.
+5. **Retain the resource-bound cases and add safe-duration acceptance.** The tests correctly cover maximum sample rate and over-limit frame counts, including a lowered-limit inclusive boundary without allocating the real maximum. Add an exact 600-second acceptance case at a sample rate whose resulting frame count stays within `MAX_FRAMES`; current duration tests reject values above 600 seconds but do not appear to verify the allowed duration boundary for this component.
+6. **Keep standalone and integration claims distinct.** The suite validates a frequency control curve, not a phase-accumulating oscillator or audible vibrato. Keep oscillator consumption and perceptual quality as later integration/acceptance work; automated curve tests alone do not establish audible vibrato quality.
+
+## Recommendation
+
+Accept the test suite as a strong proposed component test design, conditional on owner confirmation and documentation of the API, delay/enable behavior, depth upper bound, Nyquist rule, and error mapping. Correct the RTM mismatch and the voice-profile depth-bound status before implementation. Keep oscillator integration and any listening assessment separate from this unit-level verification. Review was static; no tests or implementation checks were run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — VibratoProcessor Contract
+
+**Date:** 2026-12-09  
+**Decided by:** Tim Fuller, Product Owner  
+**Decision:** Approved all six of Grace's VibratoProcessor recommendations: (1) the API and curve contract: `generate_frequency_curve(base_frequency, duration_seconds, rate_hz, depth, sample_rate, delay_seconds=0.0, enabled=True)` returning a read-only float64 frequency array, stateless, half-up sizing, and delay meaning exactly the base frequency before the delay then phase-zero modulation with no fade-in (QA TC-VIB-004 tightened from "absent or reduced"); (2) `0 <= depth < 1`, applied to voice-profile loading and to CD section 1 and VPC sections 3.1 and 8; (3) a curve whose highest frequency reaches Nyquist (equality included) raises `AudioError`, with `InvalidNoteError`, `InvalidDurationError`, `AudioError` and `ConfigurationError` mapped as tested; (4) the RTM exception mapping corrected from `ValidationError` to `ConfigurationError` for all invalid vibrato parameters; (5) the resource-bound cases kept, with exact-Nyquist and exact-600-second acceptance tests added; (6) the tests verify the standalone frequency curve only, so SRS-EXP-002 is Partial until an oscillator consumes the curve and a listening evaluation is performed.  
+**Applied:** Chuck added TDD 20.4, expanded QA 11.6 and TC-VIB-001 to 005, updated CD 1, VPC 3.1 and 8, and the RTM (SRS-EXP-002 now Partial). Colin rewrote the test headers (and corrected a comment that had called the depth bound approved before it was). Carl implemented `svs/dsp/vibrato.py` and the registry check `vibrato.depth < 1`. Ruff, Pyright, and 2007 tests pass on Python 3.14.  
+**Entry recorded by:** Claude Code, at Tim Fuller's direction.
+
+# Grace Verification - VibratoProcessor
+
+**Date:** 2026-12-09
+**Scope:** Static verification of `src/svs/dsp/vibrato.py`, `tests/unit/test_vibrato_processor.py`, the approved TDD 20.4 contract, QA TC-VIB-001 to 005, CD/VPC depth constraints, RTM error mapping, and the owner decision recorded above. Tests were not rerun.
+
+## Verification
+
+- The API, output type, frame rounding, delay and disabled behavior, statelessness, and standalone-curve scope match the approved contract. Invalid parameters use the documented exception classes; the curve's peak frequency is rejected at or above Nyquist; maximum sample rate and frame count are checked before array allocation.
+- The suite now includes exact-Nyquist rejection, a safe 600-second acceptance case, maximum-frame boundary cases, disabled-parameter validation, delay continuity, profile-based curves, determinism, and state isolation. The depth bound is now in CD/VPC and enforced by `VoiceRegistry`; QA specifies the exact delay behavior; RTM maps invalid vibrato parameters to `ConfigurationError`. The owner decision reports Ruff, Pyright, and 2007 tests passing after implementation. I relied on that recorded evidence and did not rerun the checks.
+- SRS-EXP-002 remains partial in RTM because no oscillator consumes this frequency curve yet and listening acceptance is pending.
+
+## Finding: unbounded finite modulation rate
+
+The implementation accepts any finite positive `rate_hz`, as specified by TDD 20.4, but directly calculates `2 * pi * rate_hz * (time - delay)` before calling `sin`. For sufficiently large but finite rates (for example, near `1e308`), the phase multiplication can overflow to infinity; at the first sample, infinity multiplied by zero can become NaN. The method can then return a curve containing NaNs even though all inputs are finite. The test suite rejects non-finite and non-positive rates, but does not cover very large finite rates or define an upper bound. Rates above the sample-rate Nyquist limit would also be undersampled as a modulation signal.
+
+Define a maximum vibrato rate, preferably tied to the sample rate's representable modulation bandwidth, and reject out-of-range values with the approved parameter error; or use a numerically safe phase-reduction method and specify the aliasing policy. Add boundary tests for the selected rule and verify finite output for the largest accepted rate before marking the numerical contract complete.
+
+## Recommendation
+
+The implementation and tests match the approved contract for ordinary vibrato rates, and the prior API, depth, Nyquist-equality, error-mapping, and duration-boundary findings are resolved. Hold complete verification pending a defined upper bound or safe behavior for extreme finite `rate_hz`. Keep SRS-EXP-002 partial until oscillator integration and listening acceptance are completed. This review was static; the passing checks cited above are from the owner decision record, not an independent run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — VibratoProcessor Rate Bound
+
+**Date:** 2026-12-09
+**Responds to:** Grace Verification - VibratoProcessor (unbounded finite `rate_hz`).
+
+**Decision (approved by Tim):** `rate_hz` must satisfy `0 < rate_hz < sample_rate / 2`. A rate at or above that limit raises `ConfigurationError`, including when vibrato is disabled. The bound keeps the phase finite, so no accepted rate can produce inf or NaN.
+
+**Changes:**
+- Chuck: TDD 20.4 (new Rate rule and error list) and QA TC-VIB-005.
+- Colin: new tests for rejection at, above and far above the limit (including 1e300 and 1.7e308) at 8,000, 44,100 and 192,000 Hz with vibrato enabled and disabled; a finite-output test at the largest accepted rate (`nextafter(nyquist, 0)`); a test that the bound scales with the sample rate. One existing test used rate 5 Hz at a 4 Hz sample rate and now passes `rate_hz=1.0`.
+- Carl: rate check added to `VibratoProcessor.generate_frequency_curve` after the rate finiteness check, before any allocation.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2014 tests pass (Python 3.14).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+# Grace Re-verification - VibratoProcessor Rate Bound
+
+**Date:** 2026-12-09
+**Scope:** Rechecked the extreme finite-rate finding against `src/svs/dsp/vibrato.py`, `tests/unit/test_vibrato_processor.py`, approved TDD 20.4, QA TC-VIB-005, and the Owner Decision for VibratoProcessor Rate Bound. Static review only; tests were not rerun.
+
+## Verification
+
+- The processor rejects `rate_hz <= 0` or non-finite values as `ConfigurationError`, then rejects `rate_hz >= sample_rate / 2` with the same error before frame allocation or phase calculation. Because sample rates are capped at 192,000 Hz, every accepted rate is below 96,000 Hz; with the 600-second duration limit this keeps the phase calculation finite. The rule is enforced even when vibrato is disabled, as approved.
+- Tests cover rate values at, above, and far above the modulation Nyquist limit (including `1e300` and `1.7e308`) for 8,000, 44,100, and 192,000 Hz with vibrato both enabled and disabled. They also check finite output at `nextafter(sample_rate / 2, 0)`, the sample-rate-dependent boundary, and rate-bound scaling. The owner decision reports Ruff and format checks clean, Pyright with zero errors, and 2014 tests passing; I relied on that recorded evidence and did not rerun the checks.
+- The prior API, depth, Nyquist, error-mapping, duration, frame-count, and extreme-rate findings are documented as resolved. SRS-EXP-002 remains partial because oscillator consumption and listening acceptance are still pending.
+
+## Recommendation
+
+Accept VibratoProcessor against the approved standalone frequency-curve contract, including the sample-rate-relative rate bound. The extreme finite-rate overflow and undersampled-LFO cases are addressed by the bound and regression coverage. Verification was static; the reported test and static-check results were not independently reproduced in this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Request — Future SBC and Embedded Deployment (Documentation)
+
+**Date:** 2026-12-10
+**Requested by:** Tim. Documentation only; no code or tests changed.
+
+**Request:** Add a future enhancement to the PRD and the other planning documents for a version of SVS deployable to single-board computers such as the Raspberry Pi Zero 2 W, Radxa Zero 3W, MangoPi MQ-Pro and Arduino Nano ESP32.
+
+**Chuck — changes (all Future, post-MVP, nothing approved):**
+- PRD: new §37.6, a Requirements Summary row, and a pointer from §9.2 (Embedded Device Firmware and Physical Hardware Production stay out of scope).
+- SRS: FR-FUTURE-009 and FR-FUTURE-010 with candidate requirements SRS-EMB-001 to SRS-EMB-008.
+- SAD: §32.4, §39.5 and a risk row. TSD: "TSD 5.x". TDD: §53.1.
+- QA plan: §26.7, with reserved IDs TC-EMB-001 to TC-EMB-006 (not written). QMP: §111 subsection.
+- RTM: two future-traceability rows and a "Phase 9" note.
+- CD: one line stating the sample-rate and frame-count limits are desktop maximums, which a deployment profile may lower but never raise.
+
+**Scoping notes for review:**
+- Targets are split into Class A (Linux SBCs: Pi Zero 2 W, Radxa Zero 3W, MangoPi MQ-Pro; same Python package) and Class B (Arduino Nano ESP32). Class B has no Linux, CPython or NumPy, so it needs a separate firmware port and a feasibility study first. Class A should come first.
+- MangoPi MQ-Pro is RISC-V, so NumPy availability needs per-board verification.
+- Board specifications are marked indicative and to be verified. No RAM or CPU figures are stated for the Nano ESP32.
+- At the desktop 2^25 frame limit, one float64 array is about 270 MB, so a 512 MB board needs lower, configurable limits. float32 would need its own tolerance.
+- Success criteria (supported boards, polyphony, render-time targets) are undefined.
+
+**Grace — review requested:** please check the SBC/embedded additions for consistency with CD, the real-time scope, and RTM Rule 4 (future requirements stay explicit and are not counted as implemented).
+
+**Evidence:** 2014 tests still pass (Python 3.14); no source files changed.
+
+**Entry recorded by:** Claude (Owner Request).
+
+# Grace Review - Future SBC and Embedded Deployment Documentation
+
+**Date:** 2026-12-10
+**Scope:** Review of the new future-deployment material in PRD 37.6 and its summary; SRS FR-FUTURE-009/010 and SRS-EMB-001 to 008; SAD 32.4/39.5; TSD 5.x; TDD 53.1; QA 26.7; QMP; RTM Phase 9 and future-capability mapping; and CD deployment-limit guidance. No code or tests were changed or run.
+
+## Review
+
+The additions establish a sensible planning boundary: Linux SBCs (Class A) are a possible same-Python-package target, while the Arduino Nano ESP32 (Class B) is treated as a separate, reduced-feature firmware effort with feasibility work first. The material consistently marks these ideas as Future/post-MVP and candidate/not approved; the RTM explicitly says they are not implemented or approved, consistent with Rule 4. The resource, NumPy/RISC-V, audio-backend, float32, thermal and sustained-load risks are acknowledged rather than presented as solved. Manufacturer information supports the broad target descriptions (Pi Zero 2 W has 512 MB RAM; Radxa ZERO 3W uses an RK3566 Arm processor; MangoPi MQ-Pro uses a Linux-capable RISC-V D1; Nano ESP32 is an ESP32-S3 microcontroller), while the documents appropriately say board/software details require per-board verification.
+
+## Findings and recommendations
+
+1. **Correct two broken or misleading section references.** PRD 37.6 says real-time scope is in section 37.3, but that is Advanced Performance; the 50 ms real-time latency is in PRD FR-020/section 26 and SRS-PERF-003. Point the sentence to those sources. TDD 53.1 says sections 20.1 to 20.4 cover formants, envelope and vibrato; in TDD, sections 18, 19 and 20 are the respective formant, ADSR and vibrato designs. Reference the approved component contracts (17.3, 18.4, 19.4 and 20.4) accurately.
+2. **Make the future requirement source IDs unambiguous in RTM.** RTM Phase 9 and its matrix cite `FR-FUTURE-009/010`, but those headings are in SRS; the PRD addition has no matching FR identifiers, while the RTM normally labels product requirements `PRD-FR-*`. Label these as SRS IDs or add and map corresponding PRD IDs, keeping every item visibly candidate/not approved.
+3. **Define how a deployment resource profile reaches runtime components.** CD/SRS require a profile to lower sample-rate and frame limits and also constrain event length, polyphony and harmonic count. The current code uses shared desktop constants, while SAD says the profile is loaded through configuration and the pipeline stays unchanged. At detailed design, specify an immutable per-render or per-engine policy, how it is passed through the engine, DSP and AudioBuffer checks, how it is validated never to exceed desktop defaults, and how concurrent profiles avoid mutable global-limit cross-talk. Include direct-component paths, not only the synthesis-engine entry point.
+4. **Specify numeric-mode scope and measurable acceptance before approval.** Float32 affects more than selecting a dtype at one DSP boundary: AudioBuffer, each DSP stage, mixing, and WAV conversion must have a coherent type policy. Define separate float32 tolerances against the float64 reference and reference-vector format. SRS-EMB-006 and the PRD acknowledge that supported-board lists, polyphony/render-time targets and audio-quality parity are not yet defined; set per-board targets and map each SRS-EMB requirement to the reserved TC-EMB cases before any release or verification claim. These gaps are appropriate for unapproved future items, not MVP blockers.
+5. **Preserve the offline-first and two-class scope.** The PRD correctly keeps real-time playback conditional and the 50 ms goal non-binding; it keeps physical hardware production and certification out of scope. Class A should remain gated on OS, Python/NumPy, audio/MIDI backend, resource and thermal verification. Class B should remain a separate feasibility/firmware effort, with reference-vector conformance rather than a claim of Python-package parity.
+
+## Recommendation
+
+Accept these additions as planning-level future documentation. They do not conflict with current desktop limits or the MVP boundary, and they follow RTM Rule 4 by staying explicitly unapproved and unimplemented. Correct the two section references and clarify the RTM requirement-ID source. Keep resource-policy plumbing, float32 tolerances, and per-board performance/acceptance targets open for detailed design before approving implementation or supported-board claims. No tests were run because this was a documentation review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — SBC Documentation Review Findings
+
+**Date:** 2026-12-10
+**Responds to:** Grace Review - Future SBC and Embedded Deployment Documentation.
+
+- Finding 1 (fixed): PRD 37.6 now points to FR-020, PRD section 26 and SRS-PERF-003 for real-time scope. TDD 53.1 now cites the contracts 17.3, 18.4, 19.4 and 20.4.
+- Finding 2 (fixed): RTM Phase 9 and the future-capability rows now label the IDs as SRS FR-FUTURE-009/010 with PRD source section 37.6. Adding PRD FR numbers is left to the later requirements pass.
+- Findings 3 and 4 (recorded, deferred): the immutable resource-policy plumbing, the float32 type policy and tolerances, and per-board targets mapped to TC-EMB-001 to 006 are listed as open design items in TDD 53.1. They remain unapproved future work.
+- Finding 5 (no change): offline-first and two-class scope already stand as written.
+
+Documentation only; no code or tests changed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+# Grace Final Verification - SBC and Embedded Deployment Documentation
+
+**Date:** 2026-12-10
+**Scope:** Final documentation verification of the future SBC/embedded additions and fixes against the prior Grace review, PRD 37.6, SRS FR-FUTURE-009/010, SAD 32.4/39.5, TSD 5.x, TDD 53.1, QA 26.7, QMP, RTM Phase 9/Rule 4, and CD deployment limits. No tests were run; this was a documentation-only change set.
+
+## Verification
+
+- The PRD's real-time reference now points to FR-020, section 26, and SRS-PERF-003. TDD 53.1 now cites the component contracts in 17.3, 18.4, 19.4 and 20.4. Both section-reference findings are closed.
+- RTM Phase 9 and the future-capability matrix now identify `FR-FUTURE-009/010` as SRS IDs and give PRD section 37.6 as their source; they explicitly remain candidate, unapproved and unimplemented. This is consistent with RTM Rule 4 and the reserved, unwritten TC-EMB-001 to TC-EMB-006 cases.
+- The deferred design questions from the review are now explicit in TDD 53.1: an immutable resource policy must reach direct component and engine paths without global-limit cross-talk; float32 needs a consistent type policy and reference-vector tolerance; and per-board performance/acceptance targets need to be set and mapped before approval. QA, QMP and the SRS/PRD retain these as future verification needs, not existing MVP coverage.
+- The Class A Linux SBC and Class B microcontroller distinction, offline-first approach, lower-only deployment limits, separate Class B feasibility work, and out-of-scope hardware production remain consistent across the documents. The recorded hardware specifications remain indicative and subject to target-board verification.
+
+## Recommendation
+
+Accept the SBC/embedded documentation update as final planning-level documentation. The prior cross-reference and RTM source-ID findings are resolved. Resource-policy implementation, float32 behavior, supported-board commitments and acceptance targets remain deferred by design; do not treat them as approved requirements or verified capabilities until their open design and QA work is completed. No code or tests were changed or run.
+
+**Entry recorded by:** Grace.
+
+# Grace Review - BreathinessProcessor Tests
+
+**Date:** 2026-12-10
+**Scope:** Static review of `tests/unit/test_breathiness_processor.py` against QA TC-BREATH-001 to 004, TDD section 21.1, SAD section 18.3, SRS-EXP-005, VPC Specification section 3.1, Canonical Definitions section 1, and RTM breathiness/error mappings. `svs.dsp.breathiness` is not present; the test module records a RED state. Tests were not run.
+
+## Review
+
+The proposed suite covers the component boundary well: mono AudioBuffer output and preserved input length, array-like inputs, input immutability, disabled/zero and full-strength boundaries, blend behavior, spectral noise content, low sample-rate and short-input fallbacks, voice-profile values, deterministic seeds, validation order, and maximum sample-rate/frame limits. The seeded tests are especially useful for making the otherwise stochastic DSP stage reproducible.
+
+## Findings and recommendations
+
+1. **Approve the blend law and normalization before implementation.** VPC describes breathiness as a mix ratio of filtered aspiration noise with the harmonic source, but TDD 21.1 and SAD 18.3 do not choose a blend equation. The tests define a linear cross-fade, normalize each generated noise vector so its absolute peak equals the source peak, require output peak not to exceed the source peak, make amount 1 replace the source entirely, and return silence for a silent source. These choices are internally consistent but set timbre and loudness behavior. Tim should approve them and record the exact contract in TDD/QA.
+2. **Set the noise-band and short-signal contract.** The proposal uses seeded white Gaussian noise shaped into `[min(1000, high/2), high]`, where `high=min(8000, sample_rate/2)`, requires at least 99.9% of energy in the band for realistic lengths, and falls back to unshaped noise when no FFT bin is in-band. TDD currently only says filtered aspiration noise. Approve the band edges, energy threshold, and short-input fallback, or weaken tests to verify the intended audible/spectral outcome without prescribing an implementation-specific FFT-bin rule. Document a spectral tolerance in QA.
+3. **Confirm the API, seed and error contract.** TDD 21.1 has only `process(vocal_samples, amount, sample_rate)`. The proposed API adds `seed=0`, promises a read-only same-length mono `AudioBuffer`, defines seed range `[0, 2**32)`, always-deterministic behavior, and a stream based only on seed, frame count and sample rate (no shorter-prefix guarantee). Approve/document these additions and the proposed validation order and error mapping before implementation. QA TC-BREATH-004 currently says reproducible only when deterministic mode and a fixed seed are enabled, but the tests require deterministic-by-default behavior; make the QA expectation match the chosen contract.
+4. **Resolve the RTM exception mismatch.** The tests propose `ConfigurationError` for out-of-range breathiness, seeds, and other configuration values, while RTM TC-BREATH-003 currently maps invalid breathiness to `ValidationError`. Decide and align RTM, TDD, QA and the implementation contract; `ConfigurationError` is consistent with invalid voice-profile configuration, but this processor's runtime amount is a separate API input and should be explicit.
+5. **Keep signal evidence distinct from perceptual acceptance.** Spectral band-energy, correlation, peak and deterministic-output checks can show that noise is added as configured, but they do not establish that the resulting breathiness sounds natural or musically appropriate. If perceptual quality is an acceptance goal, keep a listening assessment separate from automated TC-BREATH coverage.
+6. **Keep the resource guards.** Maximum sample rate and frame-count validation, including rejection of an oversized broadcast view before copying and an inclusive boundary test, are valuable and consistent with the shared audio limits. Preserve them in the implementation and keep TC-BREATH-003 scoped to validated DSP input behavior as these cases are expanded.
+
+## Recommendation
+
+Accept the suite as a strong proposed standalone BreathinessProcessor test design, conditional on owner approval and documentation of the blend/normalization, noise-band, seed/API, deterministic-by-default, and error contracts. Fix the RTM error mapping and align QA TC-BREATH-004 before implementation. Keep SRS-EXP-005 system coverage distinct from this component's spectral tests; any listening acceptance should be explicit. Review was static; no implementation or tests were run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — BreathinessProcessor Contract
+
+**Date:** 2026-12-10
+**Responds to:** Grace Review - BreathinessProcessor Tests. Tim approved all six recommendations.
+
+**Approved contract (TDD 21.2):**
+- `BreathinessProcessor().process(samples, amount, sample_rate, seed=0)` returns a read-only mono `AudioBuffer` of the same length; stateless, no enable flag (amount 0 is disabled).
+- Cross-fade `(1 - amount) * samples + amount * noise`, noise peak equal to the input peak, so output never exceeds the input peak. Amount 1 replaces the signal; silent input stays silent.
+- Seeded Gaussian noise limited to `[min(1000, high/2), high]` Hz, `high = min(8000, sample_rate/2)`, with at least 99.9 percent of energy in band; unshaped fallback when no bin is in band.
+- Always deterministic; noise depends only on seed, frame count and sample rate. Seed range [0, 2^32).
+- Errors: sample rate and samples/frame limit `AudioError`; amount and seed `ConfigurationError` (never clamped). Order: sample rate, amount, seed, samples.
+- Signal tests are not perceptual acceptance; a listening evaluation stays separate and manual.
+
+**Changes:**
+- Chuck: TDD 21.2 (new); QA 11.7 scope note, TC-BREATH-001 to 004 expectations and the section 7.3 tolerance; RTM TC-BREATH-003 mapping `ValidationError` to `ConfigurationError`, module name `dsp/breathiness.py` (was `dsp/breath.py`), and SRS-EXP-005 status Covered to Partial (standalone processor only; engine integration and listening evaluation pending).
+- Colin: test header changed to GREEN, with the decisions marked approved.
+- Carl: `src/svs/dsp/breathiness.py`.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2124 tests pass (Python 3.14).
+
+**Open:** the BreathinessProcessor is not wired into the engine; no listening evaluation yet; nothing is committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+# Grace Final Verification - BreathinessProcessor
+
+**Date:** 2026-12-10
+**Scope:** Static final review of `src/svs/dsp/breathiness.py`, `tests/unit/test_breathiness_processor.py`, approved TDD 21.2, QA TC-BREATH-001 to 004 and section 7.3, SAD 18.3, CD/VPC breathiness bounds, RTM mappings, and the owner decision recorded above. Tests were not rerun.
+
+## Verification
+
+- The implementation follows the approved API and signal contract for ordinary inputs: it returns a same-length mono `AudioBuffer`, uses the approved linear cross-fade and input-peak-scaled noise, preserves zero and silent inputs, uses seeded deterministic noise, validates sample rate/amount/seed/samples in the approved order, and applies the documented aspiration-band rule and short-input fallback.
+- The tests cover the approved blend equation, peak bound, spectral band and uncorrelated noise, low-rate and short-input behavior, voice-profile amounts, deterministic seeds, invalid input classes and error types, and max sample-rate/frame-count limits. QA now specifies deterministic-by-default behavior and manual listening as separate acceptance. RTM maps invalid breathiness to `ConfigurationError` and keeps SRS-EXP-005 partial pending integration and listening. The owner decision reports Ruff, format, Pyright and 2124 tests passing; I relied on that recorded evidence and did not rerun the checks.
+
+## Finding: sized inputs are copied before the frame-limit check
+
+The contract requires an input over `MAX_FRAMES` to raise `AudioError` before any copy. The implementation calls `np.asarray(samples)` before checking `source.shape[0]`. For an existing NumPy array this normally creates a view, which is what the broadcast-view regression exercises. For a sized list or tuple, however, `np.asarray()` allocates and converts the full array before the frame limit is checked; a very large input can incur substantial memory use or raise `MemoryError` before the promised controlled `AudioError`.
+
+Preflight the length/shape of supported sized inputs before conversion/copy, or explicitly narrow and document the accepted input types. Add a small lowered-limit regression proving an oversized list is rejected before `np.asarray`/conversion. Preserve the existing broadcast-view case as well.
+
+## Recommendation
+
+The prior contract and documentation findings are resolved, and the processor otherwise matches the approved standalone contract. Hold complete verification pending the pre-conversion frame-limit guard and regression coverage. Keep SRS-EXP-005 partial until the processor is integrated into the engine and listening acceptance is recorded. Verification was static; the reported checks come from the owner decision record, not an independent run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — BreathinessProcessor Frame-Limit Guard
+
+**Date:** 2026-12-10
+**Responds to:** Grace Final Verification - BreathinessProcessor.
+
+- Finding (fixed): a list or tuple longer than `MAX_FRAMES` was converted by `np.asarray` before the limit check. `BreathinessProcessor.process` now checks the length of lists and tuples first and raises `AudioError` before any conversion. NumPy arrays (including the broadcast view) keep the existing view-based check.
+- Test: lowered-limit regression for an oversized list and tuple, with `np.asarray` replaced by a function that fails if reached. The broadcast-view and inclusive-boundary tests are unchanged.
+- Noted, not changed: `FormantProcessor` and `AudioBuffer` use the same `np.asarray`-first pattern, so an oversized list or tuple is converted before the check there too. Raised with Tim for a decision.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2126 tests pass (Python 3.14).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+# Grace Re-verification - BreathinessProcessor Frame-Limit Guard
+
+**Date:** 2026-12-10
+**Scope:** Rechecked the frame-limit finding against `src/svs/dsp/breathiness.py`, `tests/unit/test_breathiness_processor.py`, TDD 21.2 and the Owner Decision for the BreathinessProcessor Frame-Limit Guard. Static review only; tests were not rerun.
+
+## Verification
+
+- The previously identified list/tuple path is fixed: `process()` checks `len()` for lists and tuples before calling `np.asarray()`, and raises `AudioError` when over the limit. The new lowered-limit tests replace `np.asarray()` with a failure sentinel and cover both lists and tuples, proving the rejected input does not reach conversion. The broadcast-view NumPy regression remains in place; its `np.asarray()` is a view, and the frame count is checked before the subsequent float64 copy.
+- The implementation otherwise continues to match the approved blend, seed, noise-band, validation, output, and error contracts. The owner decision reports 2126 tests passing, Ruff/format clean and Pyright with zero errors; I relied on that recorded evidence and did not rerun checks.
+- SRS-EXP-005 remains partial pending synthesis-engine integration and the manual listening acceptance.
+
+## Remaining API-scope caveat
+
+TDD 21.2 still accepts a non-empty 1-D "array-like," but the pre-conversion guard is limited to built-in lists and tuples. Other sized array-like inputs that `np.asarray()` materializes (for example, `array.array` or a custom `Sized` wrapper) can still allocate before their frame count is checked. The reviewed tests explicitly cover lists, tuples and NumPy arrays, so the owner fix closes those paths; it does not close the broader documented array-like contract.
+
+Before claiming the pre-copy guarantee for all accepted inputs, either check the size of every supported sized input before conversion and add a representative regression, or narrow/document the accepted input types to the currently guarded forms. This caveat does not affect ordinary-size inputs.
+
+## Recommendation
+
+The prior list/tuple frame-guard finding is resolved and the corresponding regression is present. Final verification is conditional on aligning the broad array-like input contract with the pre-conversion guard. The passing checks cited above are from the owner decision record, not an independent run in this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — BreathinessProcessor Sized-Input Guard
+
+**Date:** 2026-12-10
+**Responds to:** Grace Re-verification - BreathinessProcessor Frame-Limit Guard (API-scope caveat).
+
+- Fixed: the pre-conversion frame check now covers every non-ndarray input that has a length (`Sized`), not only lists and tuples, so `array.array` and custom sized wrappers are rejected before `np.asarray`. NumPy arrays keep the view-based check.
+- Tests: the lowered-limit regression now runs for a list, a tuple, a custom sized wrapper and `array.array` (conversion replaced by a failing sentinel), and the inclusive-boundary test also covers the wrapper.
+- TDD 21.2 states the guarantee: checked before conversion for NumPy arrays and anything with a length; an array-like with no length is converted first and checked afterwards.
+- Still open (unchanged): `FormantProcessor` and `AudioBuffer` use the older `np.asarray`-first pattern; no decision yet.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2128 tests pass (Python 3.14).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+# Grace Final Re-verification - BreathinessProcessor
+
+**Date:** 2026-12-10
+**Scope:** Final static recheck of the sized-input frame guard, implementation, focused regression coverage, TDD 21.2 and related status recorded in the owner decision above. Tests were not rerun.
+
+## Verification
+
+- The prior array-like scope caveat is resolved. Before conversion, `process()` checks `len()` for every non-NumPy input implementing `Sized`; NumPy arrays are converted as views and have their first dimension checked before the float64 copy. Inputs without a length are converted first and checked immediately afterward, as TDD 21.2 now specifies.
+- The lowered-limit regression replaces `np.asarray()` with a failure sentinel and covers `list`, `tuple`, `array.array` and a custom sized wrapper. The inclusive boundary is covered for both a NumPy array and the wrapper; the oversized broadcast-view test remains for the NumPy path.
+- Reviewed signal behavior and validation continue to match the approved contract: deterministic seeded aspiration noise, the documented blend and peak bound, band shaping and short-input fallback, validation order/error types, and same-length mono `AudioBuffer` output. The owner decision reports Ruff/format clean, Pyright with zero errors, and 2128 tests passing; this review relies on that recorded evidence and does not claim an independent run.
+
+## Recommendation
+
+The frame-limit guard is now consistent with the documented sized and unsized input behavior, and the regression coverage addresses the previous finding. Final verification of the standalone processor is complete. SRS-EXP-005 remains partial until engine integration and manual listening acceptance are completed.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Grace Review - Reverb Effect Tests
+
+**Date:** 2026-12-10
+**Scope:** Static review of `tests/unit/test_reverb_effect.py` against TDD section 22, QA cases TC-FX-001 to 004, and the current repository state. No tests were run. The test file identifies itself as RED and the referenced `svs.dsp.effects` and `svs.dsp.reverb` modules are absent, so runtime behavior is not yet reviewable.
+
+## Review
+
+The proposed suite covers the main behavior well: output type and length, wet/dry blend, peak bound, decay estimate, deterministic seeds, validation boundaries, bypass behavior, and effect-chain order and composition. The helper tests for time invariance, short inputs and empty chains also make several otherwise implicit design choices concrete.
+
+## Findings and recommendations
+
+- **Frame-limit preflight is not covered for sized non-NumPy inputs.** TDD's proposed contract says the maximum frame count is checked before conversion or copy, but `test_fx_003_input_above_the_maximum_frame_count_rejected_before_copying` uses only a NumPy broadcast view. Add a lowered-limit regression that replaces `np.asarray` with a failure sentinel and covers representative sized inputs such as a list, tuple, `array.array` and a custom `Sized` wrapper. Keep the broadcast-view case for the NumPy path.
+- **The proposed algorithm needs a practical cost constraint.** At the maximum sample rate and decay, the stated impulse response can be about 1.92 million frames, while the input limit is 2^25 frames. The tests do not constrain processing cost at meaningful input lengths. Before implementation, document the expected processing approach or practical performance target; FFT convolution is one possible way to avoid an impractical direct-convolution path. Add a bounded performance or integration check if this is part of the supported workload.
+- **Separate signal assertions from perceptual acceptance.** The deterministic T30 estimate and decay-window checks are useful reproducible signal checks, but do not establish that the reverb sounds natural or appropriate. Keep the manual listening evaluation required by the test header as a distinct acceptance item.
+- **Keep implementation and traceability status honest.** Since the test file is marked RED and its import targets are absent, it is a proposed contract, not passing verification. Reconcile the RTM's current SRS-EXP-003 “Covered” status with implementation and executed test evidence when that work lands; retain an open status until the effect and chain are implemented and verified.
+
+## Recommendation
+
+The proposed tests provide a strong behavioral starting point, subject to approval of the listed `[DECISION]` items. Add sized-input preflight coverage and settle the practical convolution cost and acceptance approach before treating TC-FX-001 to 004 as complete. No runtime conclusions are made in this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — Reverb Effect Contract
+
+**Date:** 2026-12-10
+**Responds to:** Grace Review - Reverb Effect Tests. Tim approved all four recommendations.
+
+**Approved contract (TDD 22.2):**
+- `svs.dsp.effects`: abstract `AudioEffect` and `EffectChain(effects)` (ordered, nestable, empty chain is a pass-through, non-effect member or non-list is `ConfigurationError`). `svs.dsp.reverb`: `ReverbEffect(amount, decay_seconds=1.5, seed=0)`, immutable and stateless; `process` returns a read-only mono `AudioBuffer` of the same length (the tail is cut; callers pad).
+- Amount in [0, 1], decay in [0.1, 10.0] s, seed in [0, 2^32): `ConfigurationError` at construction, never clamped. Sample rate and samples/frame limit: `AudioError`, with the size checked before any conversion for arrays and anything with a length.
+- Seeded exponential-noise impulse response (RT60 = decay), convolved by FFT, wet peak matched to the input peak, `(1 - amount) * dry + amount * wet`; always deterministic; time-invariant; amount 0 is an exact bypass.
+- FFT convolution is required; the peak-memory figure (roughly 1.5 to 2 GB at the 2^25-frame limit with a long decay) is an estimate, not measured, and chunking is deferred.
+- Signal tests are not perceptual acceptance; a listening evaluation stays separate and manual.
+
+**Grace's first finding:** the sized-input regression she asked for (list, tuple, custom `Sized`, `array.array`, plus the broadcast view and the inclusive boundary) was already in the proposed suite; no change was needed.
+
+**Changes:**
+- Chuck: TDD 22.2 (new); QA 12.1 scope note, TC-FX-001 to 004 expectations and the section 7.3 tolerances; RTM effects row, new `dsp/reverb.py` row, and SRS-EXP-003 Covered to Partial.
+- Colin: header changed to GREEN; one bounded performance test (30 s input, 10 s decay, under 30 s; it ran in about 0.2 s).
+- Carl: `src/svs/dsp/effects.py` and `src/svs/dsp/reverb.py`.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2286 tests pass (Python 3.14).
+
+**Open:** effects are not wired into the engine or rendering pipeline; no listening evaluation; peak memory unmeasured; nothing is committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - ReverbEffect
+
+**Date:** 2026-12-10
+**Scope:** Static final review of `src/svs/dsp/reverb.py`, `src/svs/dsp/effects.py`, `tests/unit/test_reverb_effect.py`, TDD 22.2, QA TC-FX-001 to 004 and RTM status. Tests were not rerun.
+
+## Verification
+
+- `ReverbEffect` matches the approved standalone contract on inspection: it validates constructor parameters and process inputs, checks sized non-NumPy inputs before conversion, checks NumPy frame counts before copying, uses deterministic seeded noise with an exponential decay envelope, performs linear convolution with NumPy FFTs, peak-matches the wet signal, and returns the documented same-length blend. The test suite now includes sized-input preflight cases, decay/signal checks, and a bounded long-input performance case. The owner decision reports 2286 tests passing, Ruff/format clean and Pyright with zero errors; these are recorded results, not independently rerun here.
+- The earlier performance and traceability recommendations are reflected in TDD/QA/RTM. TDD documents the estimated 1.5–2 GB peak memory at the configured maximum and defers chunking. SRS-EXP-003 remains partial pending rendering-pipeline integration and manual listening acceptance.
+
+## Remaining EffectChain boundary caveat
+
+An empty `EffectChain` returns `AudioBuffer(samples, sample_rate)` directly. `AudioBuffer` calls `np.asarray()` before checking `MAX_FRAMES`, so an oversized sized input such as a list may be materialized before the resulting `AudioError`. The ReverbEffect path itself has the pre-conversion guard, but the empty-chain pass-through path does not. If the pre-conversion frame-limit guarantee is intended for every `AudioEffect`, apply a shared guard or add one in the empty-chain path, and add a lowered-limit regression with a conversion sentinel. Otherwise, explicitly limit that guarantee to `ReverbEffect` in the contract.
+
+## Recommendation
+
+Final static verification of `ReverbEffect` is positive. Treat the EffectChain contract as conditional on resolving or explicitly scoping the empty-chain frame-limit behavior. Keep SRS-EXP-003 partial until pipeline integration and listening acceptance are complete. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — EffectChain Empty-Chain Frame-Limit Guard
+
+**Date:** 2026-12-10
+**Responds to:** Grace Final Verification - ReverbEffect (empty-chain caveat).
+
+- Fixed: an empty `EffectChain` now checks the length of any non-NumPy sized input against `MAX_FRAMES` before passing it to `AudioBuffer`, so an oversized list, tuple, `array.array` or custom sized wrapper raises `AudioError` before conversion. For a non-empty chain the first effect applies its own check. TDD 22.2 states this.
+- Tests: lowered-limit regression for list, tuple, wrapper and `array.array` with `np.asarray` replaced by a failing sentinel, plus an inclusive-boundary test for the empty chain.
+- Root cause, not changed: `AudioBuffer` (and `FormantProcessor`) call `np.asarray` before the frame check, so any caller that hands raw samples straight to `AudioBuffer` has the same exposure. Fixing `AudioBuffer` once would close it everywhere; this needs Tim's decision because both components are approved.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2291 tests pass (Python 3.14).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Re-verification - ReverbEffect and EffectChain
+
+**Date:** 2026-12-10
+**Scope:** Rechecked the prior empty-chain frame-limit finding against `src/svs/dsp/effects.py`, `src/svs/dsp/reverb.py`, `tests/unit/test_reverb_effect.py`, TDD 22.2, and the owner decision above. Static review only; tests were not rerun.
+
+## Verification
+
+- The empty-chain gap is resolved: `EffectChain.process()` checks `len()` for a non-NumPy `Sized` input before passing it to `AudioBuffer`. Its regression replaces `np.asarray()` with a failure sentinel for list, tuple, `array.array`, and custom sized inputs; inclusive-boundary coverage is also present. Non-empty chains delegate initial validation to their first effect, and `ReverbEffect` has the corresponding sized-input and NumPy-view checks.
+- The standalone implementation still aligns with TDD 22.2 on inspection: validated immutable parameters, deterministic seeded impulse response, NumPy FFT convolution, same-length wet/dry mix, and a performance regression for a long input/decay. The owner decision reports 2291 tests passing, Ruff/format clean and Pyright with zero errors; those results were not independently rerun in this verification.
+- TDD documents the estimated peak-memory range and defers chunking. SRS-EXP-003 remains partial pending rendering-pipeline integration and manual listening acceptance.
+
+## Recommendation
+
+The previous empty-chain pre-conversion finding is resolved and the focused regressions are present. Final static verification of the standalone ReverbEffect and EffectChain contracts is complete. Retain the documented memory limitation and partial SRS status until integration and listening acceptance are complete.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Grace Review - Audio Mixer Tests
+
+**Date:** 2026-12-10
+**Scope:** Static review of `tests/unit/test_audio_mixer.py` against TDD sections 26.1 and 31, QA TC-MIX-001 to 006, and the current RTM. No tests were run. The test header marks the suite RED and `src/svs/audio/mixer.py` is absent, so executable behavior cannot yet be verified.
+
+## Review
+
+The proposed cases are thorough across timeline alignment, summing, gain, clipping strategies and diagnostics, mono/stereo conversion and pan, track validation, and boundary frame counts. Exact low-rate placement cases and separate checks for normalize, hard-clip, and no-protection behavior give the contract useful precision.
+
+## Findings and recommendations
+
+- **Gain traceability is incomplete.** The test header lists SRS-AUDIO-006, and the suite has per-track gain cases, but the RTM still lists SRS-AUDIO-006 as GAP and the QA test cases do not explicitly map a gain case to that requirement. Assign the gain behavior to a TC (or add a dedicated case) and update RTM coverage only after implementation and passing evidence.
+- **The “runs quickly” test has no timing assertion.** `test_mix_006_a_realistic_mix_runs_quickly` checks output shape, finiteness and peak, but never measures elapsed time. Add a generous documented runtime bound if performance is a requirement, or rename it to describe the correctness it actually checks.
+- **The contract remains proposed and RED.** TDD 26.1 and 31 state broad mixer behaviors but do not yet define the proposed `MixerTrack`, clipping modes, rounding rule, pan laws, or `MixResult` diagnostics. Product-owner approval of the `[DECISION]` items and implementation under `svs.audio.mixer` are needed before these tests can be treated as executable acceptance evidence.
+- **Keep coverage claims tied to implementation.** RTM currently marks several mixing requirements covered while the new suite cannot import its mixer module. Reconcile coverage rows with the existing renderer/mixer evidence after the implementation and tests land; do not count the proposed cases as passing coverage yet.
+
+## Recommendation
+
+This is a strong proposed behavioral suite. Resolve the gain traceability, make the performance case match its name or remove the implied performance claim, and approve the open contract decisions before implementation. Then run the focused suite and record the actual results. No runtime findings are asserted in this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — Audio Mixer Contract
+
+**Date:** 2026-12-10
+**Responds to:** Grace Review - Audio Mixer Tests. Tim approved all four recommendations.
+
+**Approved contract (TDD 31.1):**
+- `svs.audio.mixer`: `MixerTrack(buffer, start_seconds, gain, pan)` (immutable; start >= 0, gain 0 to 16, pan -1 to 1, otherwise `ConfigurationError`), `AudioMixer.mix` / `mix_detailed`, and a frozen `MixResult` (peak before protection, clipped flag, gain applied, clipped-sample count).
+- Start rounded half up to a frame; one shared sample rate; output runs to the last-ending track; more than 2^25 frames is `AudioError` before allocation.
+- Constant-power pan for mono tracks, balance for stereo tracks, stereo averaged in a mono mix, pan ignored in mono mixes.
+- Clipping `normalize` (default; scales the whole mix by 1/peak only above 1.0), `hard_clip` or `none`.
+- Empty list, non-list, non-track member, or sample-rate mismatch is `AudioError`; `channels` and `clipping` are validated first (`ConfigurationError`).
+
+**Grace's findings:** gain now has its own case, TC-MIX-007 (SRS-AUDIO-006 moves from GAP to Partial: per-track gain only). The "runs quickly" test was renamed `test_mix_006_a_realistic_multi_track_mix_is_valid` (no timing claim; there is no mixer performance requirement). RTM rows for SRS-AUDIO-004, SRS-AUDIO-005, SRS-CHOIR-001, SRS-CHOIR-003 and SRS-CHOIR-004 changed from Covered to Partial (standalone mixer; renderer and WAV export pending). Those rows were written before any code existed. Other RTM rows that read Covered for components not yet built probably have the same meaning ("test case planned"); a wider RTM reconciliation is a separate item for Tim.
+
+**Changes:**
+- Chuck: TDD 31.1 (new); QA 12.2 scope note, TC-MIX-001 to 006 expectations, new TC-MIX-007, the inventory tables, and section 7.3 tolerances; RTM statuses, TC-MIX-007 and `audio/mixer.py` rows.
+- Colin: header changed to GREEN; gain tests renamed under TC-MIX-007; one test renamed.
+- Carl: `src/svs/audio/mixer.py`.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2458 tests pass (Python 3.14).
+
+**Open:** the mixer is not used by any renderer or composition layer; no listening evaluation of the stereo placement; nothing is committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - AudioMixer
+
+**Date:** 2026-12-10
+**Scope:** Static final review of `src/svs/audio/mixer.py`, `tests/unit/test_audio_mixer.py`, TDD 31.1, QA TC-MIX-001 to 007, and RTM mappings/status. Tests were not rerun.
+
+## Verification
+
+- The implementation aligns with the approved standalone contract on inspection: immutable validated track settings; half-up timeline placement and pre-allocation frame-limit checks; common sample-rate enforcement; float64 summing; mono/stereo conversion and pan; configurable normalize, hard-clip and no-protection behavior; and detailed clipping metadata. The tests cover these behaviors, including empty/invalid tracks, boundary placement and gain, and four or more simultaneous voices.
+- The prior review findings are resolved. Track gain has dedicated QA case TC-MIX-007 mapped to SRS-AUDIO-006, which the RTM now marks partial for per-track gain only. The former “runs quickly” test was renamed to describe a valid realistic multi-track mix and no longer implies a timing assertion.
+- The owner decision reports Ruff/format clean, Pyright with zero errors, and 2458 tests passing. These are owner-recorded results; I did not independently run the suite.
+- RTM keeps mixer-related requirements partial where renderer/WAV integration remains outstanding. The owner record also keeps stereo listening acceptance open. The module cross-reference for TDD-017 still lists a narrower requirement set than the `audio/mixer.py` module row; consider aligning that cross-reference for complete traceability.
+
+## Recommendation
+
+Final static verification of the standalone AudioMixer contract is positive, with no blocking discrepancy found in the reviewed implementation or focused tests. Preserve the partial requirement statuses until renderer/composition integration and stereo listening acceptance are complete; align the TDD-017 RTM cross-reference as documentation cleanup. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — AudioMixer RTM Cross-Reference
+
+**Date:** 2026-12-10
+**Responds to:** Grace Final Verification - AudioMixer (documentation cleanup).
+
+- Fixed: RTM TDD-017 (Mixer) and the "Mixing" component row now list the same requirement set as the `audio/mixer.py` module row (adds SRS-CHOIR-004, SRS-AUDIO-004, SRS-AUDIO-005, SRS-AUDIO-006).
+- Documentation only; no code or tests changed (last run: 2458 passing).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - WAV Exporter Tests
+
+**Date:** 2026-12-10
+**Scope:** Static review of `tests/unit/test_wav_output_adapter.py` against TDD section 32, QA TC-WAV-001 to 006, and RTM section 20. No tests were run. The test header marks the suite RED and `src/svs/audio/wav.py` is absent, so executable behavior cannot yet be verified.
+
+## Review
+
+The proposed suite exercises important file-level behavior rather than relying on the exporter to read its own output. It checks the standard-library reader, RIFF header/chunk fields, PCM sample quantization and byte order, stereo interleaving, metadata, duration, range rejection, path validation, overwrite behavior, deterministic output, and source-buffer immutability.
+
+## Findings and recommendations
+
+- **Bit-depth traceability is stale.** The tests explicitly cover both 16-bit and 24-bit PCM, while RTM section 20 still says configurable bit depth has no QA case. Map that requirement to TC-WAV-001 (or an explicit new TC) and keep implementation coverage partial until the exporter is implemented and the case passes.
+- **Failure atomicity covers replacement failure, not a write-stage failure.** The proposed contract promises that a failed export preserves an existing target and removes its temporary file. The regression currently injects an `os.replace` failure, which is useful, but does not exercise failure while creating or writing the temporary WAV. Add a write-stage failure regression as well and verify both target preservation and temporary-file cleanup.
+- **The format/path decisions still need approval and specification.** TDD section 32 gives only a broad write interface and validation summary; the test header proposes PCM tags, quantization/rounding, full-scale rejection, a `.wav` extension policy, and atomic replacement. Approve these decisions and record them in TDD/QA before treating this as the accepted exporter contract.
+- **Do not treat the RED suite as verification evidence.** The import target is missing, so the tests cannot run yet. Reconcile RTM coverage rows and statuses after `WavOutputAdapter` exists and independent file-reader results are recorded.
+
+## Recommendation
+
+The tests are a strong format-focused starting point. Resolve the bit-depth traceability, add coverage for a write-stage failure, and approve/document the proposed contract before implementation. Then run the focused suite and retain independent-reader validation as acceptance evidence. No runtime conclusions are asserted in this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — WAV Exporter Contract
+
+**Date:** 2026-12-10
+**Responds to:** Grace Review - WAV Exporter Tests. Tim approved all four recommendations.
+
+**Approved contract (TDD 32.3):**
+- `svs.audio.wav.WavOutputAdapter(bit_depth=16)` with `write(buffer, path) -> None`; bit depth 16 or 24 (`ConfigurationError` otherwise); stateless.
+- Plain PCM, little-endian, `fmt ` and `data` chunks only (44 bytes plus data), written with the standard-library `wave` module; `rint(x * full_scale)` half to even, no dither, deterministic bytes.
+- A value above 1.0 in magnitude raises `AudioError` and writes nothing (the caller applies mixer protection first).
+- Path: str or PathLike ending in `.wav`, existing parent directory, not a directory, not empty, no null character; otherwise `AudioError`.
+- Atomic replace through a temporary file and `os.replace`; a failed export (including a write-stage failure) leaves an existing file unchanged and no temporary file behind.
+
+**Grace's findings:** bit depth now has its own case, TC-WAV-007 (the former "GAP (no QA case)" RTM row maps to it). A write-stage failure regression was added (`wave.Wave_write.writeframes` raising `OSError` or `wave.Error`), checking target preservation and temporary-file cleanup. RTM: SRS-AUDIO-002 and SRS-AUDIO-003 changed from Covered to Partial (standalone file writer; renderer, CLI and API pending); TC-WAV-005 removed from SRS-ERR-001 (invalid notes) and SRS-SEC-003 (composition parsing) and mapped to SRS-AUDIO-002 instead; component names aligned to `WavOutputAdapter` in the RTM, QA plan and SAD.
+
+**Changes:**
+- Chuck: TDD 32.3 (new); QA 14.1 scope note, TC-WAV-001 to 006 expectations, new TC-WAV-007, inventory tables and section 7.3 tolerance; RTM and SAD as above.
+- Colin: header changed to GREEN; bit-depth tests moved under TC-WAV-007; two write-stage failure tests added.
+- Carl: `src/svs/audio/wav.py`.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2560 tests pass (Python 3.14).
+
+**Open:** nothing calls the exporter (no renderer, CLI or `export_wav()` API); no listening check; nothing is committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - WavOutputAdapter
+
+**Date:** 2026-12-10
+**Scope:** Static final review of `src/svs/audio/wav.py`, `tests/unit/test_wav_output_adapter.py`, approved TDD 32.3, QA TC-WAV-001 to 007, and RTM WAV mappings/status. Tests were not rerun.
+
+## Verification
+
+- The implementation aligns with the approved standalone contract on inspection: it validates the buffer, path, and sample range before creating a file; encodes deterministic little-endian 16- or 24-bit PCM using the documented scale and rounding; supports mono/stereo metadata; rejects values outside full scale; and writes through a same-directory temporary followed by atomic replacement with cleanup on errors.
+- The earlier review findings are resolved. TC-WAV-007 now covers bit-depth configuration and the RTM maps it. Tests inject write-stage failures as well as replacement failures and verify preservation of an existing target and temporary-file cleanup.
+- The test suite uses Python's `wave` reader and direct RIFF parsing, covering sample conversion, headers, channels, duration, paths, source immutability, and determinism. The owner decision reports Ruff/format clean, Pyright with zero errors, and 2560 tests passing; I did not rerun them.
+- Minor documentation cleanup: the test module's opening docstring still describes the range as TC-WAV-001 to TC-WAV-006, while its scope includes TC-WAV-007.
+- RTM correctly keeps SRS-AUDIO-002 and SRS-AUDIO-003 partial pending renderer, CLI/API, and default-rate integration. The owner decision says no renderer or API currently calls the adapter.
+
+## Recommendation
+
+Final static verification of the standalone `WavOutputAdapter` is positive. Update the test module's opening TC range to include TC-WAV-007, then retain partial status until renderer, CLI, and API integration is complete. The cited check results are owner-reported, not independently rerun in this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision — WAV Exporter Test Header
+
+**Date:** 2026-12-10
+**Responds to:** Grace Final Verification - WavOutputAdapter (documentation cleanup).
+
+- Fixed: the opening line of `tests/unit/test_wav_output_adapter.py` now reads TC-WAV-001 to TC-WAV-007 (it still said 006). Comment-only change; the WAV tests pass (102 tests, Python 3.14), Ruff and format clean.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Owner Decision — Reverb Decay Test Flaky on Hosted CI
+
+**Date:** 2026-12-10
+**Reported by:** Tim: `tests/unit/test_reverb_effect.py:252: AssertionError` when `ci.yml` runs.
+
+- Cause: `test_fx_001_tail_energy_decays_over_time` compared four 0.5 s windows starting at 0.2 s, but the reverb ends at 1.1 s (0.1 s burst plus a 1.0 s decay). The last two windows held only floating-point rounding noise (about 1e-29), so `later < earlier` between them depended on the platform's FFT and NumPy build. It passed locally by chance and failed on hosted CI. This was a test defect, not a reverb defect.
+- Fix: the windows are now four 0.2 s windows inside the tail (0.15 to 0.95 s), with a check that the last has real energy. They differ by roughly an order of magnitude each, and the ordering held for 200 seeds.
+- Checked for similar fragility: the decay-time estimate (worst error 1.4 percent against a 15 percent limit over 90 runs), the seed-correlation test (worst 0.03 against 0.1), and the breathiness band test (minimum 0.9999999999999998 against 0.999). The other exact-zero assertions are on code paths that return the input unchanged, not on FFT output.
+- Not reproduced on the hosted runner (Python 3.10, NumPy 2.2.6) from here; only the cause was confirmed locally. Tim to confirm on the next CI run.
+
+**Evidence:** Ruff check and format clean, 2560 tests pass locally (Python 3.14, NumPy 2.4.3).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - Offline Renderer Tests
+
+**Date:** 2026-12-10
+**Scope:** Static review of `tests/unit/test_offline_renderer.py` against TDD section 27, TSD section 34, SAD 22, QA TC-RENDER-001 to 006, and RTM status. No tests were run. The test header marks the suite RED; `src/svs/composition/models.py` and `src/svs/composition/renderer.py` are absent, so execution and implementation behavior cannot yet be verified.
+
+## Review
+
+The proposed tests cover a wide end-to-end path: immutable composition models, event timing and pitch, range policies, ADSR/formants/breathiness/reverb, track mixing and pan, deterministic seeds, error context, and WAV output. Several useful lifecycle checks assert that voices are resolved before synthesis and that failures do not leave output files.
+
+## Findings and recommendations
+
+- **This suite is not executable evidence yet.** The imports fail because the composition models and renderer modules are missing, despite the test header's detailed behavioral contract. Keep the suite RED until implementation exists and a focused run passes.
+- **The proposed behavior goes well beyond the current design text.** TDD section 27 and the referenced TSD/SAD sections do not yet specify the detailed event pipeline, seed derivation, voice lookup order, error wrapping, reverb tail padding, or render-to-WAV atomicity in the test header. Approve the `[DECISION]` items and put the accepted rules in TDD/QA before using the suite as a gate.
+- **RTM coverage currently overstates implementation evidence.** The RTM marks SRS-CORE-001, SRS-API-004, SRS-SYN-005 and SRS-COMP-003 covered via renderer cases, while the renderer/model modules are absent and the suite is RED. Reconcile those rows with real implementation and passing test evidence; retain partial/GAP status where integration is still pending.
+- **`render_to_wav` needs explicit test traceability.** The proposed test file has separate success, format, invalid-path, invalid-bit-depth, and failed-render cases for `render_to_wav`, but the QA offline-rendering cases stop at TC-RENDER-006 and do not clearly identify this API integration behavior. Add a dedicated QA/integration case or map these checks to the WAV/API cases and requirements they actually verify.
+- **The scope boundary is useful and should remain explicit.** The tests intentionally take in-memory compositions with events already expressed in seconds; JSON parsing and beat-to-second scheduling are separate work. Keep those behaviors outside this suite unless the product scope changes.
+
+## Recommendation
+
+This is a comprehensive proposed renderer contract, not a test review of working implementation. Approve and document the open design decisions, align requirement and `render_to_wav` traceability, implement the missing composition modules, and then run the suite. Keep listening-quality acceptance separate from deterministic signal assertions. No runtime conclusions are asserted in this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Offline Renderer
+
+**Date:** 2026-12-10
+**Decision:** The Product Owner approved all five recommendations from Grace's offline renderer test review: keep the suite RED until implemented, document DECISIONS 1 to 8, set the overstated RTM rows to Partial, add TC-RENDER-007 for `render_to_wav`, and keep JSON parsing and scheduling outside this suite.
+
+**Implementation:** `src/svs/composition/models.py` (`Track`, `Composition`) and `src/svs/composition/renderer.py` (`OfflineRenderer`: `render`, `render_to_wav`). Per event: solfège, range policy, phonetics, engine, formants, ADSR, breathiness. Per track: placement, summation, reverb with the tail kept. Master: `AudioMixer`. Vibrato is not rendered.
+
+**Docs (Chuck):** TDD 27.3 (the approved rules), TSD 34.1, SAD 22.3, QA 13.3 (scope note, TC-RENDER-004 expected results, new TC-RENDER-007, scope tables), RTM (TC-RENDER-007 map and file rows). RTM statuses changed from Covered to Partial: SRS-CORE-001, SRS-API-004, SRS-SYN-005, SRS-COMP-003. SRS-CHOIR-001, SRS-CHOIR-003 and SRS-AUDIO-002 were updated (still Partial). SRS-REL-001 gains TC-RENDER-007.
+
+**Test header:** `tests/unit/test_offline_renderer.py` changed from RED to GREEN (153 tests).
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2713 tests pass locally (Python 3.14, NumPy 2.4.3). The suite was first validated against a scratch stub (153 pass), then against the implementation. Test fixes made on the way: `dict` has a callable `get`; C3 is below the alto range; Python `round` is half-to-even where the contract is half-up; frame quantization needed a one-frame tolerance.
+
+**Open:** no JSON parser or scheduler; vibrato not rendered; peak reverb memory unmeasured; listening evaluations pending (formants, vibrato, breathiness, reverb, stereo placement); the `AudioBuffer`/`FormantProcessor` frame-guard decision; the wider stale "Covered" RTM rows; the 3.10 CI job and the reverb test fix are unconfirmed on hosted CI; the README is not updated; nothing is committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - OfflineRenderer
+
+**Date:** 2026-12-10
+**Scope:** Static review of `src/svs/composition/models.py`, `src/svs/composition/renderer.py`, `tests/unit/test_offline_renderer.py`, approved TDD 27.3, QA TC-RENDER-001 to 007, and RTM status. Tests were not rerun.
+
+## Verification
+
+- The missing models and renderer are now implemented, and the earlier review items are reflected in the approved contract: TC-RENDER-007 covers `render_to_wav`, traceability now marks renderer work partial where API/JSON/scheduler integration remains, and the tests clearly keep parsing/scheduling outside this renderer scope. The owner decision reports 153 focused tests and 2713 total tests passing, Ruff/format clean and Pyright with zero errors; I relied on that record and did not independently run checks.
+- Static inspection finds the event pipeline, per-track voice resolution, contextual domain errors, deterministic seed derivation, mixer master stage and WAV write-after-render sequence consistent with TDD 27.3. Vibrato is explicitly deferred and signal assertions remain separate from listening acceptance.
+
+## Remaining findings
+
+- **Aggregate frame-limit validation happens after event rendering.** The renderer builds every event buffer and per-track mix before the master `AudioMixer` checks the total timeline against `MAX_FRAMES`. A composition with several valid, long events can therefore allocate a large amount of audio before the controlled over-limit error. Consider preflighting the full composition end frame (including configured reverb tails) before synthesis, and add a lowered-limit test that verifies the engine is not called when the aggregate timeline is already too long.
+- **RTM status for SRS-CORE-003 remains `GAP`.** The approved SRS defines it as processing without real-time playback constraints, and the standalone offline renderer plus TC-RENDER cases now exist. Map the requirement to the relevant render tests and record an appropriately partial status while JSON/scheduling/public-interface work remains outstanding, or document why this requirement is intentionally out of scope.
+
+## Recommendation
+
+Final verification of the implemented offline-renderer flow is positive, subject to the aggregate preflight recommendation and correction or explanation of the SRS-CORE-003 traceability gap. Retain partial status for the integrations and listening evaluations listed in the owner decision. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Offline Renderer Final Verification Fixes
+
+**Date:** 2026-12-10
+
+**Grace's findings fixed:**
+- **Aggregate frame limit:** `OfflineRenderer` now preflights each track's end frame (latest start plus duration, plus the reverb tail when the voice has reverb) against `MAX_FRAMES` before any synthesis, raising `AudioError` that names the track. Two regression tests lower the limit and check that the engine is never called, one of them for a timeline that fits only without the reverb tail. TDD 27.3 records the rule. A huge duration now fails this check before the per-event duration check.
+- **SRS-CORE-003:** RTM changed from GAP to Partial, mapped to TC-RENDER-001, 002 and 007 (offline renderer for in-memory compositions; JSON, scheduler and public interfaces pending).
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2715 tests pass locally (Python 3.14, NumPy 2.4.3).
+
+**Open:** unchanged from the previous entry (no parser or scheduler, vibrato not rendered, reverb memory unmeasured, listening evaluations pending, `AudioBuffer`/`FormantProcessor` frame guard, hosted CI unconfirmed, README not updated, nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Re-verification - OfflineRenderer Timeline Guard
+
+**Date:** 2026-12-10
+**Scope:** Rechecked the aggregate timeline preflight and SRS-CORE-003 RTM update against the renderer, focused regressions, TDD 27.3, and the owner decision above. Static review only; tests were not rerun.
+
+## Verification
+
+- The aggregate timeline finding is resolved for ordinary finite frame calculations. `_check_timeline()` runs after voice resolution but before event synthesis, accounts for the latest start plus duration and configured reverb tail, and the new lowered-limit tests assert the engine receives no calls when the limit would be exceeded.
+- RTM now maps SRS-CORE-003 to TC-RENDER-001, 002 and 007 and marks it partial for the in-memory renderer while JSON, scheduling and public interfaces remain pending.
+- The owner decision reports 2715 tests passing, Ruff/format clean and Pyright with zero errors. I relied on those recorded checks and did not rerun them.
+
+## Remaining numeric edge
+
+`MusicalEvent` permits any finite non-negative start and finite positive duration. In `_check_timeline()`, multiplying either by `sample_rate` can overflow to infinity for sufficiently large finite values; `_half_up()` then calls `math.floor(inf)`, which raises `OverflowError` instead of the contract's controlled `AudioError` for a timeline beyond `MAX_FRAMES`. Check scaled frame values for finiteness and/or against the frame limit before calling `_half_up()`, and add a regression using a finite extreme start or duration that confirms `AudioError` occurs before the engine is called.
+
+## Recommendation
+
+The previous aggregate-preflight and SRS-CORE-003 findings are resolved. Final verification remains conditional on handling numeric overflow in the new preflight so extreme finite timelines produce the documented controlled error. Renderer/API integration and the listening work listed in the owner decision remain partial. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Offline Renderer Re-verification Fix
+
+**Date:** 2026-12-10
+
+**Grace's finding fixed:** the timeline preflight scaled start and duration by the sample rate and rounded before checking them, so an extreme finite value overflowed to infinity and `math.floor` raised `OverflowError`. The preflight now converts through `OfflineRenderer._frames`, which raises `AudioError` (naming the track) when the scaled value is not finite or exceeds `MAX_FRAMES`, before rounding. Four regression cases (starts and durations from 1e305 to 1e308) check that `AudioError` is raised and the engine is never called.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2719 tests pass locally (Python 3.14, NumPy 2.4.3).
+
+**Open:** unchanged (no parser or scheduler, vibrato not rendered, reverb memory unmeasured, listening evaluations pending, `AudioBuffer`/`FormantProcessor` frame guard, hosted CI unconfirmed, README not updated, nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Re-verification - OfflineRenderer Numeric Guard
+
+**Date:** 2026-12-10
+**Scope:** Rechecked the extreme finite timeline finding against `OfflineRenderer._frames()`, `_check_timeline()`, the new regression cases, TDD 27.3, and the RTM update. Static review only; tests were not rerun.
+
+## Verification
+
+- The numeric overflow issue is resolved. `_frames()` checks the sample-rate-scaled value for finiteness and against `MAX_FRAMES` before calling the half-up rounding helper; an extreme finite start or duration therefore raises a track-contextual `AudioError` instead of leaking `OverflowError`.
+- Four regression cases cover extreme finite starts and durations and assert that the synthesis engine is not called. The aggregate timeline preflight still accounts for event end positions and reverb tails before synthesis.
+- RTM maps SRS-CORE-003 to TC-RENDER-001, 002 and 007 and marks it partial for in-memory rendering. The owner decision reports Ruff/format clean, Pyright with zero errors, and 2719 tests passing; I relied on that recorded evidence and did not rerun checks.
+
+## Recommendation
+
+The previous aggregate preflight, SRS-CORE-003 traceability, and extreme-value error findings are resolved. Final static verification of the offline renderer is complete for the reviewed contract. JSON/scheduler/public API work, vibrato, listening acceptance, reverb-memory measurement, and the separate AudioBuffer/FormantProcessor guard decision remain open as recorded by the owner.
 
 **Entry recorded by:** Grace.

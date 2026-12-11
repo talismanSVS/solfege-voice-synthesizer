@@ -1,10 +1,10 @@
 # Product Requirements Document (PRD) for Solfège Voice synthesizer
 
-**Document Version:** 1.0  
-**Status:** Draft  
-**Primary Implementation Language:** Python  
-**Product Type:** Digital Musical Voice Synthesis Platform  
-**Primary Output:** Sung Solfège syllables  
+**Document Version:** 1.0
+**Status:** Draft
+**Primary Implementation Language:** Python
+**Product Type:** Digital Musical Voice Synthesis Platform
+**Primary Output:** Sung Solfège syllables
 **Working Product Name:** Solfège Voice Synthesizer (SVS)
 
 **Revision History:** v1.0 – initial draft (date not recorded). v1.1 – 2026-12-05 – consistency revision (traceability, canonical definitions, real-time scope, missing values, editorial cleanup). Author: TBD.
@@ -303,8 +303,7 @@ These capabilities may be evaluated as future enhancements.
 
 The product concept is informed by the previously developed note-driven vocal synthesis guide and the supplied reference materials.
 
-The reference material describes a digital choir concept in which individual members have different vocal tonalities and can perform individually or as part of a larger ensemble. It also describes musical control through external MIDI devices and expressive controls associated with vocal sound, including vibrato, consonant, vowel, and reverb parameters.  
-The reference material also identifies multiple voice categories, including:
+The reference material describes a digital choir concept in which individual members have different vocal tonalities and can perform individually or as part of a larger ensemble. It also describes musical control through external MIDI devices and expressive controls associated with vocal sound, including vibrato, consonant, vowel, and reverb parameters.The reference material also identifies multiple voice categories, including:
 
 - Soprano.
 - Mezzo-soprano.
@@ -314,7 +313,7 @@ The reference material also identifies multiple voice categories, including:
 - Bass.
 - Contralto.
 
-These categories inform the requirement for configurable voice profiles rather than a single uniform synthesized voice.  
+These categories inform the requirement for configurable voice profiles rather than a single uniform synthesized voice.
 The SVS product shall use these concepts as architectural inspiration while implementing its own software-based synthesis pipeline.
 
 # 7. Target Users
@@ -466,6 +465,8 @@ Physical Hardware Production
 
 Embedded Device Firmware
 
+(A possible future SBC and embedded deployment is described in section 37.6; it is not in the MVP.)
+
 Mobile Application Development
 
 Graphical DAW
@@ -604,14 +605,14 @@ The MVP shall support Fixed Do mapping.
 Example:
 
 | Pitch Class | Solfège |
-|---|---|
-| C | Do |
-| D | Re |
-| E | Mi |
-| F | Fa |
-| G | Sol |
-| A | La |
-| B | Ti |
+| ----------- | -------- |
+| C           | Do       |
+| D           | Re       |
+| E           | Mi       |
+| F           | Fa       |
+| G           | Sol      |
+| A           | La       |
+| B           | Ti       |
 
 ## FR-004: Chromatic Mapping
 
@@ -1098,27 +1099,16 @@ The synthesis engine shall be modular.
 Recommended stages:
 
 1. Musical Event
-
 2. Solfège Selection
-
 3. Phonetic Decomposition
-
 4. Fundamental Pitch
-
 5. Harmonic Generation
-
 6. Vowel/Formant Processing
-
 7. Consonant Processing
-
 8. Envelope Processing
-
 9. Vibrato
-
 10. Effects
-
 11. Mixing
-
 12. Output
 
 No single module should be responsible for all stages.
@@ -1376,6 +1366,8 @@ octave
 
 ## SingingEvent
 
+*(Input shape. The internal model is defined in TDD section 11.5 and 16.1.1; adapters convert velocity by dividing by 127 and milliseconds by 1000.)*
+
 midi_note
 
 frequency
@@ -1472,15 +1464,15 @@ The project shall use:
 
 Initial targets:
 
-| Requirement | Target |
-|---|---|
-| Sample Rate | 44.1 kHz |
-| MVP Voice Count | 4 simultaneous voices minimum |
-| Primary Natural Solfège Syllables | 7 |
-| MIDI Input | Supported |
-| Offline WAV Rendering | Supported |
-| Real-Time Operation | Future, post-MVP. The MVP is offline WAV rendering. |
-| Solo Synthesis Latency Goal | Less than 50 ms where hardware and audio backend permit. Applies to future real-time operation; non-binding for the MVP. |
+| Requirement                        | Target                                                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Sample Rate                        | 44.1 kHz                                                                                                                 |
+| MVP Voice Count                    | 4 simultaneous voices minimum                                                                                            |
+| Primary Natural Solfège Syllables | 7                                                                                                                        |
+| MIDI Input                         | Supported                                                                                                                |
+| Offline WAV Rendering              | Supported                                                                                                                |
+| Real-Time Operation                | Future, post-MVP. The MVP is offline WAV rendering.                                                                      |
+| Solo Synthesis Latency Goal        | Less than 50 ms where hardware and audio backend permit. Applies to future real-time operation; non-binding for the MVP. |
 
 Performance targets shall be validated during implementation because actual latency depends on the operating system, audio hardware, buffer configuration, and selected DSP implementation.
 
@@ -1930,30 +1922,59 @@ Future product versions may include:
 - Mobile controller.
 - Visual composition editor.
 
+## 37.6 Single-Board Computer and Embedded Deployment
+
+A future version of SVS may run on low-cost single-board computers (SBCs) so that it can act as a small, headless singing-voice module. This is a Future, post-MVP enhancement; it is not part of Release 1.0, and no requirement here is approved.
+
+Candidate targets fall into two classes that need different work:
+
+| Class                          | Example targets                                      | Runs Python and NumPy?                                                                                          | Approach                                                                                                    |
+| ------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| A: Linux single-board computer | Raspberry Pi Zero 2 W, Radxa Zero 3W, MangoPi MQ-Pro | Expected, subject to per-board verification (the MQ-Pro is RISC-V, so prebuilt NumPy wheels may be unavailable) | Same SVS Python package, run headless with a deployment resource profile                                    |
+| B: Microcontroller             | Arduino Nano ESP32                                   | No (no Linux, no CPython or NumPy; memory is a small fraction of Class A)                                       | Separate firmware port (C/C++ or MicroPython) of a reduced DSP core, validated against the Python reference |
+
+Board specifications quoted in this project are indicative and shall be verified when the enhancement is specified.
+
+Intended capabilities (to be specified):
+
+- Headless operation through the CLI, with optional MIDI input (USB MIDI or a serial/DIN adapter) and audio output through a USB, I2S or on-board audio device, or WAV files.
+- Offline rendering on the device first. Real-time playback depends on the real-time scope in section 37.3 and on measured CPU headroom; the 50 ms latency goal stays non-binding.
+- A deployment resource profile that sets maximum sample rate, event length, polyphony and harmonic count for the device, so memory-limited boards are not exposed to desktop defaults.
+- Optional single-precision (float32) processing, with the double-precision implementation remaining the reference.
+- For Class B, a reduced feature set (for example monophonic output with fewer harmonics) rather than full parity.
+
+Constraints and risks:
+
+- The Arduino Nano ESP32 is not an SBC in the Linux sense. Supporting it is a separate firmware project, not a packaging step, and should begin with a feasibility study. Class A boards should be done first.
+- Desktop limits (192,000 Hz, 2^25 frames, about 270 MB per float64 array) are unsuitable for boards with 512 MB of RAM.
+- Physical hardware production, enclosures and consumer device certification remain out of scope (section 9.2).
+- Success criteria (supported boards, maximum polyphony, render-time ratio, audio-quality parity) are not yet defined.
+
 # 38. Requirements Summary
 
-| Category | Requirement |
-|---|---|
-| Language | Primarily Python |
-| Core Input | Musical notes |
-| Primary Mapping | Note to Solfège |
-| Primary Output | Synthesized vocal audio |
-| Natural Syllables | Do, Re, Mi, Fa, Sol, La, Ti |
-| Pitch | Frequency-driven |
-| Voice Profiles | Required |
-| MIDI | Required |
-| Solo | Required |
-| Choir | Required |
-| WAV | Required |
-| Composition Format | JSON |
-| Vibrato | Required |
-| Reverb | Required |
-| ADSR | Required |
-| Python API | Required |
-| CLI | Required |
-| REST API | Optional/Future |
-| Movable Do | Future |
-| Neural Synthesis | Future |
+| Category                  | Requirement                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| Language                  | Primarily Python                                                                     |
+| Core Input                | Musical notes                                                                        |
+| Primary Mapping           | Note to Solfège                                                                     |
+| Primary Output            | Synthesized vocal audio                                                              |
+| Natural Syllables         | Do, Re, Mi, Fa, Sol, La, Ti                                                          |
+| Pitch                     | Frequency-driven                                                                     |
+| Voice Profiles            | Required                                                                             |
+| MIDI                      | Required                                                                             |
+| Solo                      | Required                                                                             |
+| Choir                     | Required                                                                             |
+| WAV                       | Required                                                                             |
+| Composition Format        | JSON                                                                                 |
+| Vibrato                   | Required                                                                             |
+| Reverb                    | Required                                                                             |
+| ADSR                      | Required                                                                             |
+| Python API                | Required                                                                             |
+| CLI                       | Required                                                                             |
+| REST API                  | Optional/Future                                                                      |
+| Movable Do                | Future                                                                               |
+| Neural Synthesis          | Future                                                                               |
+| SBC / Embedded Deployment | Future (Class A Linux SBCs first; Class B microcontroller needs a feasibility study) |
 
 # 39. Glossary
 
@@ -2061,7 +2082,7 @@ Voice Mixing
 
 Audio Output
 
-The product requirements emphasize modularity so that the system can evolve from an initial deterministic DSP-based synthesizer into a more advanced real-time and potentially neural vocal synthesis platform. The architecture also supports individual voice identities and multi-voice ensemble performance, reflecting the core concepts in the supplied reference materials without requiring reproduction of their proprietary implementation.  
+The product requirements emphasize modularity so that the system can evolve from an initial deterministic DSP-based synthesizer into a more advanced real-time and potentially neural vocal synthesis platform. The architecture also supports individual voice identities and multi-voice ensemble performance, reflecting the core concepts in the supplied reference materials without requiring reproduction of their proprietary implementation.
 The recommended next document in the product-development lifecycle is a **Software Requirements Specification (SRS)**, followed by a **Software Architecture Document (SAD)** and a detailed **Technical Design Document (TDD)**.
 
 End of Document

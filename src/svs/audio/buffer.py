@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from svs.audio.limits import MAX_FRAMES, MAX_SAMPLE_RATE
 from svs.domain.errors import AudioError
 from svs.domain.numeric import short_repr
 
@@ -24,9 +25,14 @@ _VALID_CHANNELS = (1, 2)
 
 class AudioBuffer:
     def __init__(self, samples: Any, sample_rate: int, channels: int = 1) -> None:
-        if isinstance(sample_rate, bool) or not isinstance(sample_rate, int) or sample_rate <= 0:
+        if (
+            isinstance(sample_rate, bool)
+            or not isinstance(sample_rate, int)
+            or not 0 < sample_rate <= MAX_SAMPLE_RATE
+        ):
             raise AudioError(
-                f"Sample rate must be a positive integer, got {short_repr(sample_rate)}"
+                f"Sample rate must be an integer from 1 to {MAX_SAMPLE_RATE}, "
+                f"got {short_repr(sample_rate)}"
             )
         if (
             isinstance(channels, bool)
@@ -36,7 +42,12 @@ class AudioBuffer:
             raise AudioError(f"Channel count must be 1 or 2, got {short_repr(channels)}")
 
         try:
-            data = np.array(samples, dtype=np.float64, copy=True)
+            source = np.asarray(samples)  # no copy for arrays: the size is checked first
+            if source.ndim >= 1 and source.shape[0] > MAX_FRAMES:
+                raise AudioError(
+                    f"Audio buffer has {source.shape[0]} frames; the maximum is {MAX_FRAMES}"
+                )
+            data = np.array(source, dtype=np.float64, copy=True)
         except (TypeError, ValueError, OverflowError) as error:
             raise AudioError(f"Samples must be numeric: {error}") from error
 

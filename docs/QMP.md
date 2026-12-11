@@ -3064,6 +3064,18 @@ Quality additions:
 - CPU utilization.
 - MIDI timing.
 
+## SBC and Embedded Deployment
+
+Quality additions:
+
+- Per-board verification of supported Python and NumPy versions.
+- Resource-profile enforcement.
+- Float32 versus float64 tolerance.
+- Render-time and memory budgets.
+- Conformance to reference vectors from the Python implementation.
+- Thermal and sustained-load behavior.
+- Separate quality plan for any microcontroller firmware port.
+
 # 112. Final Quality Management Model
 
 The SVS quality model can be summarized as:

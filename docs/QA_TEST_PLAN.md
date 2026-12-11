@@ -198,7 +198,7 @@ The following components are included in the initial QA scope.
 | Composition Parser | JSON parsing and composition validation |
 | Composition Scheduler | Event timing, overlap, sequencing |
 | Offline Renderer | Complete composition rendering |
-| WAV Exporter | File generation, metadata, format validation |
+| WavOutputAdapter | File generation, metadata, format validation |
 | CLI | Command parsing, execution, validation, error reporting |
 | Configuration | Defaults, file configuration, environment overrides |
 | Logging and Exceptions | Diagnostic messages and controlled error handling |
@@ -328,7 +328,7 @@ Examples:
 - DSP processors → AudioBuffer
 - CompositionParser → CompositionScheduler
 - CompositionScheduler → OfflineRenderer
-- OfflineRenderer → WAVExporter
+- OfflineRenderer → WavOutputAdapter
 
 ### 5.1.3 System Testing
 
@@ -516,13 +516,13 @@ Recommended baseline audio settings:
 
 | Parameter | Baseline |
 |---|---|
-| Sample Rate | 44,100 Hz |
+| Sample Rate | 44,100 Hz (valid range 1 to 192,000 Hz; a higher value raises `AudioError`). Maximum event or buffer length: 2^25 (33,554,432) frames; a longer request is rejected before allocation (`InvalidDurationError` for generators, `AudioError` for `AudioBuffer` and `FormantProcessor`) |
 | Output Format | WAV |
 | Channels | Mono for individual voice tests; configurable for final output |
 | Bit Depth | Configurable; default 16-bit PCM |
 | Reference Tuning | A4 = 440 Hz |
 | Frequency Calculation | Equal-tempered MIDI frequency formula |
-| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz |
+| Floating-Point Tolerance | Formula comparisons: relative 1e-9. Formant peak location (a test-analysis tolerance for TC-FORM-001, not a filter-accuracy requirement): the response maximum within 8 percent of each configured formant, and a local maximum of the response. Synthesized audio samples (bounded by ±1): absolute 1e-9, because relative error is meaningless near zero crossings. Six-decimal reference values (e.g. 261.625565 Hz): absolute 1e-6 Hz. Rounded table values (section 8.1): absolute 5e-4 Hz. WAV export: round trip within 0.5 / full scale plus 1e-12 (16-bit and 24-bit codes round-trip exactly). Mixer: exact sums, gains and pan-law values absolute 1e-12; normalized peak equals 1.0 absolute 1e-9. Reverb: exact blend relations absolute 1e-12, wet peak equals input peak and time-shift equality absolute 1e-9, and decay time (T30 estimate from the impulse response) within 15 percent of the configured decay (a test-analysis tolerance, not a reverb-accuracy requirement). Breathiness: exact blend relations absolute 1e-12, noise peak equals input peak absolute 1e-9, and at least 99.9 percent of noise energy inside the aspiration band `[min(1000, high / 2), high]` Hz with `high = min(8000, sample_rate / 2)` |
 | Rendering Mode | Offline |
 | Sample Representation | Floating-point during internal processing |
 
@@ -1430,7 +1430,7 @@ Sol at 0.05 s; Do at 0.02 s; every syllable at 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 
 **Expected Results**
 
 - All values conform to documented parameter constraints.
-- Invalid profile configurations are rejected.
+- Invalid profile configurations are rejected, including a harmonic profile with no weight above zero (approved 2026-12-09).
 - Approved (Product Owner, 2026-12-08): non-finite numbers (NaN, infinity) are rejected in every numeric field, vibrato bounds are enforced even when vibrato is disabled, and a frequency-ordering violation names both frequency fields.
 
 ### TC-VOICE-005 — Verify Voice Range Acceptance
@@ -1633,7 +1633,7 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 | Priority | Critical |
 | Category | DSP |
 | Component | Oscillator |
-| Requirement(s) Covered | SRS-SYN-001, SRS-SYN-002 |
+| Requirement(s) Covered | SRS-SYN-001, SRS-SYN-002, SRS-SYN-005 |
 
 **Steps**
 
@@ -1644,8 +1644,12 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 **Expected Results**
 
 - The generated signal has the expected frequency within the configured analysis tolerance.
+- Samples match the sine formula for the configured frequency and initial phase, including the configured phase offset, within the absolute sample tolerance in section 7.3.
+- Frame count equals the duration times the sample rate rounded half up; a duration that yields zero frames, or exceeds the 600-second maximum, is rejected.
+- Identical inputs produce bit-identical output.
 - Samples are finite.
 - The output is non-empty.
+- Invalid frequency, duration, phase or sample rate, and a frequency at or above Nyquist, are rejected.
 
 ### TC-OSC-002 — Verify Oscillator Amplitude
 
@@ -1665,7 +1669,8 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 **Expected Results**
 
 - The amplitude is consistent with the configured value.
-- The output does not exceed the intended signal range.
+- The output does not exceed the configured amplitude, which must be within [0.0, 1.0]; out-of-range amplitudes are rejected.
+- Zero amplitude yields silence.
 
 ### TC-OSC-003 — Verify Harmonic Generation
 
@@ -1674,7 +1679,7 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 | Priority | Critical |
 | Category | DSP |
 | Component | HarmonicGenerator |
-| Requirement(s) Covered | SRS-SYN-001, SRS-SYN-002 |
+| Requirement(s) Covered | SRS-SYN-001, SRS-SYN-002, SRS-SYN-005 |
 
 **Steps**
 
@@ -1687,6 +1692,8 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 - The fundamental is present.
 - Configured harmonics are present at the expected multiples of the fundamental.
 - Harmonic amplitudes follow the configured harmonic profile.
+- Identical inputs produce bit-identical output.
+- An invalid harmonic profile (empty, negative, non-finite, non-numeric, or with no weight above zero) is rejected, as are invalid frequency, duration and sample rate.
 
 ### TC-OSC-004 — Verify Harmonic Amplitude Configuration
 
@@ -1706,6 +1713,8 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 **Expected Results**
 
 - Measured harmonic relationships are consistent with the configured profile within numerical tolerance.
+- Each partial's amplitude equals its weight divided by the sum of all profile weights; scaling the profile does not change the output; samples never exceed 1.0 in magnitude.
+- A zero weight removes that harmonic.
 
 ### TC-OSC-005 — Verify High-Frequency Harmonic Safety
 
@@ -1724,11 +1733,14 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 
 **Expected Results**
 
-- Harmonics above the representable frequency range are handled according to the synthesis design.
+- A harmonic is retained only when its frequency is below Nyquist (`n * f < sample_rate / 2`); harmonics at or above Nyquist are omitted, not aliased, and leave no aliased energy.
+- The level of the retained partials does not change when higher partials are omitted.
+- A fundamental at or above Nyquist is rejected.
 - No unintended invalid samples are generated.
-- Aliasing behavior is controlled by the selected implementation strategy.
 
 ## 11.3 Vocal Synthesis Engine
+
+*Interim scope (approved 2026-12-09). Where a case below lists SRS-SYN-003 or SRS-SYN-004 as "associated; interim, partial", the case is linked to that requirement but does not yet verify it: until formant processing and the ADSR envelope exist (Phase 4), TC-VOC-001 to TC-VOC-006 verify harmonic source generation only (TDD 16.1.1). They do not yet establish SRS-SYN-003 (voice-like timbre) or SRS-SYN-004 (sustained vowels); those are claimed as covered only after the formant and envelope integration tests (TC-FORM, TC-ADSR) pass. Velocity is a normalized value from 0.0 to 1.0, converted from MIDI before it reaches the engine, and is applied as a linear gain.*
 
 ### TC-VOC-001 — Synthesize a Single Solfège Note
 
@@ -1737,7 +1749,7 @@ Missing directory; malformed JSON; each required key removed; `name` in place of
 | Priority | Critical |
 | Category | Integration |
 | Component | VocalSynthesisEngine |
-| Requirement(s) Covered | SRS-SYN-003, SRS-SYN-004 |
+| Requirement(s) Covered | SRS-SYN-003 (associated; interim, partial), SRS-SYN-004 (associated; interim, partial) |
 
 **Test Data**
 
@@ -1772,7 +1784,7 @@ Expected Solfège: Do
 | Priority | Critical |
 | Category | System |
 | Component | VocalSynthesisEngine |
-| Requirement(s) Covered | SRS-SYN-003, SRS-SYN-004 |
+| Requirement(s) Covered | SRS-SYN-003 (associated; interim, partial), SRS-SYN-004 (associated; interim, partial) |
 
 **Steps**
 
@@ -1835,7 +1847,7 @@ Expected Solfège: Do
 | Priority | High |
 | Category | Functional |
 | Component | VocalSynthesisEngine |
-| Requirement(s) Covered | SRS-SYN-003, SRS-SYN-004 |
+| Requirement(s) Covered | SRS-SYN-003 (associated; interim, partial), SRS-SYN-004 (associated; interim, partial) |
 
 **Steps**
 
@@ -1845,7 +1857,7 @@ Expected Solfège: Do
 
 **Expected Results**
 
-- The generated durations reflect the requested values and envelope behavior.
+- The generated durations reflect the requested values. In the interim scope there is no envelope and no release tail, so each buffer lasts exactly the requested duration; this expectation is revisited when ADSR is implemented.
 - Any documented release-tail behavior is included consistently.
 
 ### TC-VOC-006 — Verify Invalid Synthesis Parameters
@@ -1867,7 +1879,7 @@ Expected Solfège: Do
 **Expected Results**
 
 - Invalid parameters are rejected.
-- Appropriate exceptions are raised.
+- Appropriate exceptions are raised: negative durations and out-of-range velocities are rejected when the event is created (`InvalidDurationError`, `ValidationError`); an invalid sample rate or a note at or above Nyquist raises `AudioError`; a wrong argument type or a voice that does not match the event raises `SynthesisError`; an unknown voice is rejected by the registry (`VoiceNotFoundError`).
 - No invalid audio buffer is returned.
 
 ## 11.4 Formant Processing
@@ -1890,8 +1902,10 @@ Expected Solfège: Do
 
 **Expected Results**
 
-- Each vowel uses its configured formant characteristics.
-- The output is finite and valid.
+- Each vowel uses its configured formant characteristics: the frequency response (measured from a unit impulse) has a local peak within the section 7.3 tolerance of each configured formant, taken from the voice profile and not from built-in defaults.
+- The cascade has unity peak gain, and the response falls away well above the formants.
+- The output is finite and valid, has the same length as the input, and is deterministic, linear, stateless, and independent of the source's fundamental pitch.
+- A formant at or above Nyquist is omitted; if F1 is at or above Nyquist the input is rejected.
 - The processor produces distinguishable configured responses.
 
 ### TC-FORM-002 — Verify Vowel Differentiation
@@ -1911,8 +1925,8 @@ Expected Solfège: Do
 
 **Expected Results**
 
-- The vowel configurations produce distinguishable spectral characteristics.
-- Listening evaluation can identify differences consistent with the selected vowel settings.
+- The vowel configurations produce distinguishable spectral characteristics (automated: pairwise spectral separation and the ordering of F1 and F2 across vowels).
+- Listening evaluation can identify differences consistent with the selected vowel settings. The listening evaluation is a separate manual acceptance activity: the automated spectral tests do not verify perceptual vowel quality, and this case is complete only when a listening evaluation has been performed and recorded.
 
 ### TC-FORM-003 — Verify Invalid Formant Configuration
 
@@ -1930,11 +1944,13 @@ Expected Solfège: Do
 
 **Expected Results**
 
-- Invalid configuration is detected.
+- Invalid configuration is detected: an unknown vowel (`ValidationError`), a missing or malformed formant entry for the selected vowel (`ConfigurationError`), a wrong profile type (`SynthesisError`), invalid samples or sample rate (`AudioError`). Only the selected vowel is validated; whole-profile validation belongs to the voice registry.
 - A controlled error or documented default behavior is applied.
 - The system does not produce corrupted output.
 
 ## 11.5 ADSR Envelope
+
+*Scope (approved 2026-12-09): TC-ADSR-001 to TC-ADSR-006 verify the standalone envelope control curve (TDD 19.4) only. They do not apply the envelope to synthesized audio and do not establish SRS-SYN-004 (sustained vowels); that requirement stays partial until the envelope is integrated into the synthesis engine and tested there. The curve is linear, the release is part of the total duration, overlong segments are scaled proportionally, and invalid ADSR values raise `ConfigurationError`.*
 
 ### TC-ADSR-001 — Verify Attack Phase
 
@@ -1955,6 +1971,7 @@ Expected Solfège: Do
 
 - Amplitude increases according to the configured attack behavior.
 - The attack phase does not introduce invalid values.
+- The attack starts at silence (or at full level for a zero attack) and is linear.
 
 ### TC-ADSR-002 — Verify Decay Phase
 
@@ -1974,7 +1991,7 @@ Expected Solfège: Do
 **Expected Results**
 
 - The envelope transitions through the decay phase.
-- Amplitude approaches the configured sustain level.
+- Amplitude approaches the configured sustain level, linearly.
 
 ### TC-ADSR-003 — Verify Sustain Level
 
@@ -2012,8 +2029,8 @@ Expected Solfège: Do
 
 **Expected Results**
 
-- The envelope decreases during release.
-- The signal reaches the defined completion state.
+- The envelope decreases during release, as the last `release_seconds` of the total duration.
+- The signal reaches the defined completion state: exactly 0.0 at the last sample.
 - No unintended abrupt discontinuity occurs.
 
 ### TC-ADSR-005 — Verify ADSR Boundary Values
@@ -2037,7 +2054,8 @@ Expected Solfège: Do
 **Expected Results**
 
 - Valid boundary configurations are handled according to specification.
-- Invalid values are rejected.
+- Invalid values are rejected (`ConfigurationError` for ADSR values; `InvalidDurationError` and `AudioError` for duration and sample rate).
+- Segments longer than the note are scaled proportionally, never rejected.
 - The envelope remains finite and stable.
 
 ### TC-ADSR-006 — Verify Envelope Lifecycle
@@ -2066,6 +2084,8 @@ Transitions occur in the expected order.
 
 ## 11.6 Vibrato
 
+*Scope (approved 2026-12-09): TC-VIB-001 to TC-VIB-005 verify the standalone frequency control curve (TDD 20.4) only. They do not establish audible vibrato: oscillator consumption of the curve and any listening evaluation are later integration and acceptance work, and SRS-EXP-002 stays partial until then. Invalid vibrato parameters raise `ConfigurationError`; a depth of 1 or more is invalid.*
+
 ### TC-VIB-001 — Verify Vibrato Disabled
 
 | Attribute | Value |
@@ -2083,7 +2103,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- No intentional vibrato modulation is applied.
+- No intentional vibrato modulation is applied: the curve is the constant base frequency, and invalid parameters are still rejected.
 - The output remains valid.
 
 ### TC-VIB-002 — Verify Vibrato Rate
@@ -2122,7 +2142,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Increased vibrato depth produces increased pitch modulation.
+- Increased vibrato depth produces increased pitch modulation; depth is a fraction of the base frequency, and the peak deviation equals the configured depth.
 - Zero depth produces no intentional pitch deviation.
 
 ### TC-VIB-004 — Verify Vibrato Delay
@@ -2142,8 +2162,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Vibrato is absent or reduced during the configured delay period.
-- Modulation begins according to the configured timing.
+- Vibrato is absent during the configured delay period: the curve equals the base frequency exactly.
+- Modulation then begins at phase zero at the configured delay, with no jump and no fade-in.
 
 ### TC-VIB-005 — Verify Invalid Vibrato Parameters
 
@@ -2156,10 +2176,12 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Invalid rate or depth settings are rejected or constrained according to the approved parameter specification.
+- Invalid rate (not finite and above 0, or at or above `sample_rate / 2`; a rate just below that limit is accepted with finite output), depth (outside 0 to below 1), delay, enabled-flag, base-frequency, duration and sample-rate values are rejected (`ConfigurationError` for the vibrato parameters, `InvalidNoteError`, `InvalidDurationError`, `AudioError`); a curve whose highest frequency reaches Nyquist is rejected.
 - No NaN or infinity values are introduced.
 
 ## 11.7 Breathiness
+
+*Scope (approved 2026-12-10): TC-BREATH-001 to TC-BREATH-004 verify the standalone processor (TDD 21.2) with signal measurements only. They do not establish that the result sounds natural: a listening evaluation is a separate manual step, and SRS-EXP-005 stays partial until the processor is integrated into the engine. An out-of-range amount or seed raises `ConfigurationError`.*
 
 ### TC-BREATH-001 — Verify Breathiness Disabled
 
@@ -2178,7 +2200,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- No intentional breath noise is introduced.
+- With an amount of 0 the output equals the input exactly, and no high-band noise is introduced.
+- The samples are still validated.
 
 ### TC-BREATH-002 — Verify Breathiness Blending
 
@@ -2197,9 +2220,10 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Controlled noise is blended into the signal.
-- The output remains finite and valid.
-- Breathiness changes according to the configured parameter.
+- Output equals `(1 - amount) * samples + amount * noise`, with the noise peak equal to the input peak, so the output peak never exceeds the input peak.
+- The noise lies in the aspiration band (at least 99.9 percent of its energy, section 7.3) and is not correlated with the signal.
+- The output remains finite and valid, including for very short inputs.
+- High-band energy rises with the configured amount; a silent input stays silent.
 
 ### TC-BREATH-003 — Verify Breathiness Boundary Values
 
@@ -2218,8 +2242,9 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Values within 0.0–1.0 are handled according to the specification.
-- Values outside the permitted range are rejected or normalized only where explicitly documented.
+- Amounts of 0.0 and 1.0, and values just inside them, are accepted.
+- A negative amount, an amount above 1.0, NaN, infinity, a string, `None` or a boolean raises `ConfigurationError`; values are never clamped.
+- Sample-rate, sample and frame-count limits raise `AudioError`.
 
 ### TC-BREATH-004 — Verify Deterministic Noise Generation
 
@@ -2238,11 +2263,14 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- The generated noise is reproducible when deterministic mode and a fixed seed are enabled.
+- The processor is deterministic by default: the same samples, amount, sample rate and seed always give identical output, across calls and instances (default seed 0).
+- Different seeds give different noise; a seed outside [0, 2^32) or a boolean raises `ConfigurationError`.
 
 # 12. Audio Effects and Mixing Test Case Suite
 
 ## 12.1 Audio Effects
+
+*Scope (approved 2026-12-10): TC-FX-001 to TC-FX-004 verify the standalone `ReverbEffect` and `EffectChain` (TDD 22.2) with signal measurements only. They do not establish that the reverb sounds natural: a listening evaluation is a separate manual step, and SRS-EXP-003 stays partial until the effects are integrated into the rendering pipeline. Invalid effect parameters raise `ConfigurationError` at construction.*
 
 ### TC-FX-001 — Verify Reverb Processing
 
@@ -2262,9 +2290,10 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Reverb is applied.
-- The output contains the expected configured reverberation behavior.
-- The signal remains valid.
+- Reverb is applied: a tail follows a burst and its energy decays over time.
+- The decay time, estimated from the impulse response (T30, section 7.3), is within 15 percent of the configured `decay_seconds`.
+- The output equals `(1 - amount) * dry + amount * wet`, never exceeds the input peak, is time-invariant, and is finite and valid, including for very short inputs and at 1 Hz to 192,000 Hz sample rates.
+- Processing is deterministic for a given seed, and FFT convolution keeps long inputs practical (bounded performance check).
 
 ### TC-FX-002 — Verify Reverb Disabled
 
@@ -2277,7 +2306,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- When disabled, the effect does not modify the signal beyond documented processing behavior.
+- With an amount of 0 the output equals the input exactly and no tail is added; the samples are still validated.
 
 ### TC-FX-003 — Verify Effect Parameter Validation
 
@@ -2290,8 +2319,9 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Invalid effect parameters are rejected.
-- Effects do not produce invalid or unstable sample values.
+- An amount outside [0, 1], a decay outside [0.1, 10.0] seconds, an invalid seed, NaN, infinity, a string, `None` or a boolean raises `ConfigurationError` at construction; values are never clamped.
+- Sample-rate, sample and frame-count limits raise `AudioError`.
+- Effects do not produce invalid or unstable sample values at the boundary values.
 
 ### TC-FX-004 — Verify Effect Processing Order
 
@@ -2310,10 +2340,12 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Effects are applied in the documented sequence.
-- Configuration changes are reflected in processing.
+- Effects are applied in the documented sequence (a clip then a gain differs from a gain then a clip), each receiving the previous output.
+- Configuration changes are reflected in processing; chains nest, an empty chain is a pass-through, and a non-effect member raises `ConfigurationError`.
 
 ## 12.2 Mixing
+
+*Scope (approved 2026-12-10): TC-MIX-001 to TC-MIX-007 verify the standalone `AudioMixer` (TDD 31.1) only, with signal measurements. A renderer, composition layer and WAV export are later integration work, so the requirements they cover stay partial. Invalid track parameters raise `ConfigurationError`; empty or invalid track lists and sample-rate mismatches raise `AudioError`.*
 
 ### TC-MIX-001 — Mix Two Sequential Notes
 
@@ -2332,8 +2364,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Both notes appear at the correct positions.
-- No unintended overlap or timing shift occurs.
+- Both notes appear at their positions (start rounded half up to a frame), with silence in any gap.
+- No unintended overlap or timing shift occurs, and the output ends with the last-ending track.
 
 ### TC-MIX-002 — Mix Two Simultaneous Notes
 
@@ -2352,7 +2384,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Both signals are represented in the output.
+- Both signals are summed and represented in the output (four or more voices are supported).
 - The output has valid timing and channel dimensions.
 - Clipping is controlled according to the mixer's design.
 
@@ -2373,8 +2405,9 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Each buffer begins at its configured position.
+- Each buffer begins at its configured position; track order does not move events.
 - Mixing does not unintentionally shift events.
+- A start beyond the 2^25-frame limit is rejected before allocation.
 
 ### TC-MIX-004 — Verify Clipping Detection
 
@@ -2393,9 +2426,9 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- The mixer follows the approved clipping prevention strategy.
-- Clipping is detected or controlled.
-- No unexpected distortion is introduced by uncontrolled overflow.
+- The mixer follows the approved clipping strategy: `normalize` (default) scales the whole mix so the peak is exactly 1.0 and never boosts a quiet mix; `hard_clip` clamps to [-1, 1]; `none` leaves headroom.
+- Clipping is detected (peak before protection, clipped flag, applied gain and clipped-sample count) and controlled.
+- No NaN or division by zero for silent or cancelling mixes, and an unknown strategy raises `ConfigurationError`.
 
 ### TC-MIX-005 — Verify Stereo Output
 
@@ -2414,9 +2447,9 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- The output has the configured channel count.
-- Left and right channel data are valid.
-- Channel mapping is preserved.
+- The output has the configured channel count (1 or 2; anything else raises `ConfigurationError`).
+- A mono track uses a constant-power pan, a stereo track a balance, and a stereo track in a mono mix is averaged; pan is ignored in a mono mix.
+- Left and right channel data are valid and channel mapping is preserved.
 
 ### TC-MIX-006 — Verify Empty Track Handling
 
@@ -2429,8 +2462,29 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Empty tracks are handled according to the composition and mixer contracts.
+- An empty track list, a non-list argument, a member that is not a track, and a sample-rate mismatch raise `AudioError`.
+- All-silent and one-frame tracks are valid.
 - The application does not crash or produce malformed output.
+
+### TC-MIX-007 — Verify Track Gain
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Functional |
+| Component | Mixer |
+| Requirement(s) Covered | SRS-AUDIO-006 |
+
+**Steps**
+
+- Mix tracks with different gain values.
+- Test the bounds 0 and 16 and values outside them.
+
+**Expected Results**
+
+- Each track is scaled by its own gain before summation (a gain of 0 silences it but still counts toward the output length).
+- A gain outside 0 to 16, NaN, infinity, a string or a boolean raises `ConfigurationError` and is never clamped.
+- A boosted mix is still protected by the configured clipping strategy.
 
 # 13. Composition and Rendering Test Case Suite
 
@@ -2671,6 +2725,8 @@ Transitions occur in the expected order.
 
 ## 13.3 Offline Rendering
 
+*Scope (approved 2026-12-10): TC-RENDER-001 to TC-RENDER-007 verify the `OfflineRenderer` on an in-memory `Composition` (TDD 27.3). JSON parsing and scheduling (TC-COMP, TC-SCHED) are separate work; vibrato is not rendered; signal tests are not listening acceptance. An empty composition raises `ValidationError`. Peak reverb memory for long compositions is unmeasured.*
+
 ### TC-RENDER-001 — Render Single-Track Composition
 
 | Attribute | Value |
@@ -2748,8 +2804,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Empty composition behavior follows the approved contract.
-- The renderer returns a documented error or valid empty result as specified.
+- A composition with no tracks or no events raises `ValidationError` (approved contract).
+- No output is returned.
 - No malformed WAV file is created.
 
 ### TC-RENDER-005 — Verify Repeated Rendering
@@ -2793,9 +2849,34 @@ Transitions occur in the expected order.
 - The failure is not silently ignored.
 - Diagnostic information identifies the affected track or voice.
 
+### TC-RENDER-007 — Render a Composition to a WAV File
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Integration |
+| Component | OfflineRenderer, WavOutputAdapter |
+| Requirement(s) Covered | SRS-API-004, SRS-AUDIO-002, SRS-REL-001 |
+
+**Steps**
+
+- Render a composition with `render_to_wav` at 16 and 24 bits, mono and stereo.
+- Read the file back with an independent reader.
+- Repeat the render and compare the bytes.
+- Submit invalid compositions, paths, bit depths and out-of-range masters.
+
+**Expected Results**
+
+- The file matches the rendered buffer and the requested format.
+- Identical inputs produce identical bytes.
+- An invalid bit depth is rejected before rendering.
+- A failed render or write leaves no new file and does not alter an existing file.
+
 # 14. WAV Export and CLI Test Case Suite
 
 ## 14.1 WAV Export
+
+*Scope (approved 2026-12-10): TC-WAV-001 to TC-WAV-007 verify the standalone `WavOutputAdapter` (TDD 32.3) only, with files read back by an independent reader. A renderer, CLI and `export_wav()` API are later integration work, so the requirements they complete stay partial. A bad bit depth raises `ConfigurationError`; invalid buffers, paths, out-of-range samples and file-system failures raise `AudioError`.*
 
 ### TC-WAV-001 — Export Valid WAV File
 
@@ -2815,9 +2896,9 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- A valid WAV file is created.
-- The file is readable.
-- Audio data matches the rendered buffer within encoding precision.
+- A valid plain-PCM WAV file is created (a `fmt ` and a `data` chunk, 44 bytes plus the sample data) and is readable by an independent reader.
+- Audio data matches the buffer within half a code step (0.5 / full scale); output is deterministic.
+- A file name must end in `.wav`; an existing file is replaced.
 
 ### TC-WAV-002 — Verify Sample Rate
 
@@ -2835,7 +2916,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- The file declares the configured sample rate.
+- The file declares the buffer's sample rate (checked from 100 Hz to 192,000 Hz).
 
 ### TC-WAV-003 — Verify Channel Count
 
@@ -2854,8 +2935,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- The channel count matches the configured output.
-- Audio data is correctly encoded for the selected channel configuration.
+- The channel count matches the buffer (mono or stereo).
+- Stereo samples are interleaved left then right and not swapped.
 
 ### TC-WAV-004 — Verify Output Duration
 
@@ -2874,7 +2955,7 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- File duration is consistent with the source buffer and encoding.
+- The frame count and duration equal the source buffer's.
 
 ### TC-WAV-005 — Verify Invalid Output Path
 
@@ -2892,7 +2973,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- A controlled AudioError or equivalent is raised.
+- A controlled `AudioError` is raised for a missing parent directory (not created), a directory, an empty or null-containing path, a non-path, a name not ending in `.wav`, a non-buffer, or samples above full scale; nothing is written.
+- A failure while writing or replacing leaves an existing file unchanged and no temporary file behind.
 - The application does not report success when the file was not written.
 
 ### TC-WAV-006 — Verify Export Does Not Corrupt Source Buffer
@@ -2912,7 +2994,29 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Export does not unexpectedly mutate the source AudioBuffer.
+- Export does not mutate the source `AudioBuffer`, including when the export fails; two exports of one buffer are byte-identical.
+
+### TC-WAV-007 — Verify Bit Depth
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Audio Format |
+| Component | WavOutputAdapter |
+| Requirement(s) Covered | SRS-AUDIO-002 |
+
+**Steps**
+
+- Export known sample values at 16-bit (the default) and 24-bit.
+- Inspect the header, the raw bytes and the decoded codes.
+- Request an unsupported bit depth.
+
+**Expected Results**
+
+- The header declares the configured bit depth; 16-bit is the default.
+- Values convert as `rint(x * (2^(bits - 1) - 1))` with half-to-even rounding; 1.0 and -1.0 map to the largest codes and the most negative code is never used.
+- Samples are little-endian (three bytes each at 24-bit), and exported codes round-trip exactly.
+- A depth other than 16 or 24, or a boolean, raises `ConfigurationError`.
 
 ## 14.2 Command-Line Interface
 
@@ -3831,11 +3935,11 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Vibrato | TC-VIB-001 to TC-VIB-005 | Rate, depth, delay |
 | Breathiness | TC-BREATH-001 to TC-BREATH-004 | Noise blending and determinism |
 | Effects | TC-FX-001 to TC-FX-004 | Reverb and processing order |
-| Mixing | TC-MIX-001 to TC-MIX-006 | Timing, polyphony, clipping |
+| Mixing | TC-MIX-001 to TC-MIX-007 | Timing, polyphony, clipping |
 | Composition | TC-COMP-001 to TC-COMP-006 | Parsing and validation |
 | Scheduling | TC-SCHED-001 to TC-SCHED-005 | Timing and overlap |
-| Offline Rendering | TC-RENDER-001 to TC-RENDER-006 | Single and multi-track rendering |
-| WAV Export | TC-WAV-001 to TC-WAV-006 | File validity and metadata |
+| Offline Rendering | TC-RENDER-001 to TC-RENDER-007 | Single and multi-track rendering, WAV rendering |
+| WAV Export | TC-WAV-001 to TC-WAV-007 | File validity and metadata |
 | CLI | TC-CLI-001 to TC-CLI-005 | Command execution |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
 | Error Handling | TC-ERR-001 to TC-ERR-007 | Exception behavior and recovery |
@@ -4323,6 +4427,20 @@ Future interface testing should include:
 - Accessibility.
 - Client/server compatibility.
 
+## 26.7 SBC and Embedded Deployment
+
+Future testing (no test cases are defined yet) should include:
+
+- Install and import checks on each supported board and operating system, with recorded Python and NumPy versions.
+- Resource-profile tests: limits lower than the canonical defaults are enforced, and a profile that raises them is rejected.
+- Reference-vector conformance: output on the board compared with the desktop reference within a defined tolerance (float32 mode needs its own tolerance).
+- Render-time and peak-memory measurements per board and per polyphony level.
+- Audio output checks for USB, I2S or on-board devices, including underrun detection if real-time playback is attempted.
+- For a microcontroller port (Arduino Nano ESP32): feasibility measurements first, then conformance to reference vectors for the reduced feature set.
+- Thermal and sustained-load behavior on boards without active cooling.
+
+Proposed test case IDs (reserved, not written): TC-EMB-001 to TC-EMB-006.
+
 # 27. Final QA Strategy
 
 The SVS QA strategy is based on a layered verification model in which musical correctness, phonetic correctness, signal integrity, and complete rendering behavior are independently tested and then validated together.
@@ -4370,11 +4488,11 @@ The following inventory provides a compact reference for the test cases defined 
 | Vibrato | TC-VIB-001–005 | Pitch modulation |
 | Breathiness | TC-BREATH-001–004 | Noise blending |
 | Effects | TC-FX-001–004 | Audio effects |
-| Mixing | TC-MIX-001–006 | Mixing and polyphony |
+| Mixing | TC-MIX-001–007 | Mixing and polyphony |
 | Composition | TC-COMP-001–006 | Composition parsing |
 | Scheduling | TC-SCHED-001–005 | Event timing |
-| Rendering | TC-RENDER-001–006 | Offline rendering |
-| WAV | TC-WAV-001–006 | Audio file export |
+| Rendering | TC-RENDER-001–007 | Offline rendering |
+| WAV | TC-WAV-001–007 | Audio file export |
 | CLI | TC-CLI-001–005 | Command-line workflows |
 | Configuration | TC-CONFIG-001–005 | Configuration handling |
 | Exceptions | TC-ERR-001–007 | Error handling |

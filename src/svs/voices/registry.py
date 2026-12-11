@@ -92,6 +92,8 @@ def _check_bounds(profile: VoiceProfile, file: str) -> None:
         raise _fail(file, "'harmonics' must not be empty")
     if any(weight < 0 for weight in profile.harmonic_profile):
         raise _fail(file, "'harmonics' values must be 0 or greater")
+    if not any(weight > 0 for weight in profile.harmonic_profile):
+        raise _fail(file, "'harmonics' must contain at least one value above 0")
 
     non_negative = {
         "adsr.attack_seconds": profile.attack_seconds,
@@ -108,6 +110,9 @@ def _check_bounds(profile: VoiceProfile, file: str) -> None:
         raise _fail(
             file, f"'vibrato.rate_hz' must be greater than 0, got {profile.vibrato_rate_hz!r}"
         )
+
+    if not profile.vibrato_depth < 1:
+        raise _fail(file, f"'vibrato.depth' must be less than 1, got {profile.vibrato_depth!r}")
 
     unit_range = {
         "adsr.sustain_level": profile.sustain_level,
