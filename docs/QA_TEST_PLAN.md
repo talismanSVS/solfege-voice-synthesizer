@@ -2895,11 +2895,125 @@ Transitions occur in the expected order.
 - An invalid bit depth is rejected before rendering.
 - A failed render or write leaves no new file and does not alter an existing file.
 
+## 13.4 Public API
+
+*Scope (approved 2026-12-11): TC-API-001 to TC-API-008 verify `svs.SolfegeVoiceSynthesizer` (TDD 34.1) as a facade over the parser, scheduler, renderer, registry and WAV adapter; output is compared with those components. Signal and WAV-determinism checks are not listening acceptance. The error guarantee covers ordinary Python inputs.*
+
+### TC-API-001 — Synthesize a Note
+
+| Attribute | Value |
+|---|---|
+| Priority | Critical |
+| Category | Integration |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-API-003 |
+
+**Expected Results**
+
+- A mono `AudioBuffer` at the configured sample rate is returned; pitch follows the note; velocity scales loudness; a reverb voice is longer by the decay time.
+- The range policy and seed apply, and the output equals the renderer's for the same one-event composition.
+- Invalid notes, durations, voices, velocities and seeds raise controlled errors.
+
+### TC-API-002 — List and Retrieve Voices
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Functional |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-API-002 |
+
+**Expected Results**
+
+- `list_voices` returns sorted ids; `get_voice` returns the registry's profile; an unknown or non-string id raises `VoiceNotFoundError`.
+
+### TC-API-003 — Validate Notes and Map Solfège
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Functional |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-FR-002, SRS-API-001 |
+
+**Expected Results**
+
+- `validate_note` returns the normalized note without a range check and raises `InvalidNoteError` otherwise; `map_solfege` returns the Fixed-Do syllable and raises `SolfegeMappingError` for accidentals.
+
+### TC-API-004 — Render a Composition
+
+| Attribute | Value |
+|---|---|
+| Priority | Critical |
+| Category | Integration |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-API-004 |
+
+**Expected Results**
+
+- The composition is scheduled and rendered, equal to the renderer's output; out-of-order events render as the ordered composition; channels, clipping and seed are passed through.
+- A non-composition, an empty composition and an unknown voice raise controlled errors.
+
+### TC-API-005 — Render a Composition File
+
+| Attribute | Value |
+|---|---|
+| Priority | Critical |
+| Category | Integration |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-API-004, SRS-COMP-001 |
+
+**Expected Results**
+
+- The baseline file renders, equal to parse then render; string and `Path` inputs agree; beat input matches the same piece in seconds.
+- A missing file, malformed JSON, an unknown voice or an invalid field raises a controlled error that names the problem.
+
+### TC-API-006 — Export WAV
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Integration |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-AUDIO-002, SRS-API-004 |
+
+**Expected Results**
+
+- A readable PCM file of the requested bit depth and channel count is written with deterministic bytes.
+- An invalid bit depth, buffer or path, or a buffer above full scale, raises a controlled error and writes nothing.
+
+### TC-API-007 — API Error Reporting
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Negative |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-API-005, SRS-ERR-001, SRS-ERR-003 |
+
+**Expected Results**
+
+- Every public method and option rejects wrong types and out-of-range values with an `SVSError` subclass (never a native exception) and a message that identifies the problem; the instance stays usable.
+
+### TC-API-008 — Public Surface and Construction
+
+| Attribute | Value |
+|---|---|
+| Priority | Critical |
+| Category | Functional |
+| Component | SolfegeVoiceSynthesizer, svs package |
+| Requirement(s) Covered | SRS-API-001, SRS-API-002, SRS-API-005 |
+
+**Expected Results**
+
+- `svs.__all__` is exactly the documented names; DSP classes are not exported.
+- The default voices are the shipped ones; outside a checkout a voices directory is required; invalid directories, sample rates and decay times raise controlled errors; voices are read once.
+
 # 14. WAV Export and CLI Test Case Suite
 
 ## 14.1 WAV Export
 
-*Scope (approved 2026-12-10): TC-WAV-001 to TC-WAV-007 verify the standalone `WavOutputAdapter` (TDD 32.3) only, with files read back by an independent reader. A renderer, CLI and `export_wav()` API are later integration work, so the requirements they complete stay partial. A bad bit depth raises `ConfigurationError`; invalid buffers, paths, out-of-range samples and file-system failures raise `AudioError`.*
+*Scope (approved 2026-12-10): TC-WAV-001 to TC-WAV-007 verify the standalone `WavOutputAdapter` (TDD 32.3) only, with files read back by an independent reader. Renderer and API integration is verified separately by TC-RENDER-007 (`render_to_wav`) and TC-API-006 (`export_wav()`); only the CLI integration is pending, so the requirements it completes stay partial. A bad bit depth raises `ConfigurationError`; invalid buffers, paths, out-of-range samples and file-system failures raise `AudioError`.*
 
 ### TC-WAV-001 — Export Valid WAV File
 
@@ -3962,6 +4076,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Composition | TC-COMP-001 to TC-COMP-007 | Parsing, validation and baseline integration |
 | Scheduling | TC-SCHED-001 to TC-SCHED-005 | Timing and overlap |
 | Offline Rendering | TC-RENDER-001 to TC-RENDER-007 | Single and multi-track rendering, WAV rendering |
+| Public API | TC-API-001 to TC-API-008 | Facade, errors and exports |
 | WAV Export | TC-WAV-001 to TC-WAV-007 | File validity and metadata |
 | CLI | TC-CLI-001 to TC-CLI-005 | Command execution |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
@@ -4515,6 +4630,7 @@ The following inventory provides a compact reference for the test cases defined 
 | Composition | TC-COMP-001–007 | Composition parsing |
 | Scheduling | TC-SCHED-001–005 | Event timing |
 | Rendering | TC-RENDER-001–007 | Offline rendering |
+| Public API | TC-API-001–008 | Python API |
 | WAV | TC-WAV-001–007 | Audio file export |
 | CLI | TC-CLI-001–005 | Command-line workflows |
 | Configuration | TC-CONFIG-001–005 | Configuration handling |

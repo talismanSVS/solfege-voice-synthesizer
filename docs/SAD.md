@@ -1634,6 +1634,8 @@ map_solfege()
 
 export_wav()
 
+The implemented facade is `svs.SolfegeVoiceSynthesizer` (TDD 34.1); the conceptual `load_voice` is `get_voice` and `render_sequence` is `render_composition`.
+
 # 26. CLI Architecture
 
 The CLI shall be a thin interface layer.

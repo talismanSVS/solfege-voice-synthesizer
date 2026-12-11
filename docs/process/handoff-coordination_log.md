@@ -1202,6 +1202,8 @@ The implementation and tests match the approved contract for ordinary vibrato ra
 
 **Entry recorded by:** Claude (Owner Decision).
 
+---
+
 # Grace Re-verification - VibratoProcessor Rate Bound
 
 **Date:** 2026-12-09
@@ -1287,6 +1289,8 @@ Accept these additions as planning-level future documentation. They do not confl
 Documentation only; no code or tests changed.
 
 **Entry recorded by:** Claude (Owner Decision).
+
+---
 
 # Grace Final Verification - SBC and Embedded Deployment Documentation
 
@@ -1951,5 +1955,134 @@ Final static verification of the parser and scheduler is positive; no blocking i
 **Evidence:** documentation change only; no code or tests changed (Ruff, Pyright and 3028 tests as recorded in the previous entry).
 
 **Open:** unchanged (no render-from-file API, CLI or packaging; measures and ticks unsupported; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; README not updated; nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Gayle Project Progress and Health Assessment
+
+**Date:** 2026-12-11
+**Role:** Gayle — Project Manager & Project Advisor
+**Scope:** Repository and documentation snapshot at `d083227` (`feat: add composition parsing and scheduling`), current working tree, README, RTM, CI configuration, team charter, and recent owner/review records. This is a read-only project assessment apart from this requested log entry. No tests or CI jobs were run.
+
+## Progress summary
+
+SVS has progressed from foundational domain and DSP work to a functioning **offline composition rendering core**. The repository contains note/frequency and Fixed-Do mapping, phonetic resolution, voice profiles and range policies, audio/event models, additive synthesis, formant/envelope/breathiness processing, vibrato curve generation, reverb, mixing, WAV writing, immutable composition models, strict JSON composition parsing, beat conversion and stable scheduling, and an `OfflineRenderer`. The parser/scheduler work is integrated with the renderer through a baseline composition test case. Four voice profile files are present.
+
+The latest committed change is `d083227`, which is also the current local `development` and `feat-publicAPI` tip. The recorded implementation evidence in the README and owner log is 3,028 passing tests on Python 3.14 with NumPy 2.4.3, Ruff lint/format clean and Pyright reporting zero errors. The CI workflow is configured to run lint, format, Pyright and tests on Ubuntu for Python 3.10 and 3.14. This assessment did not rerun any checks, and the handoff history says hosted CI confirmation is outstanding; the local evidence should therefore be read as owner-reported, not independently verified here.
+
+## Current work and delivery status
+
+- **Public API is the visible next development slice, but remains at test proposal.** `tests/unit/test_public_api.py` is currently untracked and marks itself RED; it says `svs.api`, package exports and an API QA section are not yet in place. No API implementation or CLI module is present under `src/svs`. The contract is detailed but still labels its decisions proposed and awaiting Product Owner approval. It should not be reported as implemented or accepted.
+- **The end-to-end core is useful but not yet the specified MVP product.** The renderer can produce an in-memory composition buffer and `render_to_wav` can export a rendered composition, while parser and scheduler feed the renderer. However, there is no supported public facade, CLI, installable package metadata or declared runtime dependency set. A user-facing/API-and-command workflow is therefore not complete.
+- **Audio quality and product acceptance remain open.** Vibrato is a standalone frequency curve not consumed by an oscillator. The signal-based tests do not establish that formants, breathiness, reverb, vibrato or stereo placement sound acceptable. The recorded reverb memory estimate at maximum workloads is material (about 1.5–2 GB peak) and has not been measured. No listening sign-off is recorded.
+- **Some product scope remains deliberately future or undefined.** Real-time playback, device MIDI, measures/ticks, movable/chromatic mapping beyond the fixed-do baseline, ensemble humanization and future SBC/embedded support are not current MVP deliveries. SBC/embedded documentation labels that work future and unapproved.
+
+## Project health and risks
+
+The project is in a strong implementation position for the offline synthesis engine and has substantial automated coverage. The primary delivery risk is the gap between that core and a consumable MVP: API, CLI, packaging/runtime dependency declaration, and listening acceptance are still absent. A second risk is that the requirements traceability matrix is not a reliable single source of delivery status yet. For example, it marks SRS-API-002 and SRS-API-005 Covered even though the facade is absent, and marks CLI requirements Covered despite no CLI implementation. In the other direction, some rows still describe capabilities as unintegrated although the offline renderer now applies envelope, formant, breathiness and reverb processing. These inconsistencies can misstate both progress and remaining work.
+
+README status text also needs reconciliation: it describes several processors, mixer and WAV output as not integrated, then later describes the renderer integrating them. Its current 3,028-test count is an owner-reported baseline and predates the untracked public-API test file; do not present it as the current result of that new work.
+
+## Recommended priorities for Tim and Grace
+
+1. Review the proposed public API contract and its decisions against the approved PRD/SRS/TDD, then have the Product Owner accept or revise scope before the API test suite becomes an implementation gate.
+2. Complete and verify the API slice, then decide/plan CLI and packaging as explicit MVP work. Update the RTM as each capability gains implementation and test evidence; do not equate a planned QA case with a delivered capability.
+3. Reconcile the RTM and README with the current renderer implementation and actual API/CLI state. Preserve `Partial` for genuine integration, listening, or user-facing gaps and remove `Covered` claims that only have test plans or lower-level component coverage.
+4. Schedule listening acceptance and a measured reverb memory assessment before claiming product/audio acceptance. Keep real-time, MIDI-device and embedded work outside the MVP unless scope is explicitly changed.
+5. Confirm hosted CI on both configured Python versions and refresh the total test count after the public API work lands.
+
+## Overall assessment
+
+**Status: core implementation substantially advanced; MVP delivery remains in progress.** The repository has a broad, tested offline audio pipeline and composition path, but the key user-facing interfaces and packaging are not implemented, and subjective audio acceptance is outstanding. The most useful management action is to focus the next milestone on the public API and executable delivery path while bringing the status documents back into line with actual code and evidence. These are advisory priorities, not engineering assignments or Product Owner decisions.
+
+**Evidence caveat:** Working tree status showed only the new `tests/unit/test_public_api.py` as untracked at assessment time; current branch tip was `d083227`. CI/test claims above come from repository records and were not independently re-run.
+
+**Entry recorded by:** Gayle.
+
+---
+
+# Grace Review - Public API Tests
+
+**Date:** 2026-12-11
+**Scope:** Static review of the proposed `tests/unit/test_public_api.py` against the existing renderer, scheduler, parser, registry and WAV writer, plus SRS-API-001 to 005 and the API design in TDD 34 and TSD 38. No tests were run.
+
+## Review
+
+The proposal gives the API a useful, testable facade shape: voice discovery and lookup, note validation and Fixed-Do mapping, single-note synthesis, composition/file rendering, and WAV export. It generally reuses existing components rather than specifying new synthesis behavior. The cases cover output types, determinism, validation, voice range policy, scheduling, beat input, WAV properties, and exception families, including a public-name end-to-end flow.
+
+The suite is **not executable evidence yet**. The file marks itself RED; `src/svs/api.py` is absent and `src/svs/__init__.py` currently exports no facade or public symbols. The API cases also have no corresponding QA section or approved TC-API-001 to 008 definitions in `docs/QA_TEST_PLAN.md`.
+
+## Findings and recommendations
+
+- **Approve the API decisions before implementation.** The tests define material observable choices: one facade and exact exports; mapping `load_voice` to `get_voice` and `render_sequence` to `render_composition`; inclusion of `map_solfege`; registry snapshot behavior; repository-local default voice path; how `synthesize_note` routes through the renderer (including range policy and reverb tail); implicit scheduling for composition rendering; no combined render-and-write method; and the all-public-errors-in-the-`SVSError`-tree rule. Record Product Owner decisions in TDD and QA before treating these assertions as acceptance criteria.
+- **Resolve naming and requirement traceability.** SRS-API-001 lists `render_sequence` and `load_voice`, while TDD 34/TSD 38 use `render_composition` and `get_voice`; SAD also includes `map_solfege`. Decide whether the facade is a thin one-name mapping or must preserve SRS names, then align SRS/TDD/TSD/SAD/QA/RTM. Add QA cases for the proposed TC-API-001 to 008 and map them to the API requirement rows. Avoid counting registry/renderer tests as proof of a public API that does not yet exist.
+- **Make the default voice-location contract compatible with distribution.** The proposed default points into the repository's `config/voices`, while the package has no build metadata or package-resource strategy. This works in a checkout but is not a portable installed-package default. Either make the API require an explicit voice directory until packaging is approved, or define and test how voice profiles are included and found in an installed distribution. Keep the default-path test scoped to the chosen distribution contract.
+- **Bound the universal error promise.** DECISION 7 says every invalid public argument must avoid native exceptions. The cases cover many ordinary wrong types, but not every parameter for every method (for example invalid `seed`/`clipping` on `render_file`, and invalid `seed` on `render_composition`). Add parameterized coverage for each public option and clarify that the guarantee covers supported ordinary Python inputs; arbitrary user objects whose conversion hooks raise are not under API control. Continue asserting errors are `SVSError` subclasses and messages identify the relevant argument.
+- **Keep API-level scope separated from lower-level acceptance.** The equality checks against `OfflineRenderer`, `CompositionParser`, `CompositionScheduler` and `WavOutputAdapter` are good delegation checks. They do not replace those components' focused tests or manual audio-quality acceptance. The velocity/pitch signal checks and deterministic WAV test are useful, but should not be presented as listening sign-off.
+- **Confirm exported surface and compatibility policy.** The exact `__all__` assertion is a strong public contract and makes every future export a compatibility decision. Approve that intentionally; ensure the exported exception list is complete for supported API failures and document how API additions/deprecations are managed.
+
+## Recommendation
+
+Accept this as a strong draft test contract, pending Product Owner approval and cross-document alignment. Add the API requirements and TC-API cases to QA/RTM, resolve the method-name and default-resource decisions, and fill the parameter-validation gaps before implementation starts. Keep the suite RED until `svs.api` and package exports exist and a focused test run passes. No runtime verification or test execution was performed for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Public API
+
+**Date:** 2026-12-11
+**Decision:** The Product Owner approved all six recommendations from Grace's public API test review: approve DECISIONS 1 to 8 and record them in TDD and QA; map `load_voice` to `get_voice` and `render_sequence` to `render_composition` (no duplicate methods) and add TC-API-001 to 008 with RTM rows; keep the repository `config/voices` default as an interim for source checkouts, with a `ConfigurationError` asking for a directory elsewhere; bound the error guarantee to ordinary Python inputs and cover every option; keep delegation checks separate from listening acceptance; approve the exact `svs.__all__` with an additions-compatible, removals-need-approval policy. Gayle's RTM point is handled for the API rows now; the CLI and other stale rows are a separate reconciliation pass.
+
+**Implementation:** `src/svs/api.py` (`SolfegeVoiceSynthesizer`: `list_voices`, `get_voice`, `validate_note`, `map_solfege`, `synthesize_note`, `render_composition`, `render_file`, `export_wav`; `DEFAULT_VOICES_DIRECTORY`) and `src/svs/__init__.py` (the exports).
+
+**Tests (Colin):** `tests/unit/test_public_api.py` changed from RED to GREEN (257 tests). Added per Grace: seed, channels and clipping coverage for `render_composition` and `render_file`, a bit-depth leak check, the no-checkout default-path error, and header notes on the error guarantee, the export policy and the delegation scope.
+
+**Docs (Chuck):** TDD 34.1 (the approved rules), SRS-API-001 and SAD 25 name-mapping sentences, QA 13.4 (TC-API-001 to 008, scope note, scope tables), RTM (TC-API map and API traceability table). RTM statuses: SRS-API-001, 003 and 004 changed to Covered (SRS-API-001 and 003 from GAP, SRS-API-004 from Partial); SRS-API-002 and 005 keep Covered, now backed by TC-API cases; SRS-AUDIO-002 stays Partial (CLI pending).
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 3285 tests pass locally (Python 3.14, NumPy 2.4.3). The suite was first validated against a scratch stub (235 pass), then against the implementation, then extended (257).
+
+**Observation for Grace and Tim (no change made):** `OfflineRenderer.render` validates `channels` and `clipping` only in the final mixer stage, after all synthesis. An invalid value (or an unknown voice, which is checked first) is therefore reported only after a full render. This is a correctness-preserving ordering but wastes work on long compositions; a cheap up-front check in the renderer would fix it. It is a change to a verified component, so it is left for a decision.
+
+**Open:** the CLI and packaging; the stale CLI and other "Covered" RTM rows and the README status text (a separate reconciliation pass); late `channels`/`clipping` validation; vibrato not rendered; peak reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame-guard decision; hosted CI unconfirmed; README not updated for the API; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Public API
+
+**Date:** 2026-12-11
+**Scope:** Static verification of `src/svs/api.py`, `src/svs/__init__.py`, `tests/unit/test_public_api.py`, approved TDD 34.1, QA TC-API-001 to 008, and API RTM rows. Related WAV/export traceability was also checked. Tests were not rerun.
+
+## Verification
+
+- The facade implements the approved operations and delegates to the existing voice registry, note parser, Fixed-Do mapper, composition parser/scheduler, offline renderer and WAV adapter. Composition rendering schedules before rendering; file rendering parses and then uses the same path. The source-checkout default voice path and controlled error when it is unavailable match the approved interim distribution contract.
+- `svs.__init__` exports the approved `SolfegeVoiceSynthesizer`, models, buffer and exception set. Static inspection found the implementation consistent with the approved ordinary-input error boundary and no duplicate `load_voice` or `render_sequence` aliases.
+- The earlier review findings are addressed: decisions are recorded in TDD 34.1; the API methods are aligned across the SRS/design docs; QA defines TC-API-001 to 008; RTM maps those cases; error-option tests now cover seed, channels, clipping and bit depth; and exact exports have an additions-compatible/removals-approved policy. The owner decision reports 257 public API tests and 3,285 total tests passing, Ruff/format clean and Pyright with zero errors on Python 3.14 / NumPy 2.4.3. I relied on that recorded evidence and did not rerun checks.
+
+## Remaining documentation finding
+
+QA section 14.1 still says renderer and `export_wav()` API integration are later work and that these requirements remain partial pending those integrations. That statement is stale: `OfflineRenderer.render_to_wav` and `SolfegeVoiceSynthesizer.export_wav` are implemented and separately covered by TC-RENDER-007 and TC-API-006. Keep TC-WAV-001 to 007 scoped to the standalone adapter, but revise the note to point to those integration tests and leave only the CLI integration pending. Reconcile adjacent RTM descriptions for output channels, clipping and stereo placement where they still say renderer/WAV integration is pending; listening acceptance may remain partial.
+
+## Recommendation
+
+Final static verification of the public API is positive for the approved contract; no blocking implementation or test gap was found in the reviewed API suite. The outstanding follow-up is documentation-only: correct the stale WAV scope and related RTM status descriptions. CLI, packaging, hosted CI confirmation and listening acceptance remain open at project level. No tests were run for this verification.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Public API Final Verification Fix
+
+**Date:** 2026-12-11
+
+**Grace's finding fixed (documentation only):** QA 14.1 no longer says renderer and `export_wav()` integration is later work; it now points to TC-RENDER-007 and TC-API-006 and leaves only the CLI pending, with TC-WAV-001 to 007 still scoped to the standalone adapter. Adjacent RTM rows reconciled: SRS-CORE-001 and SRS-CORE-003 (the render-from-file API is no longer pending; TC-API-005 added), SRS-AUDIO-003, SRS-AUDIO-004 and SRS-AUDIO-005 (renderer, WAV and API integration cited; CLI option pending), SRS-CHOIR-004 (voice pan applied in the renderer, TC-RENDER-003 added; listening evaluation pending). All stay Partial.
+
+**Evidence:** documentation change only; no code or tests changed (Ruff, Pyright and 3285 tests as recorded in the previous entry).
+
+**Open:** unchanged (the CLI and packaging; the wider RTM and README reconciliation pass, including the CLI "Covered" rows; late `channels`/`clipping` validation; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; README not updated for the API; nothing committed).
 
 **Entry recorded by:** Claude (Owner Decision).
