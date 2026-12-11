@@ -2086,3 +2086,176 @@ Final static verification of the public API is positive for the approved contrac
 **Open:** unchanged (the CLI and packaging; the wider RTM and README reconciliation pass, including the CLI "Covered" rows; late `channels`/`clipping` validation; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; README not updated for the API; nothing committed).
 
 **Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - CLI Tests
+
+**Date:** 2026-12-11
+**Scope:** Static review of the proposed `tests/unit/test_cli.py` against TDD 35, TSD 39, SAD 26, SRS-CLI-001 to 004, the existing Python API, and QA TC-CLI-001 to 005. Tests were not run.
+
+## Review
+
+The proposed suite describes a practical thin CLI over the public API: `sing`, `render`, `validate` and `voices`. It covers WAV metadata and parity with the API, command options, deterministic output, beat-based input, voice validation, no-synthesis validation, safe handling of output files, malformed and missing inputs, usage/help behavior, stdout/stderr, exit codes, repeated calls, and process behavior through `python -m svs`. This is a useful draft contract and includes meaningful integration coverage.
+
+The suite is **not executable yet**. The header marks it RED; neither `src/svs/cli.py` nor `src/svs/__main__.py` exists. The current QA plan describes TC-CLI-001 to 005 but does not yet define the proposed TC-CLI-006 (exit codes and streams) or TC-CLI-007 (module entry point).
+
+## Findings and recommendations
+
+- **Approve the observable CLI contract before implementation.** The tests add significant behavior beyond the general design: `main(argv)` returns 0/1/2/3 and never calls `sys.exit`; no packaged `svs` command yet; only `python -m svs` is supported; option abbreviations and positional composition paths are rejected; API/domain errors are one-line `error:` messages on stderr while usage errors use code 2 and internal errors code 3; exact success output formats; `validate` checks voice existence and Fixed-Do mapping but not ranges or render-time limits; and failed commands preserve existing output files. Record these choices in TDD and QA with Product Owner approval.
+- **Reconcile command examples and interface requirements.** SRS and TSD examples use `svs ...`, while the proposal treats that syntax as shorthand for `python -m svs` because a console script requires packaging. Clarify this in authoritative docs so users are not told to run a command that is not installed. Keep packaging and the console entry point an explicit later decision.
+- **Add all proposed cases to QA and map the requirements.** Expand QA 14.2 with TC-CLI-006/007 and the approved exit-stream, module-execution, output-safety and validation-only expectations. Map the new cases and implementation evidence in RTM. Current RTM rows list SRS-CLI-001 to 004 as Covered even though there is no CLI code and the test file is RED; downgrade them to GAP/Partial until implementation and focused tests pass. The same applies to SRS-COMP-006/CLI validation coverage and SRS-AUDIO-002/CLI WAV integration.
+- **Preserve the API boundary and clarify validation semantics.** The tests correctly check that validation does not synthesize and intentionally leaves range checks to rendering. Document that `validate` checks parser schema, known voice IDs and Fixed-Do mappability, and does not guarantee the composition will render (for example, range or timeline checks can still fail later). Ensure command options are forwarded to the API rather than duplicating domain validation.
+- **Tighten negative-path coverage and semantics.** The suite covers many malformed numbers and failures, but specify whether syntactically valid yet out-of-range settings (sample rate, bit depth, channels, velocity, seed) are domain errors with exit code 1 while malformed numeric syntax is a usage error with code 2. Add file-preservation coverage for a write-stage failure as well as render failure, unless the WAV adapter's atomic-write regression is explicitly accepted as sufficient delegation coverage. Define the guarantee for ordinary exceptions while avoiding an unbounded promise to suppress process-level interrupts such as `KeyboardInterrupt`.
+
+## Recommendation
+
+Accept the CLI suite as a strong proposed contract, pending Product Owner approval and alignment with QA/TDD/TSD/RTM. Keep the tests RED until the CLI module and module entry point are implemented and focused tests pass. Do not report CLI requirements as covered based on proposed tests. No test execution or runtime verification was performed for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - CLI
+
+**Date:** 2026-12-11
+**Decision:** The Product Owner approved all five recommendations from Grace's CLI test review: approve the observable contract (DECISIONS 1 to 7: `main(argv)` returns the exit code, `python -m svs` only, named options with `--input`, no abbreviations, exit codes 0/1/2/3, one-line `error:` messages, the output formats, the `validate` scope, file safety) and record it in TDD and QA; reconcile `svs ...` as shorthand for `python -m svs` until packaging is approved; add TC-CLI-006 and 007 and map the RTM on evidence; document the `validate` semantics and forward options to the API; and tighten the negative paths (syntax errors are exit 2, well-formed out-of-range values are exit 1, a write-stage failure test, and no promise to catch `KeyboardInterrupt`).
+
+**Implementation:** `src/svs/cli.py` (`main`, `build_parser`; commands `sing`, `render`, `validate`, `voices`) and `src/svs/__main__.py`. The CLI uses only `SolfegeVoiceSynthesizer` and `CompositionParser` (for `validate`).
+
+**Tests (Colin):** `tests/unit/test_cli.py` changed from RED to GREEN (102 tests, including 4 that run `python -m svs` in a subprocess). Added per Grace: a write-failure case for `sing` (existing file and no temporary file preserved) and for `render` (no file created), a `KeyboardInterrupt` pass-through test, a syntax-versus-value exit-code test, and header notes on argument semantics and the `validate` limit.
+
+**Docs (Chuck):** TDD 35.2, a shorthand note in TSD 39, SRS-CLI and SAD 26, QA 14.2 (scope note, TC-CLI-006 and 007, scope tables), RTM (CLI traceability rows). RTM statuses: SRS-CLI-002, 003 and 004 Covered with their evidence; SRS-CLI-001 changed from Covered to Partial (module entry only, no installed command); SRS-COMP-006 changed from Partial to Covered (with the render-time range note); SRS-AUDIO-002, 003, 004 and 005 changed from Partial to Covered now that the CLI options exist (format, sample rate, channels, clipping); SRS-AUDIO-006 (gain) unchanged.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 3387 tests pass locally (Python 3.14, NumPy 2.4.3). The suite was first validated against a scratch stub (95 pass), then against the implementation, then extended (102).
+
+**For Grace and Tim (no change made):** (1) `sing` errors from the API carry the internal prefix `track 'note', event 0:`, which is accurate but not helpful to CLI users; stripping it is an API change. (2) `OfflineRenderer.render` validates `channels` and `clipping` only in the final mixer stage, so `render --channels 3` fails after a full render. (3) The AUDIO-002 to 005 promotion rests on format and signal tests, not listening acceptance; Grace should confirm that reading of those requirements.
+
+**Open:** packaging and an installed `svs` command; the wider RTM and README reconciliation pass; README not updated for the CLI; vibrato not rendered; peak reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame-guard decision; hosted CI unconfirmed; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - CLI Implementation
+
+**Date:** 2026-12-11
+**Scope:** Static review of `src/svs/cli.py`, `src/svs/__main__.py`, `tests/unit/test_cli.py`, approved TDD 35.2, QA TC-CLI-001 to 007, SRS-CLI-001 to 004, and relevant RTM rows. Tests were not rerun.
+
+## Review
+
+The implementation follows the approved thin-layer design. The four commands delegate to `SolfegeVoiceSynthesizer` and `CompositionParser`; the module entry point calls `main`; `argparse` abbreviations are disabled; syntax errors, SVS errors and unexpected exceptions map to the agreed exit codes and streams; and process-level interrupts are allowed through. `validate` checks the parser schema, voice IDs and Fixed-Do mapping without synthesis. Rendering completes before export, and the WAV adapter's atomic write behavior is exercised through CLI write-failure tests.
+
+The tests now cover both `main(argv)` and subprocess execution through `python -m svs`, plus the cases added from the prior review. The owner decision reports 102 CLI tests and 3,387 total tests passing, Ruff/format clean and Pyright with zero errors on Python 3.14 / NumPy 2.4.3. I relied on those recorded checks and did not rerun them.
+
+## Findings and recommendations
+
+- **Core CLI verification is positive.** The implementation and current TDD/QA contract align on commands, output behavior, option forwarding, validation-only scope, no-traceback handling, error-versus-usage exit codes, write safety and the `python -m svs` invocation. No blocking correctness issue was found in this static review. SRS-CLI-001 appropriately remains Partial because there is no installed console command until packaging is approved; SRS-CLI-002 to 004 have direct command coverage.
+- **The RTM still describes the CLI as pending in two core requirement notes.** SRS-CORE-001 and SRS-CORE-003 say the CLI is pending, although TDD 35.2, TC-CLI-001 to 007 and the implementation now include it. Update those notes to say the module CLI is integrated, while keeping the requirements Partial for the uninstalled console script (if required by the accepted scope), vibrato and listening acceptance. Do not imply packaging is complete.
+- **Strengthen the clipping option assertion.** `test_cli_002_the_seed_and_clipping_options_are_applied` confirms that seeded WAV files differ and that the `hard_clip` command exits successfully, but does not inspect the `hard_clip` file or compare it with the API result. Add a measurable assertion that hard clipping bounds samples to full scale or that the output matches the equivalent API-rendered/exported file. The implementation forwards `args.clipping` correctly, so this is a coverage improvement rather than a found code defect.
+- **Keep the late render-option validation as a non-blocking efficiency concern.** The CLI forwards channel and clipping values to the API as designed. The renderer validates these options at its final mix stage, so a syntactically valid but invalid channel/clipping value can fail after synthesis work. This is correctness-preserving and was already recorded as an owner observation; consider preflight validation only if the owner chooses to optimize this path.
+- **Do not overstate coverage from tests alone.** The current matrix reasonably keeps SRS-CLI-001 partial for lack of an installed command. Audio export/sample rate/channels/clipping are covered at the CLI/API/component contract level; these signal/file assertions do not constitute listening acceptance. Keep listening status separate.
+
+## Recommendation
+
+Accept the CLI implementation against the approved module-based CLI contract, subject to the RTM wording correction and the focused hard-clipping assertion. Packaging and an installed `svs` console command remain out of scope until approved; hosted CI confirmation and the project-level listening evaluations also remain open. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - CLI Implementation Review Fixes
+
+**Date:** 2026-12-11
+
+**Grace's findings fixed:**
+- **RTM wording:** SRS-CORE-001 and SRS-CORE-003 no longer say the CLI is pending. Both now cite TC-CLI-002 and say the `python -m svs` CLI is integrated and tested end to end; they stay Partial for vibrato (SRS-CORE-001), listening acceptance and the uninstalled console command (packaging is not claimed).
+- **Clipping coverage:** the previous test only checked a successful exit. New `test_cli_002_the_clipping_option_is_applied_to_a_loud_composition` renders a twelve-track loud composition with `--clipping hard_clip`, compares the file byte for byte with the API's `hard_clip` export, checks that it differs from the default `normalize` output, and reads the WAV back to confirm samples reach full scale (32767).
+
+**Not changed (Grace marked non-blocking):** late `channels` and `clipping` validation in the renderer, left for the Product Owner to decide.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 3388 tests pass locally (103 CLI tests; Python 3.14, NumPy 2.4.3).
+
+**Open:** unchanged (packaging and an installed `svs` command; the wider RTM and README reconciliation pass; README not updated for the CLI; late render-option validation; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Owner Decision - Reconciliation Pass
+
+**Date:** 2026-12-11
+
+**Scope:** documentation only (RTM, QA plan, TDD, README). No source or test changes.
+
+**Method:** an audit script compared every RTM requirement row with the TC ids referenced in test files and defined in the QA plan. All cited TC ids exist in the QA plan. 27 rows marked Covered cite cases that no test references.
+
+**Status changes (judgment calls for Grace and the Product Owner to check):**
+- **Covered, annotated "dedicated case not yet written":** SRS-SOL-004, SRS-VOICE-004, SRS-API-005, SRS-ERR-001, SRS-ERR-004, SRS-REL-001, SRS-REL-002, SRS-REL-003. Implemented tests assert the behavior in other suites.
+- **SRS-SEC-002:** re-mapped to TC-COMP-002, TC-COMP-003, TC-API-007, TC-CLI-005 and TC-CLI-006; stays Covered.
+- **Covered to GAP (logging is not implemented):** SRS-LOG-001, 002, 003.
+- **Covered to Partial:** SRS-PERF-002, SRS-PERF-004, SRS-MAINT-002, SRS-PORT-001, SRS-PORT-002, SRS-SEC-001.
+- **Partial rows refreshed** (renderer now applies formants, envelope, breathiness and reverb; TC-RENDER-001 added; still Partial for listening evaluation): SRS-SYN-003, SRS-SYN-004, SRS-EXP-003, SRS-EXP-005.
+
+**Stale text fixed:** RTM component map rows and the section 43 summary note (now states it is the intended baseline, not delivery status); QA scope notes for ADSR, breathiness, effects and mixer; TDD status notes for the envelope, breathiness, effects, mixer, WAV adapter and additive engine; README "not yet applied/used" wording.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 3388 tests pass locally (docs-only change; Python 3.14, NumPy 2.4.3). Not run on hosted CI.
+
+**Open:** unchanged (packaging and an installed `svs` command; late render-option validation; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Verification - RTM and README Reconciliation Pass
+
+**Date:** 2026-12-11
+**Scope:** Static verification of the documentation-only reconciliation recorded above, focusing on RTM requirement statuses and mappings, README implementation/status text, component integration notes in TDD/QA, and recorded source/test evidence. No tests were run.
+
+## Verification
+
+- The RTM pass makes a useful correction to the former “Covered” overclaims. It marks logging gaps explicitly, moves performance/configuration/platform/security rows to Partial where measurements, implementations or dedicated tests are absent, and refreshes renderer integration for forms/envelope, reverb and breathiness while retaining Partial for listening acceptance. The updated CLI/core, composition, API and audio rows generally match the implementation now present. The owner reports an audit compared RTM test-case IDs against the test files and QA definitions; I did not rerun that audit or tests.
+- The design and QA edits correctly distinguish the standalone additive engine and DSP components from the offline renderer that composes them. The mixer, WAV adapter, API and module CLI are described as integrated; vibrato, listening work, packaging and an installed console command remain open. README also now documents the API and `python -m svs` commands, and its 3,388 test count matches the latest owner-reported local result.
+- **The README is not fully reconciled yet.** In the same status paragraph that now documents the CLI, it still says “There is no CLI” (twice), and says audio mixing, gain and clipping requirements remain partial until stereo listening evaluation. The latter is too broad: RTM treats audio export/sample-rate/channels/clipping as covered by file/signal tests, while choir mixing and stereo placement remain partial for listening acceptance. Replace the contradictory CLI wording and distinguish those objective signal requirements from the listening-dependent choir/stereo requirements. Clarify that `SRS-CLI-001` is partial because the installed console script is not packaged, while core pipeline requirements remain partial for their actual outstanding work (vibrato/listening).
+
+## Recommendation
+
+The reconciliation is substantially accurate and improves traceability; I do not see a blocking mismatch in the refreshed RTM statuses or component integration notes. Keep the reconciliation open until the README removes the false “no CLI” statements and narrows its listening-dependent partial-coverage statement. The updated RTM should remain the status source for each requirement, with owner-reported test evidence distinguished from hosted CI and listening acceptance. No tests or audit scripts were run for this verification.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Reconciliation Verification Fixes
+
+**Date:** 2026-12-11
+
+**Grace's finding fixed (README only):**
+- The status paragraph no longer says "There is no CLI". It now states that SRS-CLI-001 is partial because no installed console command is packaged, and that SRS-CORE-001 and SRS-CORE-003 are partial for vibrato not being rendered and pending listening evaluations. It also keeps the earlier note that measures-and-ticks timing is not supported.
+- The mixer sentence now separates signal-level behavior (sample rate, channels, gain, clipping protection; covered by file and signal tests) from the choir requirements (simultaneous voices, stereo placement), which stay partial until a listening check.
+
+**Evidence:** documentation-only change; the test suite was not rerun after this edit (last local result: 3388 passed).
+
+**Open:** unchanged (packaging and an installed `svs` command; late render-option validation; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Documentation Reconciliation Pass
+
+**Date:** 2026-12-11
+**Scope:** Final static verification of the RTM and supporting README, QA, TDD, SRS, SAD and TSD reconciliation, including the corrections requested in my prior review. No tests or reconciliation audit scripts were run.
+
+## Verification
+
+- The two README issues from my prior review are corrected. It now describes the usable `python -m svs` interface and identifies the missing installed console command as the reason `SRS-CLI-001` remains Partial. It no longer says that no CLI exists. It also distinguishes signal-level mixer coverage from choir and stereo-placement listening acceptance.
+- The RTM rows agree with that distinction: WAV export, sample rate, output channels and clipping protection are Covered; master gain remains Partial; choir mixing and stereo placement remain Partial pending listening acceptance. CLI/core rows correctly retain their packaging, vibrato and listening limitations. The integration rows describe parser, scheduler, renderer, API and module CLI as integrated, and retain signal/listening and performance gaps where applicable.
+- The QA mixer scope note had still grouped all mixer-related requirements under a broad listening-dependent partial statement. I clarified it to state that signal measurements cover objective behavior such as gain and clipping, while choir mixing and stereo placement remain Partial pending listening acceptance. Other reviewed QA scope notes distinguish standalone processor tests from renderer integration and human listening acceptance.
+- The earlier RTM status corrections remain coherent on inspection: unimplemented logging is GAP; performance, general configuration, platform audio and local-processing security are Partial where measurement, implementation or dedicated cases are absent; effect and vocal-timbre requirements remain Partial where listening or memory evidence is outstanding.
+
+## Recommendation
+
+The documentation reconciliation is verified and internally consistent for the reviewed areas. Treat test counts, lint/type-check results and the RTM case audit as owner-reported evidence; this verification was static. Hosted CI and manual listening acceptance remain unconfirmed, and the open items recorded in the owner decision remain open. The QA scope clarification above was a documentation-only correction; no tests were run.
+
+**Entry recorded by:** Grace.

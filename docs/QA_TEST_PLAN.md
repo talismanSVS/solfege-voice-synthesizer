@@ -1950,7 +1950,7 @@ Expected Solfège: Do
 
 ## 11.5 ADSR Envelope
 
-*Scope (approved 2026-12-09): TC-ADSR-001 to TC-ADSR-006 verify the standalone envelope control curve (TDD 19.4) only. They do not apply the envelope to synthesized audio and do not establish SRS-SYN-004 (sustained vowels); that requirement stays partial until the envelope is integrated into the synthesis engine and tested there. The curve is linear, the release is part of the total duration, overlong segments are scaled proportionally, and invalid ADSR values raise `ConfigurationError`.*
+*Scope (approved 2026-12-09): TC-ADSR-001 to TC-ADSR-006 verify the standalone envelope control curve (TDD 19.4) only. They do not apply the envelope to audio; the renderer does (TC-RENDER-001), and SRS-SYN-004 (sustained vowels) stays partial until a listening evaluation. The curve is linear, the release is part of the total duration, overlong segments are scaled proportionally, and invalid ADSR values raise `ConfigurationError`.*
 
 ### TC-ADSR-001 — Verify Attack Phase
 
@@ -2181,7 +2181,7 @@ Transitions occur in the expected order.
 
 ## 11.7 Breathiness
 
-*Scope (approved 2026-12-10): TC-BREATH-001 to TC-BREATH-004 verify the standalone processor (TDD 21.2) with signal measurements only. They do not establish that the result sounds natural: a listening evaluation is a separate manual step, and SRS-EXP-005 stays partial until the processor is integrated into the engine. An out-of-range amount or seed raises `ConfigurationError`.*
+*Scope (approved 2026-12-10): TC-BREATH-001 to TC-BREATH-004 verify the standalone processor (TDD 21.2) with signal measurements only. They do not establish that the result sounds natural: a listening evaluation is a separate manual step, and SRS-EXP-005 stays partial until a listening evaluation; the renderer applies the processor (TC-RENDER-001). An out-of-range amount or seed raises `ConfigurationError`.*
 
 ### TC-BREATH-001 — Verify Breathiness Disabled
 
@@ -2270,7 +2270,7 @@ Transitions occur in the expected order.
 
 ## 12.1 Audio Effects
 
-*Scope (approved 2026-12-10): TC-FX-001 to TC-FX-004 verify the standalone `ReverbEffect` and `EffectChain` (TDD 22.2) with signal measurements only. They do not establish that the reverb sounds natural: a listening evaluation is a separate manual step, and SRS-EXP-003 stays partial until the effects are integrated into the rendering pipeline. Invalid effect parameters raise `ConfigurationError` at construction.*
+*Scope (approved 2026-12-10): TC-FX-001 to TC-FX-004 verify the standalone `ReverbEffect` and `EffectChain` (TDD 22.2) with signal measurements only. They do not establish that the reverb sounds natural: a listening evaluation is a separate manual step, and SRS-EXP-003 stays partial until a listening evaluation; the renderer applies the reverb per track (TC-RENDER-001). Invalid effect parameters raise `ConfigurationError` at construction.*
 
 ### TC-FX-001 — Verify Reverb Processing
 
@@ -2345,7 +2345,7 @@ Transitions occur in the expected order.
 
 ## 12.2 Mixing
 
-*Scope (approved 2026-12-10): TC-MIX-001 to TC-MIX-007 verify the standalone `AudioMixer` (TDD 31.1) only, with signal measurements. A renderer, composition layer and WAV export are later integration work, so the requirements they cover stay partial. Invalid track parameters raise `ConfigurationError`; empty or invalid track lists and sample-rate mismatches raise `AudioError`.*
+*Scope (approved 2026-12-10): TC-MIX-001 to TC-MIX-007 verify the standalone `AudioMixer` (TDD 31.1) only, with signal measurements. The renderer uses the mixer as its master stage (TC-RENDER-003). These tests cover objective signal behavior such as gain and clipping; choir mixing and stereo-placement requirements remain partial pending listening acceptance. Invalid track parameters raise `ConfigurationError`; empty or invalid track lists and sample-rate mismatches raise `AudioError`.*
 
 ### TC-MIX-001 — Mix Two Sequential Notes
 
@@ -3157,6 +3157,8 @@ Transitions occur in the expected order.
 
 ## 14.2 Command-Line Interface
 
+*Scope (approved 2026-12-11): TC-CLI-001 to TC-CLI-007 verify `python -m svs` (TDD 35.2), in which `svs ...` is shorthand. The CLI forwards options to the API; `validate` checks the schema, voice ids and Fixed-Do mappability but does not guarantee a render (ranges and timeline limits apply at render time). A positional composition path is not supported. Packaging and a console script are not covered.*
+
 ### TC-CLI-001 — Verify Single-Note Synthesis Command
 
 | Attribute | Value |
@@ -3253,6 +3255,45 @@ svs voices
 - CLI reports the missing or invalid argument.
 - Usage information is displayed where appropriate.
 - The process exits with an appropriate non-success status.
+
+### TC-CLI-006 — Verify Exit Codes, Streams and File Safety
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Negative |
+| Component | CLI |
+| Requirement(s) Covered | SRS-CLI-001, SRS-ERR-001, SRS-ERR-004, SRS-API-005 |
+
+**Steps**
+
+- Run commands with valid input, API errors, usage errors and an injected unexpected error.
+- Fail a render before the write and fail the write itself, with and without an existing output file.
+- Pass malformed numbers and well-formed out-of-range values.
+
+**Expected Results**
+
+- Exit code 0 on success, 1 for an `SVSError` (one `error:` line on stderr), 2 for usage errors, 3 for an unexpected error (no traceback); results go to stdout and problems to stderr.
+- Malformed numeric syntax is a usage error; an out-of-range value is exit 1.
+- A failed command writes nothing to stdout, creates no file and leaves an existing output file unchanged; `KeyboardInterrupt` is not swallowed.
+
+### TC-CLI-007 — Verify Running as a Module
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | End-to-End |
+| Component | CLI |
+| Requirement(s) Covered | SRS-CLI-001 |
+
+**Command**
+
+python -m svs voices
+
+**Expected Results**
+
+- `python -m svs` runs the commands in a separate process, writes the files and returns the exit codes above.
+- No console script is required; an installed `svs` command is future packaging work.
 
 # 15. Configuration, Error Handling, and Logging
 
@@ -4078,7 +4119,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Offline Rendering | TC-RENDER-001 to TC-RENDER-007 | Single and multi-track rendering, WAV rendering |
 | Public API | TC-API-001 to TC-API-008 | Facade, errors and exports |
 | WAV Export | TC-WAV-001 to TC-WAV-007 | File validity and metadata |
-| CLI | TC-CLI-001 to TC-CLI-005 | Command execution |
+| CLI | TC-CLI-001 to TC-CLI-007 | Command execution, exit codes, module entry |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
 | Error Handling | TC-ERR-001 to TC-ERR-007 | Exception behavior and recovery |
 | Logging | TC-LOG-001 to TC-LOG-003 | Diagnostic output |
@@ -4632,7 +4673,7 @@ The following inventory provides a compact reference for the test cases defined 
 | Rendering | TC-RENDER-001–007 | Offline rendering |
 | Public API | TC-API-001–008 | Python API |
 | WAV | TC-WAV-001–007 | Audio file export |
-| CLI | TC-CLI-001–005 | Command-line workflows |
+| CLI | TC-CLI-001–007 | Command-line workflows |
 | Configuration | TC-CONFIG-001–005 | Configuration handling |
 | Exceptions | TC-ERR-001–007 | Error handling |
 | Logging | TC-LOG-001–003 | Diagnostic logging |

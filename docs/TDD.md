@@ -1193,7 +1193,7 @@ class VocalSynthesisEngine(ABC):
 - Synthesis: the pitch is `musical_event.note.frequency` and the duration is `musical_event.duration_seconds`. The output is `HarmonicGenerator` (section 17.3) at that frequency with `voice_profile.harmonic_profile`, as a mono `AudioBuffer`, multiplied by the event velocity as a linear gain (velocity 0 gives silence). Gain shaping (section 48.2) is deferred.
 - Range validation is the caller's job (`SynthesisService`, section 47.1, via `VoiceRangeValidator`); the engine synthesizes any note the sample rate can represent. An unknown voice is a `VoiceRegistry` lookup error (`VoiceNotFoundError`), not an engine error.
 - Errors: an event that is not a `SingingEvent`, a profile that is not a `VoiceProfile`, or `event.voice_id` differing from `voice_profile.voice_id` raises `SynthesisError`. An invalid sample rate or a note at or above Nyquist raises `AudioError`. A duration above 600 seconds raises `InvalidDurationError`, enforced through `HarmonicGenerator`. `SynthesisError` is added to `svs.domain.errors` (Canonical Definitions section 3).
-- Scope (interim): this milestone generates the harmonic source only. Formant processing, the ADSR envelope, vibrato, breathiness and reverb (sections 16.2, 18 to 22) arrive in Phase 4 and 5. Until then there is no release tail, and the phonetic event is not used for synthesis. SRS-SYN-003 and SRS-SYN-004 are only partly covered and are not claimed as covered until the formant and envelope integration tests exist.
+- Scope (interim): this milestone generates the harmonic source only. Formant processing, the ADSR envelope, vibrato, breathiness and reverb (sections 16.2, 18 to 22) arrive in Phase 4 and 5. Until then there is no release tail, and the phonetic event is not used for synthesis. This describes the engine on its own: the offline renderer (27.3) now applies formants, the envelope, breathiness and reverb around it. SRS-SYN-003 and SRS-SYN-004 stay partial until the listening evaluations.
 
 ## 16.2 Initial Engine
 
@@ -1450,7 +1450,7 @@ If ADSR segments exceed total duration, the generator shall proportionally adjus
 
 ## 19.4 EnvelopeGenerator Contract (Approved 2026-12-09)
 
-*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated). This is the standalone control curve; applying it to audio and integrating it into the synthesis engine are later steps.*
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated). This is the control curve; the offline renderer applies it to each event (27.3).*
 
 - Module and API: `svs.dsp.envelope.EnvelopeGenerator()` with `generate(duration_seconds, sample_rate, attack_seconds, decay_seconds, sustain_level, release_seconds)` (section 19.1). It is stateless and deterministic (SRS-SYN-005).
 - Output: a read-only 1-D `float64` NumPy array of gains, every value in [0.0, 1.0] (a control curve, not an `AudioBuffer`), with `floor(duration_seconds * sample_rate + 0.5)` values (round half up). At least 2 frames are required.
@@ -1562,7 +1562,7 @@ Validation:
 
 ## 21.2 BreathinessProcessor Contract (Approved 2026-12-10)
 
-*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the standalone processor; it is not yet applied inside the synthesis engine, and the voice profile's `breathiness` is the value a caller passes as `amount`.*
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the processor; the offline renderer (27.3) applies it per event with the voice profile's `breathiness` as `amount`.*
 
 - Module and API: `svs.dsp.breathiness.BreathinessProcessor()` with `process(samples, amount, sample_rate, seed=0)`, which returns a read-only mono `AudioBuffer` with exactly as many frames as the input. The `seed` keyword extends the section 21.1 signature. The processor is stateless, does not modify its input, and has no enable flag: an `amount` of 0 means disabled.
 - Blend: `output = (1 - amount) * samples + amount * noise`, where `noise` is unit noise scaled so that `max|noise| = max|samples|` (the input's own peak). The output peak therefore never exceeds the input peak. `amount = 0` returns the samples exactly; `amount = 1` replaces the signal with noise; a silent input gives silence.
@@ -1632,7 +1632,7 @@ CompressorEffect
 
 ## 22.2 Reverb and EffectChain Contract (Approved 2026-12-10)
 
-*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). These are standalone effects; they are not yet applied inside the synthesis engine, and a voice profile's `reverb_amount` is the value a caller passes as `amount`.*
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). These are the effects; the offline renderer (27.3) applies `ReverbEffect` per track with the voice profile's `reverb_amount` as `amount`.*
 
 - Modules and API: `svs.dsp.effects` holds the abstract `AudioEffect` (`process(samples, sample_rate)`, section 22.1) and `EffectChain(effects)`; `svs.dsp.reverb` holds `ReverbEffect(amount, decay_seconds=1.5, seed=0)`. Parameters are set in the constructor, are read-only, and processing keeps no state. `process` returns a read-only mono `AudioBuffer` with exactly as many frames as the input, so the reverb tail is cut at the end of the input; a caller who wants the tail pads the input with silence.
 - Validation: `amount` must be a finite number in [0, 1], `decay_seconds` (the RT60) a finite number in [0.1, 10.0], and `seed` an integer in [0, 2^32); a boolean is rejected for each, nothing is clamped, and a violation raises `ConfigurationError` at construction. In `process`, an invalid `sample_rate` (outside 1 to 192,000) raises `AudioError`, then samples that are not a non-empty 1-D array-like of finite numbers, or more than 2^25 frames, raise `AudioError`. The frame count is checked before any conversion or copy for NumPy arrays (views) and for any input with a length; an array-like with no length is converted first. Samples are validated even when `amount` is 0.
@@ -2152,7 +2152,7 @@ The MVP should select one deterministic strategy and expose the behavior through
 
 ## 31.1 AudioMixer Contract (Approved 2026-12-10)
 
-*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the standalone mixer; it is not yet used by a renderer or composition layer, and there is no master gain, soft limiter or humanization yet.*
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the mixer; the offline renderer (27.3) uses it as its master stage. There is no master gain, soft limiter or humanization yet.*
 
 - Module and API: `svs.audio.mixer` holds `MixerTrack(buffer, start_seconds=0.0, gain=1.0, pan=0.0)`, `AudioMixer` with `mix(tracks, channels=1, clipping="normalize") -> AudioBuffer` and `mix_detailed(...) -> MixResult`, and the frozen `MixResult(buffer, peak_before_protection, clipped, gain_applied, clipped_samples)`. `tracks` is a list or tuple of `MixerTrack`; a bare `AudioBuffer` is accepted as `MixerTrack(buffer)`. This extends the section 26.1 signature, which has no place for start time, gain or pan. The mixer is stateless and deterministic and does not modify its inputs.
 - `MixerTrack` is immutable and validated at construction: `buffer` must be an `AudioBuffer` (`AudioError`); `start_seconds` a finite number >= 0, `gain` a finite number from 0 to 16, and `pan` a finite number from -1 (left) to 1 (right), none a boolean (`ConfigurationError`, never clamped).
@@ -2218,7 +2218,7 @@ The output implementation shall validate:
 
 ## 32.3 WavOutputAdapter Contract (Approved 2026-12-10)
 
-*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the standalone file writer; no renderer, CLI or `export_wav()` API calls it yet. The name `WavOutputAdapter` (section 32.1) is the one used throughout; "WAV Exporter", "WAVExporter" and "WavFileOutputAdapter" in other documents mean the same component.*
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the file writer; `render_to_wav` (27.3), `export_wav()` (34.1) and the CLI (35.2) use it. The name `WavOutputAdapter` (section 32.1) is the one used throughout; "WAV Exporter", "WAVExporter" and "WavFileOutputAdapter" in other documents mean the same component.*
 
 - Module and API: `svs.audio.wav.WavOutputAdapter(bit_depth=16)` with `write(buffer, path) -> None`. The adapter is stateless. `bit_depth` is 16 (default) or 24 and is read-only; anything else (including a boolean) raises `ConfigurationError`.
 - Format: a plain PCM WAV file (format tag 1), little-endian, containing only the `fmt ` and `data` chunks, so the file is exactly 44 bytes plus the sample data. The sample rate and channel count (mono or stereo, interleaved left then right) come from the buffer. The file is written with the standard-library `wave` module.
@@ -2383,6 +2383,19 @@ Application Service
 SVS Pipeline
 
 The CLI shall not directly invoke low-level synthesis algorithms.
+
+## 35.2 Implemented CLI (approved 2026-12-11)
+
+Modules `svs/cli.py` (`main(argv=None) -> int`) and `svs/__main__.py` (`python -m svs`). In this document, SRS, TSD, QA and README, `svs ...` is shorthand for `python -m svs ...`: no console script is installed until packaging (pyproject metadata and entry points) is approved.
+
+- **Commands.** `sing --note N --duration S --voice V --output FILE [--velocity 0.8] [--seed 0] [--sample-rate 44100] [--bit-depth 16] [--voices-directory DIR]`; `render --input FILE --output FILE [--channels 1] [--clipping normalize] [--seed 0] [--sample-rate 44100] [--bit-depth 16] [--voices-directory DIR]`; `validate --input FILE [--voices-directory DIR]`; `voices [--voices-directory DIR]`. Options are named; the SRS-CLI-003 positional composition example is conceptual. Abbreviations (`--out`) are rejected.
+- **Thin layer.** Every command is `SolfegeVoiceSynthesizer` (and `CompositionParser` for `validate`); options are forwarded to the API and no domain validation is repeated.
+- **Exit codes.** 0 success; 1 an `SVSError` (`error: <message>`, one line, on stderr); 2 a usage error (missing, unknown or malformed argument, or no command; usage on stderr); 3 an unexpected internal error (`internal error: <Type>: <message>`). `--help` prints to stdout and returns 0. `main` never raises `SystemExit`. Results go to stdout, problems to stderr, and a failed command writes nothing to stdout.
+- **Syntax versus values.** Malformed numeric syntax (for example `--velocity loud`) is a usage error (2); a well-formed but out-of-range value (a sample rate of 0, a velocity of 1.5, channels of 3, a negative seed) is an API error (1). The no-traceback guarantee covers ordinary exceptions; `KeyboardInterrupt` and other process-level interrupts are not caught.
+- **Output.** `sing` prints `Wrote <path> (<note> = <syllable>, <voice>, <seconds> s)`; `render` prints `Wrote <path> (<seconds> s, <n> channel(s))`; `validate` prints `Valid: <title> (<n> tracks, <m> events)`; `voices` prints one sorted voice id per line.
+- **`validate`.** Parses strictly, checks that every track's voice exists and every note has a Fixed-Do syllable, and never synthesizes or writes files. It does not guarantee that a composition will render: voice ranges and timeline limits are applied at render time.
+- **Files.** The output must end in `.wav`, is written only after a complete render, replaces an existing file atomically, and a failed command (including a write failure) leaves an existing file unchanged and creates nothing.
+- **Not implemented.** The installed `svs` console command and packaging.
 
 # 36. Configuration Design
 

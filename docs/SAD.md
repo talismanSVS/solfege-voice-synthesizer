@@ -1638,6 +1638,8 @@ The implemented facade is `svs.SolfegeVoiceSynthesizer` (TDD 34.1); the conceptu
 
 # 26. CLI Architecture
 
+The implemented CLI (`python -m svs`; see TDD 35.2) is a command handler over `svs.SolfegeVoiceSynthesizer`.
+
 The CLI shall be a thin interface layer.
 
 User

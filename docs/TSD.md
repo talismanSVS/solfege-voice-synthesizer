@@ -1575,6 +1575,8 @@ Voice discovery:
 
 svs voices
 
+In this section `svs ...` is shorthand for `python -m svs ...`; the implemented options, exit codes and validation scope are in TDD 35.2 (approved 2026-12-11).
+
 # 40. Logging Specifications
 
 Logging shall use Python's logging infrastructure.
