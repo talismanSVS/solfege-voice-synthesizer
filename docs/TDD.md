@@ -2314,6 +2314,19 @@ validate_note()
 
 Low-level DSP classes should not normally be required by API consumers.
 
+## 34.1 Implemented Facade (approved 2026-12-11)
+
+Module `svs/api.py`; `svs` exports `SolfegeVoiceSynthesizer` and the types and exceptions API users need.
+
+- **One facade.** `SolfegeVoiceSynthesizer(voices_directory=None, sample_rate=44100, reverb_decay_seconds=1.5)` is a thin layer over the registry, `NoteParser`, `FixedDoMapper`, `CompositionParser`, `CompositionScheduler`, `OfflineRenderer` and `WavOutputAdapter`. Methods: `list_voices()`, `get_voice(voice_id)`, `validate_note(note)`, `map_solfege(note)`, `synthesize_note(note, duration, voice, velocity=0.8, seed=0)`, `render_composition(composition, channels=1, clipping="normalize", seed=0)`, `render_file(path, channels=1, clipping="normalize", seed=0)` and `export_wav(audio, path, bit_depth=16)`.
+- **Names.** SRS-API-001 names map to these: `load_voice` is `get_voice` and `render_sequence` is `render_composition`; no duplicate methods exist. `map_solfege` (SRS and SAD) is included.
+- **Voices.** `voices_directory` is a string or `Path`; the registry is read once at construction. The default is the repository's `config/voices` (`svs.api.DEFAULT_VOICES_DIRECTORY`), which is an interim default for a source checkout; outside one, a `ConfigurationError` asks for a directory, because packaging is not approved yet. `list_voices` returns the sorted ids as a tuple.
+- **Notes.** `validate_note` parses a note name (no voice range check); `map_solfege` returns the Fixed-Do result (`SolfegeMappingError` for accidentals).
+- **Rendering.** `synthesize_note` renders one event (start 0) through the full renderer chain, so formants, ADSR, breathiness, range policy and reverb apply and a reverb voice returns a buffer longer than the note by the decay time. `render_composition` schedules (stable start-time order) and renders; `render_file` parses a JSON file first. There is no combined render-to-file method; the CLI composes `render_file` and `export_wav`.
+- **Errors (SRS-API-005).** Every invalid argument to a public method raises an `SVSError` subclass (never `TypeError`, `ValueError`, `OverflowError` or an OS error) for ordinary Python inputs, and nothing is written on failure. Objects whose conversion hooks raise are outside the guarantee.
+- **Exports.** `svs.__all__` is exactly: `SolfegeVoiceSynthesizer`, `AudioBuffer`, `Composition`, `Track`, `MusicalEvent`, `MusicalNote`, `VoiceProfile` and the exceptions `SVSError`, `ValidationError`, `InvalidNoteError`, `InvalidDurationError`, `ConfigurationError`, `SolfegeMappingError`, `PhoneticResolutionError`, `VoiceNotFoundError`, `VoiceRangeError`, `AudioError` and `SynthesisError`. Additions are compatible changes; removals or renames need Product Owner approval. DSP and synthesis classes are not exported.
+- **Not implemented.** The CLI, packaging and a packaged voice location.
+
 # 35. Command-Line Interface Design
 
 Suggested commands:

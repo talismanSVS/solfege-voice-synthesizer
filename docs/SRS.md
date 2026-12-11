@@ -596,7 +596,7 @@ map_solfege()
 
 export_wav()
 
-The exact method signatures may evolve during detailed design.
+The exact method signatures may evolve during detailed design. In the implemented API `load_voice` is `get_voice()` and `render_sequence` is `render_composition()` (TDD 34.1).
 
 ## 14.2 MIDI Interface
 
