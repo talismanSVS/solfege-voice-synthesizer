@@ -1445,6 +1445,10 @@ Future humanization may add:
 - Timbre variation.
 - Vibrato variation.
 
+## 22.3 Offline Renderer Composition (approved 2026-12-10)
+
+`composition/renderer.py` composes the per-event chain (mapper, range policy, phonetics, engine, formants, envelope, breathiness), a per-track reverb stage and the `AudioMixer` master stage. It depends on a voice source with `get(voice_id)`, so it is independent of the registry implementation. See TDD 27.3.
+
 # 23. Audio Architecture
 
 The audio subsystem shall operate on internal audio buffers.

@@ -1906,6 +1906,20 @@ class Track:
     events: tuple
 ```
 
+## 27.3 Offline Renderer (approved 2026-12-10)
+
+Modules: `svs/composition/models.py` and `svs/composition/renderer.py` (`OfflineRenderer(voices, sample_rate=44100, reverb_decay_seconds=1.5, engine=None)`, `render(composition, channels=1, clipping="normalize", seed=0)`, `render_to_wav(composition, path, bit_depth=16, channels=1, clipping="normalize", seed=0)`).
+
+- **Models.** `Track` and `Composition` are frozen; lists are stored as tuples. A track needs non-empty `track_id` and `voice_id` and `MusicalEvent` items; a composition needs a `str` title, a finite `tempo_bpm` above 0 (kept for the scheduler, unused by the renderer) and unique track ids. Violations raise `ValidationError`.
+- **Construction.** `voices` is any object with `get(voice_id)`; `sample_rate` 1 to 192000 (`AudioError`); `reverb_decay_seconds` 0.1 to 10 (`ConfigurationError`); `engine` defaults to `AdditiveVocalSynthesisEngine`. `render` validates `seed` (integer, 0 to 2^32 - 1), `channels` and `clipping`.
+- **Per event.** Solfège syllable (`FixedDoMapper`); the voice's range policy on the note frequency; phonetics for the event duration; engine synthesis; `FormantProcessor`; `EnvelopeGenerator` from the voice ADSR; `BreathinessProcessor`. Events run in composition order.
+- **Per track.** All voices are resolved first (`VoiceNotFoundError` before any synthesis). Events are placed at their start frame (round half up) and summed without protection. If `reverb_amount` is above 0, `reverb_decay_seconds` of silence is appended and `ReverbEffect` is applied, so the output is longer than the last event by that amount.
+- **Master.** `AudioMixer` with the voice pan, `channels` and `clipping` (default `normalize`). A composition with no tracks, or no events, raises `ValidationError`.
+- **Timeline limit.** Before any synthesis, each track's end frame (latest start plus duration, plus the reverb tail) is checked against the shared 2^25-frame limit (`AudioError`).
+- **Seeds.** Each event's noise seed derives from `seed`, the track id and the event index; the reverb seed from `seed` and the track id. Rendering is deterministic, and track order does not change any track's audio.
+- **Errors.** Errors keep their type and the message is prefixed with the track id (and the event index). A non-`Composition` raises `SynthesisError`. `render_to_wav` renders completely, then writes with `WavOutputAdapter`; nothing is written on failure.
+- **Not rendered yet.** Vibrato (no frequency-curve oscillator), JSON parsing and beat-to-second scheduling.
+
 # 28. JSON Composition Format
 
 A recommended initial structure is:

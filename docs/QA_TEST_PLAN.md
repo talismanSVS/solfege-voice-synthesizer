@@ -2725,6 +2725,8 @@ Transitions occur in the expected order.
 
 ## 13.3 Offline Rendering
 
+*Scope (approved 2026-12-10): TC-RENDER-001 to TC-RENDER-007 verify the `OfflineRenderer` on an in-memory `Composition` (TDD 27.3). JSON parsing and scheduling (TC-COMP, TC-SCHED) are separate work; vibrato is not rendered; signal tests are not listening acceptance. An empty composition raises `ValidationError`. Peak reverb memory for long compositions is unmeasured.*
+
 ### TC-RENDER-001 — Render Single-Track Composition
 
 | Attribute | Value |
@@ -2802,8 +2804,8 @@ Transitions occur in the expected order.
 
 **Expected Results**
 
-- Empty composition behavior follows the approved contract.
-- The renderer returns a documented error or valid empty result as specified.
+- A composition with no tracks or no events raises `ValidationError` (approved contract).
+- No output is returned.
 - No malformed WAV file is created.
 
 ### TC-RENDER-005 — Verify Repeated Rendering
@@ -2846,6 +2848,29 @@ Transitions occur in the expected order.
 - The rendering service reports a controlled error.
 - The failure is not silently ignored.
 - Diagnostic information identifies the affected track or voice.
+
+### TC-RENDER-007 — Render a Composition to a WAV File
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Integration |
+| Component | OfflineRenderer, WavOutputAdapter |
+| Requirement(s) Covered | SRS-API-004, SRS-AUDIO-002, SRS-REL-001 |
+
+**Steps**
+
+- Render a composition with `render_to_wav` at 16 and 24 bits, mono and stereo.
+- Read the file back with an independent reader.
+- Repeat the render and compare the bytes.
+- Submit invalid compositions, paths, bit depths and out-of-range masters.
+
+**Expected Results**
+
+- The file matches the rendered buffer and the requested format.
+- Identical inputs produce identical bytes.
+- An invalid bit depth is rejected before rendering.
+- A failed render or write leaves no new file and does not alter an existing file.
 
 # 14. WAV Export and CLI Test Case Suite
 
@@ -3913,7 +3938,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Mixing | TC-MIX-001 to TC-MIX-007 | Timing, polyphony, clipping |
 | Composition | TC-COMP-001 to TC-COMP-006 | Parsing and validation |
 | Scheduling | TC-SCHED-001 to TC-SCHED-005 | Timing and overlap |
-| Offline Rendering | TC-RENDER-001 to TC-RENDER-006 | Single and multi-track rendering |
+| Offline Rendering | TC-RENDER-001 to TC-RENDER-007 | Single and multi-track rendering, WAV rendering |
 | WAV Export | TC-WAV-001 to TC-WAV-007 | File validity and metadata |
 | CLI | TC-CLI-001 to TC-CLI-005 | Command execution |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
@@ -4466,7 +4491,7 @@ The following inventory provides a compact reference for the test cases defined 
 | Mixing | TC-MIX-001–007 | Mixing and polyphony |
 | Composition | TC-COMP-001–006 | Composition parsing |
 | Scheduling | TC-SCHED-001–005 | Event timing |
-| Rendering | TC-RENDER-001–006 | Offline rendering |
+| Rendering | TC-RENDER-001–007 | Offline rendering |
 | WAV | TC-WAV-001–007 | Audio file export |
 | CLI | TC-CLI-001–005 | Command-line workflows |
 | Configuration | TC-CONFIG-001–005 | Configuration handling |

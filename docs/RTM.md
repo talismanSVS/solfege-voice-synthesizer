@@ -767,6 +767,7 @@ WAV / Playback Output
 | TC-MIX-002 | Multiple voices | SRS-CHOIR-001 |
 | TC-MIX-007 | Track gain | SRS-AUDIO-006 |
 | TC-RENDER-003 | Track → voice | SRS-CHOIR-002 |
+| TC-RENDER-007 | Render to WAV | SRS-API-004, SRS-AUDIO-002, SRS-REL-001 |
 | TC-RENDER-001 | Python API | SRS-API-001 |
 | TC-CONFIG-003 | Configuration precedence | SRS-MAINT-002 |
 | TC-CONFIG-003 | Runtime overrides | SRS-MAINT-002 |
@@ -1891,6 +1892,7 @@ TC-VOC-002, TC-FORM-002
 | audio/buffer.py | SRS-AUDIO-001, SRS-AUDIO-003, SRS-AUDIO-004, SRS-AUDIO-005 |
 | audio/mixer.py | SRS-CHOIR-001, SRS-COMP-003, SRS-CHOIR-002, SRS-CHOIR-003, SRS-CHOIR-004, SRS-AUDIO-004, SRS-AUDIO-005, SRS-AUDIO-006 |
 | audio/wav.py | SRS-AUDIO-002, SRS-AUDIO-003, SRS-PERF-001, SRS-AUDIO-004 |
+| composition/models.py, composition/renderer.py | SRS-COMP-002, SRS-COMP-003, SRS-CORE-001, SRS-API-004, SRS-CHOIR-001, SRS-SYN-005 |
 | composition/parser.py | SRS-COMP-001, SRS-COMP-004, SRS-COMP-003, SRS-COMP-002, SRS-ERR-004, SRS-COMP-006 |
 | composition/scheduler.py | SRS-COMP-002, SRS-ERR-002, SRS-MIDI-003, SRS-COMP-004 |
 | application/renderer.py | SRS-SYN-001, SRS-SYN-003, SRS-SYN-002, SRS-SYN-004, SRS-PHON-003, 160–197 |
@@ -2308,9 +2310,9 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MIDI-003 | MIDI Velocity | GAP | GAP |
 | SRS-COMP-001 | JSON Input | TC-COMP-001, TC-COMP-002, TC-COMP-003, TC-COMP-005 | Covered |
 | SRS-CLI-001 | CLI Availability | TC-CLI-005 | Covered |
-| SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004 | Covered |
+| SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004 | Partial (renderer implemented for in-memory compositions; JSON parser, scheduler and listening acceptance pending) |
 | SRS-CORE-002 | Stage Isolation | GAP | GAP |
-| SRS-CORE-003 | Offline Rendering | GAP | GAP |
+| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007 | Partial (offline renderer for in-memory compositions; JSON, scheduler and public interfaces pending) |
 | SRS-CORE-004 | Real-Time Processing | Deferred (Future) | Deferred |
 | SRS-SOL-001 | Fixed Do Support | TC-SOL-001, TC-SOL-003 | Covered |
 | SRS-SOL-002 | Octave Independence | TC-SOL-002 | Covered |
@@ -2326,7 +2328,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-SYN-002 | Harmonic Content | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005 | Covered |
 | SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003 | Partial (interim: FormantProcessor implemented but not yet integrated into the engine; envelope and the TC-FORM-002 listening evaluation pending) |
 | SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005 | Partial (interim: no envelope or release tail yet) |
-| SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001, TC-OSC-003, TC-FORM-001 | Covered |
+| SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001, TC-OSC-003, TC-FORM-001 | Partial (deterministic for the rendered chain; vibrato not rendered) |
 | SRS-PHON-001 | Phonetic Representation | TC-PHON-001, TC-PHON-002, TC-PHON-003, TC-PHON-004 | Covered |
 | SRS-PHON-002 | Consonant Attack | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
 | SRS-PHON-003 | Vowel Sustain | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
@@ -2346,24 +2348,24 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MIDI-006 | Multiple Notes | GAP | GAP |
 | SRS-MIDI-007 | Future Controller Support | GAP | GAP |
 | SRS-COMP-002 | Composition Events | TC-SCHED-001, TC-SCHED-002, TC-SCHED-003, TC-SCHED-004 | Covered |
-| SRS-COMP-003 | Multiple Voices | TC-RENDER-003 | Covered |
+| SRS-COMP-003 | Multiple Voices | TC-RENDER-003 | Partial (in-memory tracks only; JSON track parsing pending) |
 | SRS-COMP-004 | Tempo | TC-COMP-006, TC-SCHED-001, TC-SCHED-002, TC-SCHED-003, TC-SCHED-004, TC-SCHED-005 | Covered |
 | SRS-COMP-005 | Mapping Mode | GAP | GAP |
 | SRS-COMP-006 | Validation | TC-COMP-001, TC-COMP-003, TC-COMP-004, TC-COMP-005, TC-COMP-006, TC-CLI-003 | Covered |
 | SRS-AUDIO-001 | Audio Buffer | TC-AUDIO-001, TC-AUDIO-002, TC-AUDIO-003, TC-AUDIO-004, TC-AUDIO-005 | Covered |
-| SRS-AUDIO-002 | WAV Export | TC-WAV-001, TC-WAV-004, TC-WAV-005, TC-WAV-007 | Partial (standalone file writer only; renderer, CLI and API integration pending) |
+| SRS-AUDIO-002 | WAV Export | TC-WAV-001, TC-WAV-004, TC-WAV-005, TC-WAV-007, TC-RENDER-007 | Partial (file writer and renderer integration; CLI and API pending) |
 | SRS-AUDIO-003 | Sample Rate | TC-WAV-002 | Partial (file sample rate only; default-rate configuration pending) |
 | SRS-AUDIO-004 | Output Channels | TC-MIX-005, TC-WAV-003 | Partial (mixer output channels only; WAV export pending) |
 | SRS-AUDIO-005 | Clipping Protection | TC-AUDIO-004, TC-MIX-004 | Partial (mixer protection only; output stage and WAV export pending) |
 | SRS-AUDIO-006 | Gain | TC-MIX-007 | Partial (per-track gain in the mixer only; no master gain or configuration yet) |
-| SRS-CHOIR-001 | Simultaneous Voices | TC-MIX-002, TC-RENDER-003 | Partial (mixer only; renderer pending) |
+| SRS-CHOIR-001 | Simultaneous Voices | TC-MIX-002, TC-RENDER-003 | Partial (renderer and mixer implemented; choir listening acceptance pending) |
 | SRS-CHOIR-002 | Independent Voice Parameters | GAP | GAP |
-| SRS-CHOIR-003 | Mixing | TC-MIX-001, TC-MIX-003, TC-MIX-006 | Partial (standalone mixer; renderer integration pending) |
+| SRS-CHOIR-003 | Mixing | TC-MIX-001, TC-MIX-003, TC-MIX-006, TC-RENDER-003 | Partial (renderer integration done; listening acceptance pending) |
 | SRS-CHOIR-004 | Stereo Placement | TC-MIX-005 | Partial (mixer pan only; listening evaluation and renderer pending) |
 | SRS-CHOIR-005 | Ensemble Variation | GAP | GAP |
 | SRS-API-002 | Voice Loading | TC-VOICE-002 | Covered |
 | SRS-API-003 | Note Synthesis | GAP | GAP |
-| SRS-API-004 | Sequence Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004 | Covered |
+| SRS-API-004 | Sequence Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-RENDER-007 | Partial (renderer class only; public API functions pending) |
 | SRS-API-005 | Error Reporting | TC-RENDER-006, TC-CONFIG-004, TC-ERR-001, TC-ERR-005, TC-ERR-006 | Covered |
 | SRS-CLI-002 | Single Note Command | TC-CLI-001 | Covered |
 | SRS-CLI-003 | Composition Command | TC-CLI-002, TC-CLI-003 | Covered |
@@ -2386,7 +2388,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-PERF-002 | Polyphony | TC-PERF-003 | Covered |
 | SRS-PERF-003 | Real-Time Latency | Deferred (Future) | Deferred |
 | SRS-PERF-004 | Offline Rendering | TC-PERF-001, TC-PERF-002, TC-PERF-004, TC-PERF-005 | Covered |
-| SRS-REL-001 | Controlled Failure | TC-AUDIO-003, TC-RENDER-006, TC-ERR-007, TC-REL-001, TC-REL-003 | Covered |
+| SRS-REL-001 | Controlled Failure | TC-AUDIO-003, TC-RENDER-006, TC-RENDER-007, TC-ERR-007, TC-REL-001, TC-REL-003 | Covered |
 | SRS-REL-002 | Audio Isolation | TC-WAV-006, TC-REL-003 | Covered |
 | SRS-REL-003 | Deterministic Mode | TC-RENDER-005, TC-REL-002 | Covered |
 | SRS-MAINT-001 | Separation of Concerns | GAP | GAP |

@@ -387,6 +387,8 @@ Address the two schema mismatches (non-empty identity strings and required forma
 
 ---
 
+---
+
 ## Colin and Carl Response — VoiceRegistry Final Verification
 
 **Date:** 2026-12-08
@@ -1735,3 +1737,142 @@ Final static verification of the standalone `WavOutputAdapter` is positive. Upda
 **Evidence:** Ruff check and format clean, 2560 tests pass locally (Python 3.14, NumPy 2.4.3).
 
 **Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - Offline Renderer Tests
+
+**Date:** 2026-12-10
+**Scope:** Static review of `tests/unit/test_offline_renderer.py` against TDD section 27, TSD section 34, SAD 22, QA TC-RENDER-001 to 006, and RTM status. No tests were run. The test header marks the suite RED; `src/svs/composition/models.py` and `src/svs/composition/renderer.py` are absent, so execution and implementation behavior cannot yet be verified.
+
+## Review
+
+The proposed tests cover a wide end-to-end path: immutable composition models, event timing and pitch, range policies, ADSR/formants/breathiness/reverb, track mixing and pan, deterministic seeds, error context, and WAV output. Several useful lifecycle checks assert that voices are resolved before synthesis and that failures do not leave output files.
+
+## Findings and recommendations
+
+- **This suite is not executable evidence yet.** The imports fail because the composition models and renderer modules are missing, despite the test header's detailed behavioral contract. Keep the suite RED until implementation exists and a focused run passes.
+- **The proposed behavior goes well beyond the current design text.** TDD section 27 and the referenced TSD/SAD sections do not yet specify the detailed event pipeline, seed derivation, voice lookup order, error wrapping, reverb tail padding, or render-to-WAV atomicity in the test header. Approve the `[DECISION]` items and put the accepted rules in TDD/QA before using the suite as a gate.
+- **RTM coverage currently overstates implementation evidence.** The RTM marks SRS-CORE-001, SRS-API-004, SRS-SYN-005 and SRS-COMP-003 covered via renderer cases, while the renderer/model modules are absent and the suite is RED. Reconcile those rows with real implementation and passing test evidence; retain partial/GAP status where integration is still pending.
+- **`render_to_wav` needs explicit test traceability.** The proposed test file has separate success, format, invalid-path, invalid-bit-depth, and failed-render cases for `render_to_wav`, but the QA offline-rendering cases stop at TC-RENDER-006 and do not clearly identify this API integration behavior. Add a dedicated QA/integration case or map these checks to the WAV/API cases and requirements they actually verify.
+- **The scope boundary is useful and should remain explicit.** The tests intentionally take in-memory compositions with events already expressed in seconds; JSON parsing and beat-to-second scheduling are separate work. Keep those behaviors outside this suite unless the product scope changes.
+
+## Recommendation
+
+This is a comprehensive proposed renderer contract, not a test review of working implementation. Approve and document the open design decisions, align requirement and `render_to_wav` traceability, implement the missing composition modules, and then run the suite. Keep listening-quality acceptance separate from deterministic signal assertions. No runtime conclusions are asserted in this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Offline Renderer
+
+**Date:** 2026-12-10
+**Decision:** The Product Owner approved all five recommendations from Grace's offline renderer test review: keep the suite RED until implemented, document DECISIONS 1 to 8, set the overstated RTM rows to Partial, add TC-RENDER-007 for `render_to_wav`, and keep JSON parsing and scheduling outside this suite.
+
+**Implementation:** `src/svs/composition/models.py` (`Track`, `Composition`) and `src/svs/composition/renderer.py` (`OfflineRenderer`: `render`, `render_to_wav`). Per event: solfège, range policy, phonetics, engine, formants, ADSR, breathiness. Per track: placement, summation, reverb with the tail kept. Master: `AudioMixer`. Vibrato is not rendered.
+
+**Docs (Chuck):** TDD 27.3 (the approved rules), TSD 34.1, SAD 22.3, QA 13.3 (scope note, TC-RENDER-004 expected results, new TC-RENDER-007, scope tables), RTM (TC-RENDER-007 map and file rows). RTM statuses changed from Covered to Partial: SRS-CORE-001, SRS-API-004, SRS-SYN-005, SRS-COMP-003. SRS-CHOIR-001, SRS-CHOIR-003 and SRS-AUDIO-002 were updated (still Partial). SRS-REL-001 gains TC-RENDER-007.
+
+**Test header:** `tests/unit/test_offline_renderer.py` changed from RED to GREEN (153 tests).
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2713 tests pass locally (Python 3.14, NumPy 2.4.3). The suite was first validated against a scratch stub (153 pass), then against the implementation. Test fixes made on the way: `dict` has a callable `get`; C3 is below the alto range; Python `round` is half-to-even where the contract is half-up; frame quantization needed a one-frame tolerance.
+
+**Open:** no JSON parser or scheduler; vibrato not rendered; peak reverb memory unmeasured; listening evaluations pending (formants, vibrato, breathiness, reverb, stereo placement); the `AudioBuffer`/`FormantProcessor` frame-guard decision; the wider stale "Covered" RTM rows; the 3.10 CI job and the reverb test fix are unconfirmed on hosted CI; the README is not updated; nothing is committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - OfflineRenderer
+
+**Date:** 2026-12-10
+**Scope:** Static review of `src/svs/composition/models.py`, `src/svs/composition/renderer.py`, `tests/unit/test_offline_renderer.py`, approved TDD 27.3, QA TC-RENDER-001 to 007, and RTM status. Tests were not rerun.
+
+## Verification
+
+- The missing models and renderer are now implemented, and the earlier review items are reflected in the approved contract: TC-RENDER-007 covers `render_to_wav`, traceability now marks renderer work partial where API/JSON/scheduler integration remains, and the tests clearly keep parsing/scheduling outside this renderer scope. The owner decision reports 153 focused tests and 2713 total tests passing, Ruff/format clean and Pyright with zero errors; I relied on that record and did not independently run checks.
+- Static inspection finds the event pipeline, per-track voice resolution, contextual domain errors, deterministic seed derivation, mixer master stage and WAV write-after-render sequence consistent with TDD 27.3. Vibrato is explicitly deferred and signal assertions remain separate from listening acceptance.
+
+## Remaining findings
+
+- **Aggregate frame-limit validation happens after event rendering.** The renderer builds every event buffer and per-track mix before the master `AudioMixer` checks the total timeline against `MAX_FRAMES`. A composition with several valid, long events can therefore allocate a large amount of audio before the controlled over-limit error. Consider preflighting the full composition end frame (including configured reverb tails) before synthesis, and add a lowered-limit test that verifies the engine is not called when the aggregate timeline is already too long.
+- **RTM status for SRS-CORE-003 remains `GAP`.** The approved SRS defines it as processing without real-time playback constraints, and the standalone offline renderer plus TC-RENDER cases now exist. Map the requirement to the relevant render tests and record an appropriately partial status while JSON/scheduling/public-interface work remains outstanding, or document why this requirement is intentionally out of scope.
+
+## Recommendation
+
+Final verification of the implemented offline-renderer flow is positive, subject to the aggregate preflight recommendation and correction or explanation of the SRS-CORE-003 traceability gap. Retain partial status for the integrations and listening evaluations listed in the owner decision. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Offline Renderer Final Verification Fixes
+
+**Date:** 2026-12-10
+
+**Grace's findings fixed:**
+- **Aggregate frame limit:** `OfflineRenderer` now preflights each track's end frame (latest start plus duration, plus the reverb tail when the voice has reverb) against `MAX_FRAMES` before any synthesis, raising `AudioError` that names the track. Two regression tests lower the limit and check that the engine is never called, one of them for a timeline that fits only without the reverb tail. TDD 27.3 records the rule. A huge duration now fails this check before the per-event duration check.
+- **SRS-CORE-003:** RTM changed from GAP to Partial, mapped to TC-RENDER-001, 002 and 007 (offline renderer for in-memory compositions; JSON, scheduler and public interfaces pending).
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2715 tests pass locally (Python 3.14, NumPy 2.4.3).
+
+**Open:** unchanged from the previous entry (no parser or scheduler, vibrato not rendered, reverb memory unmeasured, listening evaluations pending, `AudioBuffer`/`FormantProcessor` frame guard, hosted CI unconfirmed, README not updated, nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Re-verification - OfflineRenderer Timeline Guard
+
+**Date:** 2026-12-10
+**Scope:** Rechecked the aggregate timeline preflight and SRS-CORE-003 RTM update against the renderer, focused regressions, TDD 27.3, and the owner decision above. Static review only; tests were not rerun.
+
+## Verification
+
+- The aggregate timeline finding is resolved for ordinary finite frame calculations. `_check_timeline()` runs after voice resolution but before event synthesis, accounts for the latest start plus duration and configured reverb tail, and the new lowered-limit tests assert the engine receives no calls when the limit would be exceeded.
+- RTM now maps SRS-CORE-003 to TC-RENDER-001, 002 and 007 and marks it partial for the in-memory renderer while JSON, scheduling and public interfaces remain pending.
+- The owner decision reports 2715 tests passing, Ruff/format clean and Pyright with zero errors. I relied on those recorded checks and did not rerun them.
+
+## Remaining numeric edge
+
+`MusicalEvent` permits any finite non-negative start and finite positive duration. In `_check_timeline()`, multiplying either by `sample_rate` can overflow to infinity for sufficiently large finite values; `_half_up()` then calls `math.floor(inf)`, which raises `OverflowError` instead of the contract's controlled `AudioError` for a timeline beyond `MAX_FRAMES`. Check scaled frame values for finiteness and/or against the frame limit before calling `_half_up()`, and add a regression using a finite extreme start or duration that confirms `AudioError` occurs before the engine is called.
+
+## Recommendation
+
+The previous aggregate-preflight and SRS-CORE-003 findings are resolved. Final verification remains conditional on handling numeric overflow in the new preflight so extreme finite timelines produce the documented controlled error. Renderer/API integration and the listening work listed in the owner decision remain partial. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Offline Renderer Re-verification Fix
+
+**Date:** 2026-12-10
+
+**Grace's finding fixed:** the timeline preflight scaled start and duration by the sample rate and rounded before checking them, so an extreme finite value overflowed to infinity and `math.floor` raised `OverflowError`. The preflight now converts through `OfflineRenderer._frames`, which raises `AudioError` (naming the track) when the scaled value is not finite or exceeds `MAX_FRAMES`, before rounding. Four regression cases (starts and durations from 1e305 to 1e308) check that `AudioError` is raised and the engine is never called.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 2719 tests pass locally (Python 3.14, NumPy 2.4.3).
+
+**Open:** unchanged (no parser or scheduler, vibrato not rendered, reverb memory unmeasured, listening evaluations pending, `AudioBuffer`/`FormantProcessor` frame guard, hosted CI unconfirmed, README not updated, nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Re-verification - OfflineRenderer Numeric Guard
+
+**Date:** 2026-12-10
+**Scope:** Rechecked the extreme finite timeline finding against `OfflineRenderer._frames()`, `_check_timeline()`, the new regression cases, TDD 27.3, and the RTM update. Static review only; tests were not rerun.
+
+## Verification
+
+- The numeric overflow issue is resolved. `_frames()` checks the sample-rate-scaled value for finiteness and against `MAX_FRAMES` before calling the half-up rounding helper; an extreme finite start or duration therefore raises a track-contextual `AudioError` instead of leaking `OverflowError`.
+- Four regression cases cover extreme finite starts and durations and assert that the synthesis engine is not called. The aggregate timeline preflight still accounts for event end positions and reverb tails before synthesis.
+- RTM maps SRS-CORE-003 to TC-RENDER-001, 002 and 007 and marks it partial for in-memory rendering. The owner decision reports Ruff/format clean, Pyright with zero errors, and 2719 tests passing; I relied on that recorded evidence and did not rerun checks.
+
+## Recommendation
+
+The previous aggregate preflight, SRS-CORE-003 traceability, and extreme-value error findings are resolved. Final static verification of the offline renderer is complete for the reviewed contract. JSON/scheduler/public API work, vibrato, listening acceptance, reverb-memory measurement, and the separate AudioBuffer/FormantProcessor guard decision remain open as recorded by the owner.
+
+**Entry recorded by:** Grace.
