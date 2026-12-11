@@ -763,6 +763,7 @@ WAV / Playback Output
 | TC-SCHED-004, TC-SCHED-005 | Timing normalization | SRS-COMP-004 |
 | TC-SCHED-001, TC-SCHED-002, TC-SCHED-003 | Scheduler | SRS-COMP-002 |
 | TC-COMP-001 | JSON → composition | SRS-COMP-001, SRS-COMP-004, SRS-COMP-003, SRS-COMP-002, SRS-ERR-004, SRS-COMP-006 |
+| TC-COMP-007 | Parse → schedule → render | SRS-COMP-001, SRS-COMP-002, SRS-CORE-001 |
 | GAP (no QA case) | MIDI → Solfège | SRS-MIDI-001, SRS-NOTE-001 |
 | TC-MIX-002 | Multiple voices | SRS-CHOIR-001 |
 | TC-MIX-007 | Track gain | SRS-AUDIO-006 |
@@ -2308,11 +2309,11 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MIDI-001 | MIDI Note On | GAP | GAP |
 | SRS-MIDI-002 | MIDI Note Off | GAP | GAP |
 | SRS-MIDI-003 | MIDI Velocity | GAP | GAP |
-| SRS-COMP-001 | JSON Input | TC-COMP-001, TC-COMP-002, TC-COMP-003, TC-COMP-005 | Covered |
+| SRS-COMP-001 | JSON Input | TC-COMP-001, TC-COMP-002, TC-COMP-003, TC-COMP-005, TC-COMP-007 | Covered |
 | SRS-CLI-001 | CLI Availability | TC-CLI-005 | Covered |
-| SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004 | Partial (renderer implemented for in-memory compositions; JSON parser, scheduler and listening acceptance pending) |
+| SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-COMP-007 | Partial (parser, scheduler and renderer integrated and tested end to end; vibrato, listening acceptance and a render-from-file API pending) |
 | SRS-CORE-002 | Stage Isolation | GAP | GAP |
-| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007 | Partial (offline renderer for in-memory compositions; JSON, scheduler and public interfaces pending) |
+| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007 | Partial (parse, schedule and render work offline; render-from-file API, CLI and listening acceptance pending) |
 | SRS-CORE-004 | Real-Time Processing | Deferred (Future) | Deferred |
 | SRS-SOL-001 | Fixed Do Support | TC-SOL-001, TC-SOL-003 | Covered |
 | SRS-SOL-002 | Octave Independence | TC-SOL-002 | Covered |
@@ -2347,11 +2348,11 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MIDI-005 | Note Lifecycle | GAP | GAP |
 | SRS-MIDI-006 | Multiple Notes | GAP | GAP |
 | SRS-MIDI-007 | Future Controller Support | GAP | GAP |
-| SRS-COMP-002 | Composition Events | TC-SCHED-001, TC-SCHED-002, TC-SCHED-003, TC-SCHED-004 | Covered |
-| SRS-COMP-003 | Multiple Voices | TC-RENDER-003 | Partial (in-memory tracks only; JSON track parsing pending) |
+| SRS-COMP-002 | Composition Events | TC-SCHED-001, TC-SCHED-002, TC-SCHED-003, TC-SCHED-004, TC-COMP-007 | Covered |
+| SRS-COMP-003 | Multiple Voices | TC-RENDER-003, TC-COMP-001 | Covered |
 | SRS-COMP-004 | Tempo | TC-COMP-006, TC-SCHED-001, TC-SCHED-002, TC-SCHED-003, TC-SCHED-004, TC-SCHED-005 | Covered |
-| SRS-COMP-005 | Mapping Mode | GAP | GAP |
-| SRS-COMP-006 | Validation | TC-COMP-001, TC-COMP-003, TC-COMP-004, TC-COMP-005, TC-COMP-006, TC-CLI-003 | Covered |
+| SRS-COMP-005 | Mapping Mode | TC-COMP-001 | Partial (optional field, fixed_do only; movable_do and chromatic rejected until approved) |
+| SRS-COMP-006 | Validation | TC-COMP-001, TC-COMP-003, TC-COMP-004, TC-COMP-005, TC-COMP-006, TC-CLI-003 | Partial (parser validation done; `svs validate` CLI pending) |
 | SRS-AUDIO-001 | Audio Buffer | TC-AUDIO-001, TC-AUDIO-002, TC-AUDIO-003, TC-AUDIO-004, TC-AUDIO-005 | Covered |
 | SRS-AUDIO-002 | WAV Export | TC-WAV-001, TC-WAV-004, TC-WAV-005, TC-WAV-007, TC-RENDER-007 | Partial (file writer and renderer integration; CLI and API pending) |
 | SRS-AUDIO-003 | Sample Rate | TC-WAV-002 | Partial (file sample rate only; default-rate configuration pending) |
@@ -2399,7 +2400,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-PORT-002 | Audio Abstraction | TC-PORT-005 | Covered |
 | SRS-SEC-001 | Local Processing | TC-SEC-003 | Covered |
 | SRS-SEC-002 | Input Validation | TC-SEC-001, TC-SEC-002 | Covered |
-| SRS-SEC-003 | File Safety | TC-SEC-004 | Covered |
+| SRS-SEC-003 | File Safety | TC-SEC-004, TC-COMP-002 | Partial (strict parser tested; dedicated TC-SEC-004 case pending) |
 | SRS-SEC-004 | Service Security | GAP | GAP |
 | SRS-TEST-001 | Unit Tests | GAP | GAP |
 | SRS-TEST-002 | Integration Tests | GAP | GAP |

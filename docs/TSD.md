@@ -1182,7 +1182,7 @@ Example:
 }
 ```
 
-The composition parser shall reject malformed input.
+The composition parser shall reject malformed input. The implemented schema, error contract and limits are in TDD 27.4 (approved 2026-12-11).
 
 # 31. Timing and Scheduling Specifications
 

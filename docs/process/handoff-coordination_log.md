@@ -1876,3 +1876,80 @@ The previous aggregate-preflight and SRS-CORE-003 findings are resolved. Final v
 The previous aggregate preflight, SRS-CORE-003 traceability, and extreme-value error findings are resolved. Final static verification of the offline renderer is complete for the reviewed contract. JSON/scheduler/public API work, vibrato, listening acceptance, reverb-memory measurement, and the separate AudioBuffer/FormantProcessor guard decision remain open as recorded by the owner.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Grace Review - Composition Parser and Scheduler Tests
+
+**Date:** 2026-12-11
+**Scope:** Static review of `tests/unit/test_composition_parser.py` and `tests/unit/test_composition_scheduler.py` against QA TC-COMP-001 to 006 and TC-SCHED-001 to 005, TDD sections 27.2 and 28, relevant RTM entries, and the current composition package. Tests were not run.
+
+## Review
+
+The proposed suites are broad and thoughtfully partitioned. Parser cases cover JSON and decoded input, required and unknown fields, malformed and hostile numeric input, duplicate keys, file/UTF-8 failures, size/count/depth limits, beats conversion, immutability, error paths and an end-to-end fixture. Scheduler cases cover stable per-track ordering, simultaneous and overlapping events, exact timing preservation, pass-through metadata, idempotence, invalid types, large event counts, and beat conversion boundaries. These examples make important behavior explicit before implementation.
+
+## Findings and recommendations
+
+- **The suites are not currently executable.** Both headers correctly identify the parser and scheduler as proposed/RED, and `src/svs/composition/parser.py` and `src/svs/composition/scheduler.py` are absent. Imports therefore fail; the tests provide contract review material, not passing implementation evidence. Keep their status RED until the modules exist and focused runs pass.
+- **The behavioral contracts need Product Owner approval before implementation.** The tests introduce detailed choices not settled by TDD section 28's recommended JSON structure: strict unknown/duplicate-key rejection and resource limits; empty parser collections; optional `time_unit` and beat conversion; `mapping_mode` restricted to `fixed_do`; which validations are deferred to rendering; precise error classes and field-path format; stable sorting; and the acknowledged effect of event reordering on per-index noise seeds. Record these decisions in TDD/QA, and confirm the accepted seed behavior in particular.
+- **QA and RTM do not yet support a “Covered” claim.** RTM rows currently mark SRS-COMP-001, SRS-COMP-002, SRS-COMP-004 and SRS-COMP-006 Covered, while the production modules are absent and the suites are RED. Mark them GAP/Partial as appropriate until implementation and evidence exist; then map the individual parser and scheduler cases to the actual requirement scope. SRS-COMP-005 remains a gap, consistent with the test proposal rejecting unsupported mapping modes.
+- **Align test contracts with QA wording.** QA TC-COMP-004 requests rejection of non-finite durations and TC-COMP-005 says invalid velocities may be rejected or handled according to the approved contract, while the proposed suite chooses strict rejection and specific errors. Make those decisions explicit in QA and TDD so there is one acceptance contract. Likewise clarify that JSON parser empty lists are allowed while the renderer rejects an empty renderable composition.
+- **Tighten the test header and integration boundary after approval.** Replace “proposed/awaiting approval” only after the decisions are recorded, then update the RED status once implementation lands. Preserve the parser-to-scheduler-to-renderer integration check; the parser suite's baseline end-to-end test is useful, but it cannot substitute for isolated scheduler/parser cases or a successful focused test run.
+
+## Recommendation
+
+Accept the suites as a strong draft contract, subject to Product Owner decisions and cross-document alignment. Do not treat parser/scheduler requirements as implemented or verified yet: the source modules are absent, the imports cannot currently resolve, and no tests were run for this review. Re-review implementation and focused test output after the contracts are approved and modules are added.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Composition Parser and Scheduler
+
+**Date:** 2026-12-11
+**Decision:** The Product Owner approved all five recommendations from Grace's parser and scheduler test review: keep the suites RED until implemented, record the contract (parser D1 to D7, scheduler D1 to D4) in TDD and QA, align the RTM, align the QA wording for TC-COMP-004 and TC-COMP-005, and keep the parser, scheduler and renderer integration check. Velocity stays required (no default); the seed effect of sorting is accepted.
+
+**Implementation:** `src/svs/composition/scheduler.py` (`CompositionScheduler`: `beats_to_seconds`, `schedule`) and `src/svs/composition/parser.py` (`CompositionParser`: `parse`, `parse_data`, `parse_file`; limits `MAX_COMPOSITION_BYTES`, `MAX_TRACKS`, `MAX_EVENTS`). Fixture: `tests/fixtures/ascending_solfege.json`.
+
+**Docs (Chuck):** TDD 27.4 (rules; 27.3 "not rendered yet" line corrected), TSD 30 pointer, SAD 22.4, QA 13.1 (scope note, TC-COMP-004 and TC-COMP-005 expected results, new TC-COMP-007, scope tables). RTM: SRS-COMP-001, 002, 003 and 004 Covered (SRS-COMP-004 unchanged); SRS-COMP-005 changed from GAP to Partial (fixed_do only); SRS-COMP-006 changed from Covered to Partial (`svs validate` pending); SRS-SEC-003 changed from Covered to Partial (dedicated TC-SEC-004 pending); TC-COMP-007 mapped.
+
+**Test headers:** both suites changed from RED to GREEN (309 tests; the baseline integration test is now named for TC-COMP-007).
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 3028 tests pass locally (Python 3.14, NumPy 2.4.3). The suites were first validated against scratch stubs (309 pass), then against the implementation. One test fix: `NoteParser` normalizes flats to sharps ("Bb3" becomes "A#3").
+
+**Open:** no render-from-file API function, CLI or packaging; measures and ticks not supported; vibrato not rendered; peak reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame-guard decision; hosted CI unconfirmed; README not updated; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Composition Parser and Scheduler
+
+**Date:** 2026-12-11
+**Scope:** Static verification of `src/svs/composition/parser.py`, `src/svs/composition/scheduler.py`, their unit tests, approved TDD 27.4, QA TC-COMP-001 to 007 and TC-SCHED-001 to 005, and the related RTM entries. Tests were not rerun.
+
+## Verification
+
+- The approved parser and scheduler contracts are recorded in TDD 27.4 and the QA scope note. The implementations provide the documented interfaces and behavior: strict schema and numeric validation with contextual errors and input limits; beat-to-second conversion; stable per-track sorting that retains simultaneous/overlapping events; and an immutable new composition result.
+- Static review found the tests exercise the important edge cases and integration path, including malformed/hostile input, field paths, file errors, limits, order stability, invalid conversions, and parse→schedule→render. The modules and tests are present, and both test headers now report GREEN. The owner decision records 309 focused tests and 3028 total tests passing, plus Ruff/format clean and Pyright with zero errors. I relied on that recorded evidence and did not rerun checks.
+- The RTM now maps the parser and scheduler coverage and appropriately leaves CLI validation partial and mapping mode partial. However, **SRS-CORE-001 and SRS-CORE-003 still describe JSON parsing and scheduling as pending**, despite the implemented modules and TC-COMP-007 parse→schedule→render integration test. Update those status notes to reflect the current integration; retain partial status for outstanding listening acceptance and public API/CLI work.
+
+## Recommendation
+
+Final static verification of the parser and scheduler is positive; no blocking implementation or test-coverage issue was found in the reviewed contract. The remaining action is RTM wording: remove the stale claim that JSON parsing and scheduling are pending from SRS-CORE-001 and SRS-CORE-003, while preserving the true outstanding work. No tests were run for this verification.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Composition Parser and Scheduler Final Verification Fix
+
+**Date:** 2026-12-11
+
+**Grace's finding fixed:** RTM SRS-CORE-001 and SRS-CORE-003 no longer say JSON parsing and scheduling are pending. Both now cite TC-COMP-007 and describe parse, schedule and render as integrated and tested end to end. They stay Partial for vibrato, listening acceptance, the render-from-file API and the CLI.
+
+**Evidence:** documentation change only; no code or tests changed (Ruff, Pyright and 3028 tests as recorded in the previous entry).
+
+**Open:** unchanged (no render-from-file API, CLI or packaging; measures and ticks unsupported; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; README not updated; nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).

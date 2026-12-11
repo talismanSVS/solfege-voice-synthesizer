@@ -2490,6 +2490,8 @@ Transitions occur in the expected order.
 
 ## 13.1 Composition Parsing
 
+*Scope (approved 2026-12-11): TC-COMP-001 to TC-COMP-007 verify `CompositionParser` and `CompositionScheduler` (TDD 27.4). The parser rejects unknown and duplicate keys, non-finite numbers and oversized input; an empty `tracks` or `events` list parses, and the renderer rejects an empty composition (TC-RENDER-004). Voice existence, range and solfège mapping are checked at render time.*
+
 ### TC-COMP-001 — Parse Valid JSON Composition
 
 | Attribute | Value |
@@ -2571,7 +2573,7 @@ Transitions occur in the expected order.
 **Expected Results**
 
 - Valid duration is accepted.
-- Invalid durations are rejected according to the composition schema.
+- A duration that is zero, negative, non-finite or not a number raises `InvalidDurationError` with the field path.
 
 ### TC-COMP-005 — Validate Event Velocity
 
@@ -2597,7 +2599,7 @@ Transitions occur in the expected order.
 **Expected Results**
 
 - Normalized velocity values in the documented 0.0–1.0 range are accepted.
-- Invalid values are rejected or handled according to the approved input contract.
+- Values outside 0.0 to 1.0, non-finite values, strings and booleans are rejected with the field path (never clamped).
 - Velocity is applied consistently to synthesis amplitude or expression behavior.
 
 ### TC-COMP-006 — Validate Composition Tempo
@@ -2620,6 +2622,27 @@ Transitions occur in the expected order.
 - Valid tempo is accepted.
 - Invalid tempo values are rejected.
 - Beat-based timing calculations remain valid.
+
+### TC-COMP-007 — Parse, Schedule and Render the Baseline Composition
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Integration |
+| Component | CompositionParser, CompositionScheduler, OfflineRenderer |
+| Requirement(s) Covered | SRS-COMP-001, SRS-COMP-002, SRS-CORE-001 |
+
+**Steps**
+
+- Parse the baseline Ascending Solfège file (`tests/fixtures/ascending_solfege.json`).
+- Schedule the composition.
+- Render it with the shipped voices.
+
+**Expected Results**
+
+- The composition parses to eight events at one-second spacing.
+- The render completes with finite samples within full scale.
+- The output is at least eight seconds long.
 
 ## 13.2 Composition Scheduling
 
@@ -3936,7 +3959,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Breathiness | TC-BREATH-001 to TC-BREATH-004 | Noise blending and determinism |
 | Effects | TC-FX-001 to TC-FX-004 | Reverb and processing order |
 | Mixing | TC-MIX-001 to TC-MIX-007 | Timing, polyphony, clipping |
-| Composition | TC-COMP-001 to TC-COMP-006 | Parsing and validation |
+| Composition | TC-COMP-001 to TC-COMP-007 | Parsing, validation and baseline integration |
 | Scheduling | TC-SCHED-001 to TC-SCHED-005 | Timing and overlap |
 | Offline Rendering | TC-RENDER-001 to TC-RENDER-007 | Single and multi-track rendering, WAV rendering |
 | WAV Export | TC-WAV-001 to TC-WAV-007 | File validity and metadata |
@@ -4489,7 +4512,7 @@ The following inventory provides a compact reference for the test cases defined 
 | Breathiness | TC-BREATH-001–004 | Noise blending |
 | Effects | TC-FX-001–004 | Audio effects |
 | Mixing | TC-MIX-001–007 | Mixing and polyphony |
-| Composition | TC-COMP-001–006 | Composition parsing |
+| Composition | TC-COMP-001–007 | Composition parsing |
 | Scheduling | TC-SCHED-001–005 | Event timing |
 | Rendering | TC-RENDER-001–007 | Offline rendering |
 | WAV | TC-WAV-001–007 | Audio file export |

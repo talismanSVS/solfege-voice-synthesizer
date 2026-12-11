@@ -1918,7 +1918,22 @@ Modules: `svs/composition/models.py` and `svs/composition/renderer.py` (`Offline
 - **Timeline limit.** Before any synthesis, each track's end frame (latest start plus duration, plus the reverb tail) is checked against the shared 2^25-frame limit (`AudioError`).
 - **Seeds.** Each event's noise seed derives from `seed`, the track id and the event index; the reverb seed from `seed` and the track id. Rendering is deterministic, and track order does not change any track's audio.
 - **Errors.** Errors keep their type and the message is prefixed with the track id (and the event index). A non-`Composition` raises `SynthesisError`. `render_to_wav` renders completely, then writes with `WavOutputAdapter`; nothing is written on failure.
-- **Not rendered yet.** Vibrato (no frequency-curve oscillator), JSON parsing and beat-to-second scheduling.
+- **Not rendered yet.** Vibrato (no frequency-curve oscillator). JSON parsing and beat-to-second scheduling are separate components (27.4).
+
+## 27.4 Composition Parser and Scheduler (approved 2026-12-11)
+
+Modules: `svs/composition/parser.py` (`CompositionParser`: `parse(text)`, `parse_data(data)`, `parse_file(path)`) and `svs/composition/scheduler.py` (`CompositionScheduler`: `beats_to_seconds(beats, tempo_bpm)`, `schedule(composition)`).
+
+- **Schema (version 1).** Root: `title` (string), `tempo_bpm` (number above 0) and `tracks` (list) are required; `mapping_mode` and `time_unit` are optional. Track: `track_id`, `voice` (stored as `Track.voice_id`) and `events`, all required. Event: `note` (a string such as "C4"), `start`, `duration` and `velocity`, all required; velocity has no default. Empty `tracks` and `events` lists parse; the renderer rejects an empty composition.
+- **Strict input (SRS-SEC-003).** Unknown keys, duplicate keys, the JSON literals NaN, Infinity and -Infinity, booleans or strings where a number is required, and a root that is not an object are rejected. Nothing in the file is evaluated.
+- **Errors.** `ValidationError` or a subclass: `InvalidNoteError` for a note, `InvalidDurationError` for a duration that is not a finite number above 0 (SRS-ERR-002). Malformed JSON reports the line and column; every other message starts with the field path (for example `tracks[0].events[2].duration`). The first problem is reported and no partial composition is returned.
+- **Units.** The default time unit is seconds. `time_unit: "beats"` converts `start` and `duration` with `beats_to_seconds` (`beats * 60 / tempo_bpm`) at the composition tempo. Measures and ticks are not supported. The parser keeps file order.
+- **Mapping mode (SRS-COMP-005).** Optional; the default and only accepted value is `fixed_do`. `movable_do` and `chromatic` are rejected as not yet supported; the mode is not stored on `Composition`.
+- **Not checked by the parser.** Voice existence, voice range, solfège syllables (so `C#4` parses) and the 600 s event and 2^25-frame limits; the renderer checks these. Notes are strings; MIDI numbers are not accepted in files.
+- **Limits.** `MAX_COMPOSITION_BYTES` (10 MiB, checked before a file is read), `MAX_TRACKS` (64), `MAX_EVENTS` (100000 in total) and JSON nesting depth; a missing file, a directory, bad UTF-8 or an unreadable file also raise `ValidationError`.
+- **Scheduler.** `schedule` returns a new `Composition` with each track's events in stable start-time order; simultaneous and overlapping events are kept, and no time is changed. Non-`Composition` input raises `SynthesisError`; invalid beats or tempo (including an overflowing result) raise `ValidationError`.
+- **Seeds.** The renderer derives noise seeds from the event index, so scheduling an out-of-order composition changes which event gets which noise. This is accepted; output stays deterministic for a given composition and seed.
+- **Not implemented.** A render-from-file API function, the CLI, measures and ticks, and movable or chromatic mapping.
 
 # 28. JSON Composition Format
 
