@@ -2881,6 +2881,12 @@ CLI Entry Points
 
 # 44. CI/CD Design
 
+## 44.1 Implemented package build (approved 2026-12-12)
+
+The `checks` job in `.github/workflows/ci.yml` (Ubuntu, Python 3.10 and 3.14) runs, after `Tests`: `.venv/bin/python -m build --no-isolation --outdir dist` (sdist, then the wheel from it, with `build==1.6.1` and `setuptools==84.2.1` from `requirements-dev.txt`); a smoke test that installs the wheel into a fresh environment outside the checkout (dependencies resolved normally) and runs `svs --version`, `svs voices` and `svs sing`; and an upload of `dist/` as the artifact `dist` (7 days, Python 3.14 leg only, `actions/upload-artifact` v7.0.2 pinned to its commit SHA). Nothing is published and permissions stay read-only. TC-CI-001 to 009 check the workflow and the build (QA 14.4). Not verified: a hosted run, sdist installation and macOS.
+
+Recommended pipeline:
+
 Recommended pipeline:
 
 Source Commit

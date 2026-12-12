@@ -2330,3 +2330,80 @@ The approved packaging change is internally coherent in the reviewed files, with
 README only: new "Installing the package" section (install command, `svs` command, packaged voices, NumPy-only dependency, setuptools backend and pin, version source, the explicit package list rule) and a "Not done yet" list (publishing, sdist, release process, editable install, CI package-build step, macOS, hosted-CI confirmation). The stale "runtime dependencies are not defined yet" sentence is corrected. No source, test or other doc changes; the test suite was not rerun.
 
 **Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - CI Package Build Tests
+
+**Date:** 2026-12-12
+**Scope:** Static review of `tests/unit/test_ci_package_build.py`, the current GitHub Actions workflow, development requirements and related QA/RTM/TDD/TSD coverage. Tests were not run.
+
+## Review
+
+- The proposed suite checks the existing quality gates and their ordering, build and smoke-test commands, artifact upload policy, pinned-action syntax, publication safeguards and a real sdist-to-wheel build. The smoke test installs into a fresh environment outside the checkout and exercises the installed CLI and WAV output. Building in a temporary source copy keeps the repository clean. These are useful checks for a Linux CI package artifact.
+- **The suite is explicitly RED and awaits Product Owner approval.** The current workflow still ends after unit tests; none of the proposed build, smoke-test or upload steps is active. Do not report hosted package-build coverage until the decision is approved, implementation is merged and a hosted run succeeds.
+- **Test collection currently has an unmet dependency.** The test module imports `yaml` at module import time, but `requirements-dev.txt` has no PyYAML pin. The planned tests therefore fail collection in a clean CI environment before skip markers apply. The proposal calls for `pyyaml==6.0.3`; add and pin it before making this test file an active suite.
+- **The behavioral build case also needs its tools installed.** The test fixture skips when `build` or compatible setuptools is missing, but the CI job itself needs `build==1.6.1` and `setuptools==84.2.1` installed for the workflow command. Those pins are not in current `requirements-dev.txt`. Add them with the approved decision, and ensure the workflow builds with the same environment represented by the tests.
+- TC-CI-001 to 009 are listed in the proposal header, but no matching cases are currently defined in QA or mapped in the RTM. Add those definitions and mappings before treating the assertions as approved requirements. Verify that the full-SHA upload-artifact pin and its release comment correspond to the intended upstream action when approving the workflow change; the current test checks SHA/comment shape, not their correspondence.
+- The scope is appropriately limited: it publishes nothing, uses read-only workflow permissions, builds on Linux for Python 3.10 and 3.14, and uploads the distribution only from 3.14. It does not prove sdist installation, macOS behavior or a successful GitHub-hosted run; preserve those limits in status reporting.
+
+## Recommendation
+
+Request changes before enabling this proposed suite: obtain Product Owner approval; add the pinned `pyyaml`, `build` and setuptools requirements; define TC-CI-001 to 009 in QA and map them in the RTM; then implement the workflow steps and verify the action pin against its upstream release. Afterward, confirm a hosted Linux matrix run and artifact upload before marking CI package build as verified. No tests were run for this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - CI Package Build
+
+**Date:** 2026-12-12
+
+**Approved by the Product Owner:** all six decisions and the artifact upload.
+
+**Grace's findings fixed:**
+- `requirements-dev.txt` now pins `build==1.6.1` and `pyyaml==6.0.3` (`setuptools==84.2.1` was already pinned with packaging).
+- TC-CI-001 to 009 are defined in QA 14.4 and mapped in the RTM; TDD 44.1, TSD 51 and the README describe the build.
+- The `upload-artifact` pin was checked against upstream: tag `v7.0.2` resolves to `cf430e030ddbb5b0abf93d22962f4752f3646cd9`, the SHA in the workflow.
+
+**Colin (tests):** `tests/unit/test_ci_package_build.py` (15 tests) header is GREEN.
+
+**Carl (implementation):** `.github/workflows/ci.yml` gains, after `Tests`: `Build sdist and wheel` (`python -m build --no-isolation --outdir dist`), `Smoke test the built wheel` (fresh environment outside the checkout; `svs --version`, `svs voices`, `svs sing`; WAV starts with `RIFF`) and `Upload distribution` (Python 3.14 leg, artifact `dist`, 7 days). No publishing, secrets or write permission. A test caught a mistake of mine: a workflow comment contained the word "PyPI", which TC-CI-007 forbids; I reworded the comment.
+
+**Chuck (docs):** RTM: SRS-MAINT-004 stays Partial (adds TC-CI cases); SRS-CLI-001 stays Covered and SRS-PORT-001 stays Partial, with the unconfirmed Linux smoke test noted.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors. Python 3.14 without setuptools and build: 3413 passed, 13 skipped. Scratch environment with them: 3426 passed (the sdist and wheel build ran offline). Local Windows only. **Not verified:** the workflow has never run on GitHub; the smoke script passed `bash -n` but has not run on Linux; Python 3.10 and the artifact upload are unconfirmed.
+
+**Open:** a hosted run of the workflow (Linux, Python 3.10 and 3.14, artifact visible); publishing and a release process; editable-install and sdist installation tests; macOS; late render-option validation; vibrato not rendered; reverb memory unmeasured; listening evaluations; the `AudioBuffer`/`FormantProcessor` frame guard; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - CI Package Build
+
+**Date:** 2026-12-12
+**Scope:** Final review of `.github/workflows/ci.yml`, `tests/unit/test_ci_package_build.py`, pinned development tools and the QA/RTM status. Ran the focused CI package-build test module locally; no GitHub-hosted run was performed.
+
+## Verification
+
+- The approved build is now present after the unit-test step on both Ubuntu matrix legs (Python 3.10 and 3.14). It builds the sdist and wheel using the pinned, no-isolation build command; then the workflow installs the wheel into a clean environment outside the checkout, exercises the installed `svs` command and checks the generated WAV signature. The 3.14 leg uploads `dist/` for seven days. Workflow permissions remain read-only and no publishing step or secret is configured.
+- `requirements-dev.txt` now pins `build`, PyYAML and setuptools as specified. QA 14.4 defines TC-CI-001 to 009 and explicitly says the tests inspect the workflow rather than execute GitHub Actions; RTM maps the cases and leaves hosted verification unconfirmed. The workflow action pins and proposal/owner decision were reviewed; the owner records the upload-artifact SHA was checked against upstream v7.0.2.
+- Local focused result: `python -m pytest tests/unit/test_ci_package_build.py -q` yielded **12 passed, 3 skipped**. The three TC-CI-009 cases skipped because this Python 3.14 environment has neither `build` nor setuptools installed. Pytest emitted a cache-path warning because it could not create the configured cache nodeids path; the test run itself exited successfully. `git diff --check` found no whitespace errors.
+- Static review and the local test module do not establish that GitHub executed the workflow, the Linux smoke script passed on-host, or the artifact uploaded. The owner decision also records those as unverified. Keep the CI package build and Linux/Python 3.10 behavior pending until a hosted run is green and the artifact is visible.
+
+## Recommendation
+
+The workflow and its static contract tests are now aligned with the approved design, with no blocking issue found in the reviewed configuration. Confirm the first hosted run across both Python versions, including smoke-test output and the uploaded artifact, before closing CI verification. Keep sdist installation, editable installs, macOS, publishing and release automation as explicit follow-up scope. No further local tests were run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - README CI Package Build Update
+
+**Date:** 2026-12-12
+
+README only: the "Continuous integration" section now lists the pipeline as four ordered stages (quality checks, package build, smoke test, artifact), states that nothing is published and that no new required status check is needed, adds upload-artifact v7.0.2 to the pinned actions, and states plainly that the package build has not run on GitHub yet. Not covered is listed (sdist installation, editable installs, macOS, publishing). No source, test or other doc changes; tests not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).

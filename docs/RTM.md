@@ -783,6 +783,15 @@ WAV / Playback Output
 | TC-PKG-005 | Wheel contents and metadata | SRS-CLI-001, SRS-API-004, SRS-MAINT-004 |
 | TC-PKG-006 | Installed copy | SRS-CLI-001, SRS-API-004, SRS-PORT-001 |
 | TC-PKG-007 | Checkout behavior unchanged | SRS-API-004 |
+| TC-CI-001 | Existing pipeline preserved | SRS-MAINT-003 |
+| TC-CI-002 | Step order | SRS-CLI-001, SRS-MAINT-004 |
+| TC-CI-003 | Build step | SRS-MAINT-004 |
+| TC-CI-004 | Smoke test | SRS-CLI-001, SRS-PORT-001 |
+| TC-CI-005 | Artifact upload | SRS-MAINT-004 |
+| TC-CI-006 | Pinned actions | SRS-MAINT-004 |
+| TC-CI-007 | Nothing published | SRS-SEC-001 |
+| TC-CI-008 | Pinned build tools | SRS-MAINT-004 |
+| TC-CI-009 | The build works | SRS-CLI-001, SRS-MAINT-004 |
 | TC-RENDER-001 | Python API | SRS-API-001 |
 | TC-CONFIG-003 | Configuration precedence | SRS-MAINT-002 |
 | TC-CONFIG-003 | Runtime overrides | SRS-MAINT-002 |
@@ -2324,7 +2333,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MIDI-002 | MIDI Note Off | GAP | GAP |
 | SRS-MIDI-003 | MIDI Velocity | GAP | GAP |
 | SRS-COMP-001 | JSON Input | TC-COMP-001, TC-COMP-002, TC-COMP-003, TC-COMP-005, TC-COMP-007 | Covered |
-| SRS-CLI-001 | CLI Availability | TC-CLI-005, TC-CLI-006, TC-CLI-007, TC-PKG-002, TC-PKG-003, TC-PKG-005, TC-PKG-006 | Covered (`python -m svs` and the installed `svs` console script, tested from a wheel installed into a bare directory; the installed script is not run on macOS or in hosted CI yet) |
+| SRS-CLI-001 | CLI Availability | TC-CLI-005, TC-CLI-006, TC-CLI-007, TC-PKG-002, TC-PKG-003, TC-PKG-005, TC-PKG-006 | Covered (`python -m svs` and the installed `svs` console script, tested from a wheel installed into a bare directory; the CI workflow also smoke-tests the installed command on Linux, TC-CI-004, but no hosted run has confirmed it and macOS is untested) |
 | SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-COMP-007, TC-API-005, TC-CLI-002, TC-PKG-006 | Partial (parser, scheduler, renderer, API, module CLI and installed console script integrated; vibrato and listening acceptance pending) |
 | SRS-CORE-002 | Stage Isolation | GAP | GAP |
 | SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007, TC-API-005, TC-CLI-002 | Partial (parse, schedule and render work offline through the API and `python -m svs`; listening acceptance pending) |
@@ -2409,8 +2418,8 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MAINT-001 | Separation of Concerns | GAP | GAP |
 | SRS-MAINT-002 | Configuration | TC-VOICE-001, TC-VOICE-002, TC-VOICE-008, TC-CONFIG-001 to TC-CONFIG-005, TC-REL-004 | Partial (voice profiles are external JSON and tested; no general configuration file, environment or runtime precedence exists, so the TC-CONFIG cases are not written) |
 | SRS-MAINT-003 | Automated Testing | GAP | GAP |
-| SRS-MAINT-004 | Versioning | TC-PKG-001, TC-PKG-004, TC-PKG-005 | Partial (one version, `0.1.0`, in `pyproject.toml` and `svs.__version__`, tested; source control exists, but no tagged release process or release notes yet) |
-| SRS-PORT-001 | Operating Systems | TC-PORT-001, TC-PORT-002, TC-PORT-003, TC-PORT-004 | Partial (CI runs Linux on Python 3.10 and 3.14, development runs on Windows; the wheel installs and runs locally on Windows, TC-PKG-006; macOS untested; hosted CI unconfirmed; TC-PORT cases not written) |
+| SRS-MAINT-004 | Versioning | TC-PKG-001, TC-PKG-004, TC-PKG-005, TC-CI-002, TC-CI-003, TC-CI-008, TC-CI-009 | Partial (one version, `0.1.0`, in `pyproject.toml` and `svs.__version__`, tested; the CI workflow builds the sdist and wheel, but no hosted run has confirmed it and there is no tagged release process or release notes yet) |
+| SRS-PORT-001 | Operating Systems | TC-PORT-001, TC-PORT-002, TC-PORT-003, TC-PORT-004 | Partial (CI runs Linux on Python 3.10 and 3.14, development runs on Windows; the wheel installs and runs locally on Windows, TC-PKG-006, and the CI workflow smoke-tests the installed command on Linux (TC-CI-004) but no hosted run has confirmed it; macOS untested; hosted CI unconfirmed; TC-PORT cases not written) |
 | SRS-PORT-002 | Audio Abstraction | TC-PORT-005 | Partial (no platform audio behavior exists yet, only offline WAV output; TC-PORT-005 not written) |
 | SRS-SEC-001 | Local Processing | TC-SEC-003 | Partial (no network code in `src/`; TC-SEC-003 not written) |
 | SRS-SEC-002 | Input Validation | TC-COMP-002, TC-COMP-003, TC-API-007, TC-CLI-005, TC-CLI-006 | Covered (TC-SEC-001 and TC-SEC-002 dedicated case not yet written) |

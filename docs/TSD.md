@@ -1941,6 +1941,8 @@ svs = svs.cli:main
 
 # 51. CI/CD Specifications
 
+*Implemented 2026-12-12: the Package Build stage is in `.github/workflows/ci.yml`; see TDD 44.1 and QA 14.4 (TC-CI-001 to 009). It has not run on GitHub yet.*
+
 The CI pipeline shall execute:
 
 Checkout

@@ -3297,7 +3297,7 @@ python -m svs voices
 
 ## 14.3 Packaging
 
-*Scope (approved 2026-12-11): TC-PKG-001 to TC-PKG-007 verify the installable package (TDD 43, TSD 50): metadata, the setuptools build, the `svs` console script, the shipped voice profiles and an offline wheel build and install into a bare directory, using `tests/unit/test_packaging.py`. The wheel cases need `setuptools` 77 or later and skip with a reason otherwise; CI installs the pinned version. They do not publish anything, build an sdist, test an editable install or run on macOS.*
+*Scope (approved 2026-12-11): TC-PKG-001 to TC-PKG-007 verify the installable package (TDD 43, TSD 50): metadata, the setuptools build, the `svs` console script, the shipped voice profiles and an offline wheel build and install into a bare directory, using `tests/unit/test_packaging.py`. The wheel cases need `setuptools` 77 or later and skip with a reason otherwise; CI installs the pinned version. They do not publish anything, test an editable install or run on macOS; the CI package build (sdist and wheel) is covered in 14.4.*
 
 ### TC-PKG-001 — Project Metadata
 
@@ -3426,6 +3426,165 @@ python -m svs voices
 **Expected Results**
 
 - The default voices directory is still `config/voices` and lists the four voices.
+
+## 14.4 CI Package Build
+
+*Scope (approved 2026-12-12): TC-CI-001 to TC-CI-009 verify that `.github/workflows/ci.yml` builds, installs and smoke-tests the package after the tests (TDD 44, TSD 51), using `tests/unit/test_ci_package_build.py`. They read the workflow file and run the same build command offline; they do not execute GitHub Actions. A green hosted run and the uploaded artifact are still needed before the CI package build counts as verified, and sdist installation, macOS and publishing are out of scope. Cases 008 and 009 need `build`, `pyyaml` and `setuptools` 77 or later (pinned in `requirements-dev.txt`); 009 skips with a reason when they are missing.*
+
+### TC-CI-001 — Existing Pipeline Preserved
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-MAINT-003 |
+
+**Steps**
+
+- Read the workflow.
+
+**Expected Results**
+
+- Triggers, the Ubuntu runner, the Python 3.10 and 3.14 matrix, read-only permissions, the 15-minute timeout and the four quality commands are unchanged.
+
+### TC-CI-002 — Step Order
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-CLI-001, SRS-MAINT-004 |
+
+**Steps**
+
+- List the steps.
+
+**Expected Results**
+
+- Build, smoke test and upload follow `Tests` in that order; none continues on error or is conditional except the upload.
+
+### TC-CI-003 — Build Step
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-MAINT-004 |
+
+**Steps**
+
+- Read the build step.
+
+**Expected Results**
+
+- It runs `.venv/bin/python -m build --no-isolation --outdir dist` with the pinned tools.
+
+### TC-CI-004 — Smoke Test
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-CLI-001, SRS-PORT-001 |
+
+**Steps**
+
+- Read the smoke-test step.
+
+**Expected Results**
+
+- A fresh environment outside the checkout installs `dist/*.whl` with its dependencies (no editable install, no requirements file, no `PYTHONPATH`).
+- From a directory outside the repository it runs `svs --version`, `svs voices` (all four voices) and `svs sing`, and checks the WAV starts with `RIFF`.
+
+### TC-CI-005 — Artifact Upload
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-MAINT-004 |
+
+**Steps**
+
+- Read the upload step.
+
+**Expected Results**
+
+- `dist/` is uploaded once, from the Python 3.14 leg, as artifact `dist` for 7 days, and the step fails if no files are found.
+
+### TC-CI-006 — Pinned Actions
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-MAINT-004 |
+
+**Steps**
+
+- Read every `uses:` line.
+
+**Expected Results**
+
+- Each action is pinned to a full 40-character commit SHA with a version comment.
+
+### TC-CI-007 — Nothing Published
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-SEC-001 |
+
+**Steps**
+
+- Search the workflow text.
+
+**Expected Results**
+
+- No PyPI, twine, release, `id-token`, secret, `contents: write` or `pull_request_target` appears.
+
+### TC-CI-008 — Pinned Build Tools
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | requirements-dev.txt |
+| Requirement(s) Covered | SRS-MAINT-004 |
+
+**Steps**
+
+- Read the development requirements.
+
+**Expected Results**
+
+- `build==1.6.1`, `setuptools==84.2.1` and `pyyaml==6.0.3` are pinned exactly.
+
+### TC-CI-009 — The Build Works
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | build, wheel, sdist |
+| Requirement(s) Covered | SRS-CLI-001, SRS-MAINT-004 |
+
+**Steps**
+
+- Run the workflow's build command offline in a temporary copy of the sources.
+
+**Expected Results**
+
+- Exactly one sdist and one wheel are produced.
+- The sdist holds every source module, the voice profiles, LICENSE, README, `pyproject.toml` and `py.typed`; the wheel built from it ships the voices and the `svs` entry point.
 
 # 15. Configuration, Error Handling, and Logging
 
@@ -4253,6 +4412,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | WAV Export | TC-WAV-001 to TC-WAV-007 | File validity and metadata |
 | CLI | TC-CLI-001 to TC-CLI-007 | Command execution, exit codes, module entry |
 | Packaging | TC-PKG-001 to TC-PKG-007 | Metadata, wheel, installed copy, console script |
+| CI Package Build | TC-CI-001 to TC-CI-009 | Workflow steps, build, smoke test, pins |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
 | Error Handling | TC-ERR-001 to TC-ERR-007 | Exception behavior and recovery |
 | Logging | TC-LOG-001 to TC-LOG-003 | Diagnostic output |
