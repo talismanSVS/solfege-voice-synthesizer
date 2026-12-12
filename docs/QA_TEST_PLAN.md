@@ -3297,7 +3297,7 @@ python -m svs voices
 
 ## 14.3 Packaging
 
-*Scope (approved 2026-12-11): TC-PKG-001 to TC-PKG-007 verify the installable package (TDD 43, TSD 50): metadata, the setuptools build, the `svs` console script, the shipped voice profiles and an offline wheel build and install into a bare directory, using `tests/unit/test_packaging.py`. The wheel cases need `setuptools` 77 or later and skip with a reason otherwise; CI installs the pinned version. They do not publish anything, test an editable install or run on macOS; the CI package build (sdist and wheel) is covered in 14.4.*
+*Scope (approved 2026-12-11): TC-PKG-001 to TC-PKG-007 verify the installable package (TDD 43, TSD 50): metadata, the setuptools build, the `svs` console script, the shipped voice profiles and an offline wheel build and install into a bare directory, using `tests/unit/test_packaging.py`. The wheel cases need `setuptools` 77 or later and skip with a reason otherwise; CI installs the pinned version. They do not publish anything or run on macOS (the editable install is covered in 14.5); the CI package build (sdist and wheel) is covered in 14.4.*
 
 ### TC-PKG-001 — Project Metadata
 
@@ -3585,6 +3585,114 @@ python -m svs voices
 
 - Exactly one sdist and one wheel are produced.
 - The sdist holds every source module, the voice profiles, LICENSE, README, `pyproject.toml` and `py.typed`; the wheel built from it ships the voices and the `svs` entry point.
+
+## 14.5 Editable Install
+
+*Scope (approved 2026-12-12): TC-EDIT-001 to TC-EDIT-006 verify `pip install -e` of a temporary copy of the checkout (TDD 43.1), using `tests/unit/test_editable_install.py`. TC-EDIT-001 to 005 share one fresh virtual environment; TC-EDIT-006 uses a second for uninstall. Each environment sees only copies of the NumPy and setuptools files (no network, and no host `svs`: it must fail `import svs` before the install). The tests need pip 21.3 or later (PEP 660) and `setuptools` 77 or later, and skip with a reason otherwise. Only setuptools' default (non-strict) editable mode on the host platform is tested; strict mode, sdist installation and macOS are out of scope.*
+
+### TC-EDIT-001 — Editable Metadata
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Installation |
+| Component | pip, pyproject.toml |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004 |
+
+**Steps**
+
+- Run `pip install --no-deps --no-build-isolation -e` on the copy.
+- Run `pip show -f`.
+
+**Expected Results**
+
+- The install succeeds; pip reports the project version and the copy as the editable project location.
+- The copy gains no `build` directory and no packaged voices directory.
+
+### TC-EDIT-002 — Import Location
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Installation |
+| Component | svs |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004 |
+
+**Steps**
+
+- Import `svs` from a directory outside the checkout.
+
+**Expected Results**
+
+- `svs` is imported from the copy's `src` and reports the project version.
+
+### TC-EDIT-003 — Default Voices
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Installation |
+| Component | svs.api |
+| Requirement(s) Covered | SRS-API-004 |
+
+**Steps**
+
+- Read `DEFAULT_VOICES_DIRECTORY` and list the voices.
+
+**Expected Results**
+
+- The default directory is the copy's `config/voices` and lists the four voices.
+
+### TC-EDIT-004 — Commands
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Installation |
+| Component | svs CLI |
+| Requirement(s) Covered | SRS-CLI-001 |
+
+**Steps**
+
+- Run `svs --version`, `python -m svs --version`, `svs voices` and `svs sing` from outside the checkout.
+
+**Expected Results**
+
+- Both entry paths print `svs <version>`; the voices are listed; `sing` writes a WAV that starts with `RIFF`.
+
+### TC-EDIT-005 — Edits Are Live
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Installation |
+| Component | svs |
+| Requirement(s) Covered | SRS-API-004, SRS-MAINT-004 |
+
+**Steps**
+
+- Change `__version__`, add a module under `svs`, and add a voice profile in `config/voices`, each without reinstalling; restore afterwards.
+
+**Expected Results**
+
+- The new version, the new module and the new voice are seen by the next process; the originals are seen again after restoring.
+
+### TC-EDIT-006 — Uninstall
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Installation |
+| Component | pip |
+| Requirement(s) Covered | SRS-PORT-001 |
+
+**Steps**
+
+- Uninstall the distribution from a second environment.
+
+**Expected Results**
+
+- `import svs` fails, the `svs` launcher is removed and the sources are left in place.
 
 # 15. Configuration, Error Handling, and Logging
 
@@ -4413,6 +4521,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | CLI | TC-CLI-001 to TC-CLI-007 | Command execution, exit codes, module entry |
 | Packaging | TC-PKG-001 to TC-PKG-007 | Metadata, wheel, installed copy, console script |
 | CI Package Build | TC-CI-001 to TC-CI-009 | Workflow steps, build, smoke test, pins |
+| Editable Install | TC-EDIT-001 to TC-EDIT-006 | Developer install, live edits, uninstall |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
 | Error Handling | TC-ERR-001 to TC-ERR-007 | Exception behavior and recovery |
 | Logging | TC-LOG-001 to TC-LOG-003 | Diagnostic output |

@@ -1920,7 +1920,7 @@ Exact waveform comparison should only be used when the rendering pipeline is gua
 
 # 50. Build and Packaging Specifications
 
-*Implemented 2026-12-11: see TDD 43.1 for the approved metadata, `setuptools` build, `svs = svs.cli:main` console script and packaged voice profiles, and QA 14.3 for TC-PKG-001 to 007.*
+*Implemented 2026-12-11: see TDD 43.1 for the approved metadata, `setuptools` build, `svs = svs.cli:main` console script and packaged voice profiles, and QA 14.3 for TC-PKG-001 to 007; the editable install is tested by TC-EDIT-001 to 006 (QA 14.5).*
 
 The project shall be packaged using:
 

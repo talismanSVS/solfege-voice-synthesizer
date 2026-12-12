@@ -2407,3 +2407,89 @@ The workflow and its static contract tests are now aligned with the approved des
 README only: the "Continuous integration" section now lists the pipeline as four ordered stages (quality checks, package build, smoke test, artifact), states that nothing is published and that no new required status check is needed, adds upload-artifact v7.0.2 to the pinned actions, and states plainly that the package build has not run on GitHub yet. Not covered is listed (sdist installation, editable installs, macOS, publishing). No source, test or other doc changes; tests not rerun.
 
 **Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - Editable Install Tests
+
+**Date:** 2026-12-12
+**Scope:** Static review of `tests/unit/test_editable_install.py`, its environment setup, and current packaging/QA/RTM/TDD traceability. Tests were not run.
+
+## Review
+
+- The proposal covers the developer-install contract well: editable metadata and import location, checkout voice defaults, module and console commands from outside the checkout, source/module/profile changes without reinstalling, and uninstall cleanup. Copying the source/configuration into a temporary checkout and checking cleanup in `finally` blocks protects repository files. The tests intentionally constrain behavior to setuptools' non-strict editable mode.
+- **The test environment is not isolated to NumPy and setuptools as claimed.** `_site_parent("numpy")` and `_site_parent("setuptools")` return the host interpreter's complete `site-packages` directories, then place them on `PYTHONPATH`. The child venv can therefore see every package installed in those directories. A host-installed `svs` can shadow the editable install or make the post-uninstall `import svs` assertion fail for unrelated reasons. Isolate only the required dependency distributions, or otherwise explicitly guard against host-package leakage and test uninstall using an import path that cannot resolve the checkout or a globally installed `svs`.
+- **PEP 660 pip support is implicit.** The fresh venv uses its bundled pip without checking its version. Editable builds require a pip version that supports PEP 660; if an older Python installation seeds an older pip, setup fails at installation rather than reporting an actionable compatibility condition. Pin/upgrade pip in the agreed test setup or check and state the minimum version before running the editable cases.
+- The file says it is awaiting Product Owner approval. TC-EDIT-001 to 006 are not currently defined in QA or mapped in the RTM, and TDD 43.1 still lists editable-install testing as not implemented. Keep these tests as a proposal until the install contract and scope are approved and traced. Preserve the declared limits: strict mode, sdist installation and macOS are not covered.
+
+## Recommendation
+
+Request changes to the test harness before treating it as a reliable editable-install gate: prevent global `site-packages` leakage, make the PEP 660 pip requirement explicit, then approve the decisions and define/map TC-EDIT cases in QA/RTM and update TDD/TSD. The coverage design is otherwise useful, especially the live-edit and cleanup checks. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Editable Install
+
+**Date:** 2026-12-12
+
+**Approved by the Product Owner:** all five decisions, with decision 1 amended.
+
+**Grace's findings fixed (test harness):**
+- **Host leakage:** the test environments no longer put the host's whole `site-packages` on `PYTHONPATH`. One private directory per run holds copies of only the `numpy` and `setuptools` distribution files (listed from installed metadata), and each new environment must fail `import svs` before the install, so a host-installed `svs` cannot shadow the editable install.
+- **PEP 660:** the harness reads the environment's bundled pip version and skips with a message when it is below 21.3.
+
+**Colin (tests):** `tests/unit/test_editable_install.py` (10 tests, TC-EDIT-001 to 006) header is GREEN. These are characterization tests: no source change was needed, and the editable path already worked. In an editable install the default voices are the checkout's `config/voices`; `svs.voices.profiles` exists only in a built wheel.
+
+**Chuck (docs):** QA 14.5 (TC-EDIT-001 to 006) and scope tables; RTM map and SRS-CLI-001 / SRS-PORT-001 notes (statuses unchanged); TDD 43.1; TSD 50 pointer; README (editable install paragraph, test counts, CI note).
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors. Python 3.14 without setuptools: 3413 passed, 23 skipped. Scratch environment with setuptools 84.2.1 and build: 3436 passed (the editable tests add about 30 seconds). Local Windows only; hosted CI is unconfirmed (the editable tests would run in its `pytest` step).
+
+**Open:** a hosted CI run (Linux, Python 3.10 and 3.14, artifact); strict editable mode, sdist installation, macOS; publishing and a release process; late render-option validation; vibrato not rendered; reverb memory unmeasured; listening evaluations; the `AudioBuffer`/`FormantProcessor` frame guard; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Editable Install
+
+**Date:** 2026-12-12
+**Scope:** Final review of `tests/unit/test_editable_install.py`, the approved editable-install decisions and QA/RTM/TDD/TSD alignment. I attempted the focused test module locally; the host sandbox prevented pytest from using its temporary directory.
+
+## Verification
+
+- The prior findings are addressed in the test proposal. It now copies only the NumPy and setuptools distribution files into a private dependency directory, checks that the fresh environment cannot import a host `svs` before installation, and checks for pip 21.3+ support for PEP 660. It retains the temporary checkout, live source/module/profile edit and uninstall coverage.
+- The Product Owner approved the editable-install decisions. QA 14.5 defines TC-EDIT-001 to 006; RTM maps the cases; TDD 43.1 and TSD 50 describe the behavior and its limits. The approved scope is setuptools non-strict mode on the host platform; strict mode, sdist installation and macOS remain out of scope.
+- I corrected two stale documentation statements: the test module no longer says TDD 43.1 treats editable installation as untested, and QA now accurately explains that TC-EDIT-001 to 005 share the module-scoped environment while TC-EDIT-006 creates a second environment.
+- **Local test attempt was inconclusive.** The repository `.venv` has setuptools 84.2.1 and pip 25.3, but pytest could not enumerate/access its temporary base directory under the sandbox. All 10 cases errored during setup before editable-install behavior was exercised. Treat the owner-reported scratch-environment result (3,436 passed) as the available behavioral evidence; I did not reproduce it here. `git diff --check` found no whitespace errors.
+
+## Recommendation
+
+The updated harness and docs resolve the reviewed isolation and pip-support concerns, and no additional static blocker was found. Keep the owner-reported test result distinct from this sandbox-blocked run; the editable-install suite remains to be confirmed in an unrestricted local or CI environment. Platform scope remains host-only, with strict editable mode, sdist installation and macOS outside the approved coverage.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Editable Install Verification Fix
+
+**Date:** 2026-12-12
+
+While re-checking Grace's final verification, I ran the editable-install tests in the repository `.venv` (setuptools 84.2.1, pip 25.3) and found a flaky test: `test_edit_005_a_source_edit_is_seen_without_reinstalling` failed in about half of the runs (the restore step still reported `svs 9.8.7`). Likely cause (inferred from the pattern, not separately proven): the old and new version strings had the same length, so when the edit and restore fell in the same whole second as an earlier compile, Python reused the cached bytecode, whose check is source size plus whole-second timestamp. This is a test defect, not a product defect, and my earlier scratch-environment passes were luck.
+
+**Fix:** the edited version is now `98.76.54` (a different length from `0.1.0`), with a comment explaining why. Three consecutive runs of the module passed in the `.venv` (10 passed each).
+
+**Evidence:** Ruff and Pyright clean. This corrects the earlier "all passing" report for the editable-install tests, which was true only for the runs I made.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Owner Decision - README Editable Install Update
+
+**Date:** 2026-12-12
+
+README only: the editable install now has its own subsection ("Editable install (development)") with the commands, what it does (live edits to sources and `config/voices`, voices from the checkout, uninstall behavior), the checkout-must-stay-in-place caveat, a note that a new subpackage still needs its `pyproject.toml` entry for a wheel, what the TC-EDIT tests do and their cost, and the covered and not-covered scope (strict mode, sdist installation, macOS). No source, test or other doc changes; tests not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).

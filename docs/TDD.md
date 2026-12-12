@@ -2861,7 +2861,8 @@ The project shall use a Python package layout.
 - **Voices.** `config/voices` stays the single source. The wheel maps it to the package `svs.voices.profiles` (`package-dir` and `package-data`); the default voices directory prefers that packaged directory (34.1).
 - **Typing.** An empty `svs/py.typed` ships, because `src/` is Pyright strict.
 - **Verification.** TC-PKG-001 to 007 build the wheel offline from a temporary copy (`pip wheel --no-deps --no-build-isolation`), inspect it and install it into a bare directory. See QA 14.3.
-- **Not implemented.** Publishing, an sdist, an editable-install test, a CI package-build step, tagged releases and macOS verification.
+- **Editable install.** `pip install -e` of a checkout uses the checkout's sources and its `config/voices` (the packaged `svs/voices/profiles` exists only in a built wheel); source, module and voice-profile edits are seen at once and uninstalling removes the package and the launcher. TC-EDIT-001 to 006 test this in new virtual environments that see only copies of NumPy and setuptools (QA 14.5). Setuptools' default (non-strict) mode only; it needs pip 21.3 or later.
+- **Not implemented.** Publishing, installing from the sdist, strict editable mode, tagged releases and macOS verification. (The CI package build is in 44.1.)
 
 Primary build configuration:
 
