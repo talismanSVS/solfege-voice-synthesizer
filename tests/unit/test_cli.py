@@ -23,10 +23,8 @@ Interface:
 
   - [DECISION 1] Entry point. `main(argv=None)` parses `argv` (default `sys.argv[1:]`),
     runs the command and returns the exit code; it never raises SystemExit or an
-    exception. `python -m svs` runs it. There is no installed `svs` console command
-    because packaging (pyproject metadata and entry points) is not approved yet; the
-    documented command is `python -m svs`, and the CLI examples in the docs read
-    `svs ...` as shorthand for it.
+    exception. `python -m svs` and the installed `svs` console script both run it;
+    the CLI examples in the docs use `svs ...` as shorthand for the command.
   - [DECISION 2] Syntax follows TSD 39 and QA TC-CLI-001 to 005: named options, with
     `--input` for compositions. The SRS-CLI-003 example (a positional composition file)
     is conceptual and is not followed. Option abbreviations (`--out`) are not accepted,

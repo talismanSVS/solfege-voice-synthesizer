@@ -28,9 +28,11 @@ from svs.domain.voice_profile import VoiceProfile
 from svs.solfege.mapper import FixedDoMapper
 from svs.voices.registry import VoiceRegistry
 
-# Interim default for a source checkout. A packaged default needs the (unapproved) packaging
-# work, so outside a checkout the caller must pass ``voices_directory``.
-DEFAULT_VOICES_DIRECTORY = Path(__file__).resolve().parents[2] / "config" / "voices"
+# The voice profiles shipped in the wheel (svs/voices/profiles, built from config/voices) take
+# precedence; a source checkout falls back to the repository's config/voices.
+_PACKAGED_VOICES = Path(__file__).resolve().parent / "voices" / "profiles"
+_CHECKOUT_VOICES = Path(__file__).resolve().parents[2] / "config" / "voices"
+DEFAULT_VOICES_DIRECTORY = _PACKAGED_VOICES if _PACKAGED_VOICES.is_dir() else _CHECKOUT_VOICES
 
 
 class SolfegeVoiceSynthesizer:
@@ -45,8 +47,8 @@ class SolfegeVoiceSynthesizer:
         if voices_directory is None:
             if not DEFAULT_VOICES_DIRECTORY.is_dir():
                 raise ConfigurationError(
-                    "a voices directory is required: the default voice profiles are only "
-                    "available in a source checkout"
+                    "a voices directory is required: the default voice profiles were not found "
+                    "in this installation"
                 )
             voices_directory = DEFAULT_VOICES_DIRECTORY
         if isinstance(voices_directory, bool) or not isinstance(  # pyright: ignore[reportUnnecessaryIsInstance]

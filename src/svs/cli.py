@@ -1,8 +1,7 @@
 """Command-line interface (TDD section 35, TSD section 39, SRS-CLI-001 to 004).
 
 A thin layer over the public API: ``sing``, ``render``, ``validate`` and ``voices``. Run as
-``python -m svs``; documentation that writes ``svs ...`` means this (no console script is
-installed until packaging is approved).
+``python -m svs`` or through the installed ``svs`` console script; both call ``main``.
 
 Exit codes: 0 success; 1 an ``SVSError`` (``error: <message>`` on stderr); 2 a usage error;
 3 an unexpected internal error (``internal error: <Type>: <message>`` on stderr). Results go
@@ -18,6 +17,7 @@ import sys
 from collections.abc import Sequence
 from typing import Any
 
+from svs import __version__
 from svs.api import SolfegeVoiceSynthesizer
 from svs.composition.parser import CompositionParser
 from svs.domain.errors import SVSError
@@ -46,6 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="svs", allow_abbrev=False, description="Solfège Voice Synthesizer"
     )
+    parser.add_argument("--version", action="version", version=f"svs {__version__}")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
 
     sing = commands.add_parser("sing", allow_abbrev=False, help="synthesize one note to a WAV file")

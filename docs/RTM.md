@@ -363,7 +363,7 @@ MIDI is part of the extensibility roadmap and is therefore represented separatel
 
 | Requirement | SRS ID | Command | Test |
 |---|---|---|---|
-| System shall provide CLI access | SRS-CLI-001 | svs (python -m svs) | TC-CLI-001, TC-CLI-007 |
+| System shall provide CLI access | SRS-CLI-001 | svs (python -m svs, installed console script) | TC-CLI-001, TC-CLI-007, TC-PKG-003, TC-PKG-006 |
 | CLI shall synthesize a single note | SRS-CLI-002 | svs sing | TC-CLI-001 |
 | CLI shall render compositions | SRS-CLI-003 | svs render | TC-CLI-002 |
 | CLI shall validate compositions | SRS-CLI-003, SRS-COMP-006 | svs validate | TC-CLI-003 |
@@ -776,6 +776,13 @@ WAV / Playback Output
 | TC-API-006 | WAV export | SRS-AUDIO-002, SRS-API-004 |
 | TC-API-007 | API errors | SRS-API-005, SRS-ERR-001, SRS-ERR-003 |
 | TC-API-008 | Public surface | SRS-API-001, SRS-API-002, SRS-API-005 |
+| TC-PKG-001 | Project metadata | SRS-MAINT-004, SRS-PORT-001 |
+| TC-PKG-002 | Build system | SRS-CLI-001, SRS-API-004 |
+| TC-PKG-003 | Console script | SRS-CLI-001 |
+| TC-PKG-004 | Version and typing marker | SRS-MAINT-004 |
+| TC-PKG-005 | Wheel contents and metadata | SRS-CLI-001, SRS-API-004, SRS-MAINT-004 |
+| TC-PKG-006 | Installed copy | SRS-CLI-001, SRS-API-004, SRS-PORT-001 |
+| TC-PKG-007 | Checkout behavior unchanged | SRS-API-004 |
 | TC-RENDER-001 | Python API | SRS-API-001 |
 | TC-CONFIG-003 | Configuration precedence | SRS-MAINT-002 |
 | TC-CONFIG-003 | Runtime overrides | SRS-MAINT-002 |
@@ -2317,10 +2324,10 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MIDI-002 | MIDI Note Off | GAP | GAP |
 | SRS-MIDI-003 | MIDI Velocity | GAP | GAP |
 | SRS-COMP-001 | JSON Input | TC-COMP-001, TC-COMP-002, TC-COMP-003, TC-COMP-005, TC-COMP-007 | Covered |
-| SRS-CLI-001 | CLI Availability | TC-CLI-005, TC-CLI-006, TC-CLI-007 | Partial (`python -m svs`; no installed `svs` console command until packaging is approved) |
-| SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-COMP-007, TC-API-005, TC-CLI-002 | Partial (parser, scheduler, renderer, API and `python -m svs` CLI integrated and tested end to end; vibrato, listening acceptance and an installed console command pending) |
+| SRS-CLI-001 | CLI Availability | TC-CLI-005, TC-CLI-006, TC-CLI-007, TC-PKG-002, TC-PKG-003, TC-PKG-005, TC-PKG-006 | Covered (`python -m svs` and the installed `svs` console script, tested from a wheel installed into a bare directory; the installed script is not run on macOS or in hosted CI yet) |
+| SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-COMP-007, TC-API-005, TC-CLI-002, TC-PKG-006 | Partial (parser, scheduler, renderer, API, module CLI and installed console script integrated; vibrato and listening acceptance pending) |
 | SRS-CORE-002 | Stage Isolation | GAP | GAP |
-| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007, TC-API-005, TC-CLI-002 | Partial (parse, schedule and render work offline through the API and `python -m svs`; listening acceptance and an installed console command pending) |
+| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007, TC-API-005, TC-CLI-002 | Partial (parse, schedule and render work offline through the API and `python -m svs`; listening acceptance pending) |
 | SRS-CORE-004 | Real-Time Processing | Deferred (Future) | Deferred |
 | SRS-SOL-001 | Fixed Do Support | TC-SOL-001, TC-SOL-003 | Covered |
 | SRS-SOL-002 | Octave Independence | TC-SOL-002 | Covered |
@@ -2402,8 +2409,8 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MAINT-001 | Separation of Concerns | GAP | GAP |
 | SRS-MAINT-002 | Configuration | TC-VOICE-001, TC-VOICE-002, TC-VOICE-008, TC-CONFIG-001 to TC-CONFIG-005, TC-REL-004 | Partial (voice profiles are external JSON and tested; no general configuration file, environment or runtime precedence exists, so the TC-CONFIG cases are not written) |
 | SRS-MAINT-003 | Automated Testing | GAP | GAP |
-| SRS-MAINT-004 | Versioning | GAP | GAP |
-| SRS-PORT-001 | Operating Systems | TC-PORT-001, TC-PORT-002, TC-PORT-003, TC-PORT-004 | Partial (CI runs Linux on Python 3.10 and 3.14, development runs on Windows; macOS untested; hosted CI unconfirmed; TC-PORT cases not written) |
+| SRS-MAINT-004 | Versioning | TC-PKG-001, TC-PKG-004, TC-PKG-005 | Partial (one version, `0.1.0`, in `pyproject.toml` and `svs.__version__`, tested; source control exists, but no tagged release process or release notes yet) |
+| SRS-PORT-001 | Operating Systems | TC-PORT-001, TC-PORT-002, TC-PORT-003, TC-PORT-004 | Partial (CI runs Linux on Python 3.10 and 3.14, development runs on Windows; the wheel installs and runs locally on Windows, TC-PKG-006; macOS untested; hosted CI unconfirmed; TC-PORT cases not written) |
 | SRS-PORT-002 | Audio Abstraction | TC-PORT-005 | Partial (no platform audio behavior exists yet, only offline WAV output; TC-PORT-005 not written) |
 | SRS-SEC-001 | Local Processing | TC-SEC-003 | Partial (no network code in `src/`; TC-SEC-003 not written) |
 | SRS-SEC-002 | Input Validation | TC-COMP-002, TC-COMP-003, TC-API-007, TC-CLI-005, TC-CLI-006 | Covered (TC-SEC-001 and TC-SEC-002 dedicated case not yet written) |

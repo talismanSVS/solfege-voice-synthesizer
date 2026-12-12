@@ -2320,12 +2320,12 @@ Module `svs/api.py`; `svs` exports `SolfegeVoiceSynthesizer` and the types and e
 
 - **One facade.** `SolfegeVoiceSynthesizer(voices_directory=None, sample_rate=44100, reverb_decay_seconds=1.5)` is a thin layer over the registry, `NoteParser`, `FixedDoMapper`, `CompositionParser`, `CompositionScheduler`, `OfflineRenderer` and `WavOutputAdapter`. Methods: `list_voices()`, `get_voice(voice_id)`, `validate_note(note)`, `map_solfege(note)`, `synthesize_note(note, duration, voice, velocity=0.8, seed=0)`, `render_composition(composition, channels=1, clipping="normalize", seed=0)`, `render_file(path, channels=1, clipping="normalize", seed=0)` and `export_wav(audio, path, bit_depth=16)`.
 - **Names.** SRS-API-001 names map to these: `load_voice` is `get_voice` and `render_sequence` is `render_composition`; no duplicate methods exist. `map_solfege` (SRS and SAD) is included.
-- **Voices.** `voices_directory` is a string or `Path`; the registry is read once at construction. The default is the repository's `config/voices` (`svs.api.DEFAULT_VOICES_DIRECTORY`), which is an interim default for a source checkout; outside one, a `ConfigurationError` asks for a directory, because packaging is not approved yet. `list_voices` returns the sorted ids as a tuple.
+- **Voices.** `voices_directory` is a string or `Path`; the registry is read once at construction. `svs.api.DEFAULT_VOICES_DIRECTORY` is the packaged `svs/voices/profiles` directory when it exists (an installed wheel), else the checkout's `config/voices`; if neither exists a `ConfigurationError` asks for a directory (see 43). `list_voices` returns the sorted ids as a tuple.
 - **Notes.** `validate_note` parses a note name (no voice range check); `map_solfege` returns the Fixed-Do result (`SolfegeMappingError` for accidentals).
 - **Rendering.** `synthesize_note` renders one event (start 0) through the full renderer chain, so formants, ADSR, breathiness, range policy and reverb apply and a reverb voice returns a buffer longer than the note by the decay time. `render_composition` schedules (stable start-time order) and renders; `render_file` parses a JSON file first. There is no combined render-to-file method; the CLI composes `render_file` and `export_wav`.
 - **Errors (SRS-API-005).** Every invalid argument to a public method raises an `SVSError` subclass (never `TypeError`, `ValueError`, `OverflowError` or an OS error) for ordinary Python inputs, and nothing is written on failure. Objects whose conversion hooks raise are outside the guarantee.
 - **Exports.** `svs.__all__` is exactly: `SolfegeVoiceSynthesizer`, `AudioBuffer`, `Composition`, `Track`, `MusicalEvent`, `MusicalNote`, `VoiceProfile` and the exceptions `SVSError`, `ValidationError`, `InvalidNoteError`, `InvalidDurationError`, `ConfigurationError`, `SolfegeMappingError`, `PhoneticResolutionError`, `VoiceNotFoundError`, `VoiceRangeError`, `AudioError` and `SynthesisError`. Additions are compatible changes; removals or renames need Product Owner approval. DSP and synthesis classes are not exported.
-- **Not implemented.** The CLI, packaging and a packaged voice location.
+- **Not implemented.** Nothing from this section; the packaged voice location is in 43.
 
 # 35. Command-Line Interface Design
 
@@ -2386,7 +2386,7 @@ The CLI shall not directly invoke low-level synthesis algorithms.
 
 ## 35.2 Implemented CLI (approved 2026-12-11)
 
-Modules `svs/cli.py` (`main(argv=None) -> int`) and `svs/__main__.py` (`python -m svs`). In this document, SRS, TSD, QA and README, `svs ...` is shorthand for `python -m svs ...`: no console script is installed until packaging (pyproject metadata and entry points) is approved.
+Modules `svs/cli.py` (`main(argv=None) -> int`) and `svs/__main__.py` (`python -m svs`). In this document, SRS, TSD, QA and README, `svs ...` is shorthand for `python -m svs ...`: the installed console script `svs` (43) runs the same `main`, and `--version` prints `svs <version>`.
 
 - **Commands.** `sing --note N --duration S --voice V --output FILE [--velocity 0.8] [--seed 0] [--sample-rate 44100] [--bit-depth 16] [--voices-directory DIR]`; `render --input FILE --output FILE [--channels 1] [--clipping normalize] [--seed 0] [--sample-rate 44100] [--bit-depth 16] [--voices-directory DIR]`; `validate --input FILE [--voices-directory DIR]`; `voices [--voices-directory DIR]`. Options are named; the SRS-CLI-003 positional composition example is conceptual. Abbreviations (`--out`) are rejected.
 - **Thin layer.** Every command is `SolfegeVoiceSynthesizer` (and `CompositionParser` for `validate`); options are forwarded to the API and no domain validation is repeated.
@@ -2395,7 +2395,7 @@ Modules `svs/cli.py` (`main(argv=None) -> int`) and `svs/__main__.py` (`python -
 - **Output.** `sing` prints `Wrote <path> (<note> = <syllable>, <voice>, <seconds> s)`; `render` prints `Wrote <path> (<seconds> s, <n> channel(s))`; `validate` prints `Valid: <title> (<n> tracks, <m> events)`; `voices` prints one sorted voice id per line.
 - **`validate`.** Parses strictly, checks that every track's voice exists and every note has a Fixed-Do syllable, and never synthesizes or writes files. It does not guarantee that a composition will render: voice ranges and timeline limits are applied at render time.
 - **Files.** The output must end in `.wav`, is written only after a complete render, replaces an existing file atomically, and a failed command (including a write failure) leaves an existing file unchanged and creates nothing.
-- **Not implemented.** The installed `svs` console command and packaging.
+- **Not implemented.** Nothing from this section; packaging is in 43.
 
 # 36. Configuration Design
 
@@ -2851,6 +2851,17 @@ WAV
 # 43. Build and Packaging Design
 
 The project shall use a Python package layout.
+
+## 43.1 Implemented packaging (approved 2026-12-11)
+
+- **Backend and layout.** `setuptools>=77` (`setuptools.build_meta`) with the `src/` layout. The distribution is `solfege-voice-synthesizer` and the import name is `svs`. Packages are listed explicitly in `[tool.setuptools]`, so a new subpackage under `src/svs` must be added there; the wheel tests fail if one is missing.
+- **Metadata.** Version `0.1.0`, `requires-python >=3.10`, Apache-2.0 with the LICENSE file, and one runtime dependency, `numpy>=2.2`. Development tools stay in `requirements-dev.txt` (including pinned `setuptools` and, below Python 3.11, `tomli`); there is no `dev` extra.
+- **Version.** One number in `pyproject.toml`, mirrored by `svs.__version__` (a test keeps them equal; it is not in `__all__`). `python -m svs --version` prints `svs <version>`.
+- **Console script.** `svs = "svs.cli:main"`; `python -m svs` remains.
+- **Voices.** `config/voices` stays the single source. The wheel maps it to the package `svs.voices.profiles` (`package-dir` and `package-data`); the default voices directory prefers that packaged directory (34.1).
+- **Typing.** An empty `svs/py.typed` ships, because `src/` is Pyright strict.
+- **Verification.** TC-PKG-001 to 007 build the wheel offline from a temporary copy (`pip wheel --no-deps --no-build-isolation`), inspect it and install it into a bare directory. See QA 14.3.
+- **Not implemented.** Publishing, an sdist, an editable-install test, a CI package-build step, tagged releases and macOS verification.
 
 Primary build configuration:
 

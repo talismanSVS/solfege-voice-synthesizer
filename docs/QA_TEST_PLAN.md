@@ -3293,7 +3293,139 @@ python -m svs voices
 **Expected Results**
 
 - `python -m svs` runs the commands in a separate process, writes the files and returns the exit codes above.
-- No console script is required; an installed `svs` command is future packaging work.
+- `python -m svs` needs no installation; the installed `svs` command is tested in 14.3 (TC-PKG-006).
+
+## 14.3 Packaging
+
+*Scope (approved 2026-12-11): TC-PKG-001 to TC-PKG-007 verify the installable package (TDD 43, TSD 50): metadata, the setuptools build, the `svs` console script, the shipped voice profiles and an offline wheel build and install into a bare directory, using `tests/unit/test_packaging.py`. The wheel cases need `setuptools` 77 or later and skip with a reason otherwise; CI installs the pinned version. They do not publish anything, build an sdist, test an editable install or run on macOS.*
+
+### TC-PKG-001 — Project Metadata
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Packaging |
+| Component | pyproject.toml |
+| Requirement(s) Covered | SRS-MAINT-004, SRS-PORT-001 |
+
+**Steps**
+
+- Read `pyproject.toml`.
+- Compare the version with `svs.__version__`.
+
+**Expected Results**
+
+- Name `solfege-voice-synthesizer`, `requires-python >=3.10`, Apache-2.0 with the LICENSE file and a README.
+- NumPy (`numpy>=2.2`) is the only runtime dependency; development tools are not dependencies or extras.
+- The version is a valid number equal to `svs.__version__`, which is not in `svs.__all__`; tool configuration is preserved.
+
+### TC-PKG-002 — Build System
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Packaging |
+| Component | pyproject.toml |
+| Requirement(s) Covered | SRS-CLI-001, SRS-API-004 |
+
+**Steps**
+
+- Read the build-system and setuptools tables.
+
+**Expected Results**
+
+- The backend is `setuptools.build_meta` requiring `setuptools>=77`.
+- `config/voices` is mapped to the package `svs.voices.profiles` and its `*.json` files are package data.
+
+### TC-PKG-003 — Console Script
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Packaging |
+| Component | svs.cli |
+| Requirement(s) Covered | SRS-CLI-001 |
+
+**Steps**
+
+- Read `[project.scripts]` and resolve its target.
+
+**Expected Results**
+
+- The only script is `svs = svs.cli:main`; the target is `svs.cli.main`, which returns an exit code.
+
+### TC-PKG-004 — Version and Typing Marker
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Packaging |
+| Component | svs |
+| Requirement(s) Covered | SRS-MAINT-004 |
+
+**Steps**
+
+- Run `--version` in process; check for `src/svs/py.typed`.
+
+**Expected Results**
+
+- `--version` prints `svs <version>` and returns 0; the empty `py.typed` marker exists.
+
+### TC-PKG-005 — Wheel Contents and Metadata
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Packaging |
+| Component | wheel |
+| Requirement(s) Covered | SRS-CLI-001, SRS-API-004, SRS-MAINT-004 |
+
+**Steps**
+
+- Build a wheel offline from a temporary copy of the sources.
+- Inspect the archive.
+
+**Expected Results**
+
+- The wheel is `solfege_voice_synthesizer-<version>-py3-none-any.whl` with every source module, `py.typed` and the four voice profiles byte for byte.
+- Only `svs` and the `.dist-info` directory are present (no tests, docs or top-level `config`).
+- The metadata records name, version, `Requires-Python`, the single NumPy requirement, the license and the LICENSE file; entry points list only `svs = svs.cli:main`.
+
+### TC-PKG-006 — Installed Copy
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Installation |
+| Component | wheel, svs CLI |
+| Requirement(s) Covered | SRS-CLI-001, SRS-API-004, SRS-PORT-001 |
+
+**Steps**
+
+- Install the wheel into a bare directory (`pip install --target`), with no checkout on the import path.
+- Import `svs`, list the default voices, and run `python -m svs` and the installed `svs` launcher.
+
+**Expected Results**
+
+- `svs` imports from the install location with the expected version; the default voices directory is the packaged `svs/voices/profiles` and lists the four voices.
+- `python -m svs --version`, `voices` and `sing` work (the WAV starts with `RIFF`); the launcher runs `--version` and `voices`, and a usage error exits 2.
+
+### TC-PKG-007 — Checkout Behavior Unchanged
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Packaging |
+| Component | svs.api |
+| Requirement(s) Covered | SRS-API-004 |
+
+**Steps**
+
+- Create the API object in a source checkout.
+
+**Expected Results**
+
+- The default voices directory is still `config/voices` and lists the four voices.
 
 # 15. Configuration, Error Handling, and Logging
 
@@ -4120,6 +4252,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Public API | TC-API-001 to TC-API-008 | Facade, errors and exports |
 | WAV Export | TC-WAV-001 to TC-WAV-007 | File validity and metadata |
 | CLI | TC-CLI-001 to TC-CLI-007 | Command execution, exit codes, module entry |
+| Packaging | TC-PKG-001 to TC-PKG-007 | Metadata, wheel, installed copy, console script |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
 | Error Handling | TC-ERR-001 to TC-ERR-007 | Exception behavior and recovery |
 | Logging | TC-LOG-001 to TC-LOG-003 | Diagnostic output |

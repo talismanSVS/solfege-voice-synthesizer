@@ -1300,7 +1300,7 @@ svs render \
   --output composition.wav
 ```
 
-The conceptual `svs ...` examples in this section run as `python -m svs ...` until packaging is approved, and the implemented composition option is `--input` (TDD 35.2).
+The conceptual `svs ...` examples in this section run as the installed `svs` command or `python -m svs ...`, and the implemented composition option is `--input` (TDD 35.2).
 
 ### SRS-CLI-004: Voice Listing
 

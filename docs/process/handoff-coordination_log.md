@@ -2259,3 +2259,74 @@ The reconciliation is substantially accurate and improves traceability; I do not
 The documentation reconciliation is verified and internally consistent for the reviewed areas. Treat test counts, lint/type-check results and the RTM case audit as owner-reported evidence; this verification was static. Hosted CI and manual listening acceptance remain unconfirmed, and the open items recorded in the owner decision remain open. The QA scope clarification above was a documentation-only correction; no tests were run.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Grace Review - Packaging Tests
+
+**Date:** 2026-12-11
+**Scope:** Static review of `tests/unit/test_packaging.py` and its alignment with the current project configuration, QA plan, TDD, RTM and source implementation. Tests were not run.
+
+## Review
+
+- The suite covers a useful packaging boundary: project metadata and dependency separation, build backend, CLI entry point, version consistency, `py.typed`, wheel contents and metadata, packaged voice profiles, imports/default voices from an isolated target install, `python -m svs`, and continued source-checkout behavior. Building from a temporary source copy and testing away from the checkout are good isolation choices.
+- **The suite is explicitly proposed and RED, not an approved baseline.** Its header says the packaging decisions await Product Owner approval; QA labels TC-PKG-001 to 007 as new/proposed, but they are not yet defined in QA, and the RTM still marks SRS-MAINT-004 as GAP and SRS-CLI-001 Partial. Do not treat the proposed assertions as accepted product requirements until those decisions and traceability rows are approved.
+- **Python 3.10 test collection dependency is missing.** `tomli` is imported at module import time on Python <3.11, but `requirements-dev.txt` currently does not include it. The test module will fail to import before any skip marker can apply in a Python 3.10 environment. Add the proposed `tomli` version with a Python <3.11 marker before enabling this suite there.
+- The `needs_setuptools` marker skips wheel tests only when setuptools is absent, while the build-system decision requires setuptools >=77 and `--no-build-isolation` uses the environment's installed copy. A present but older setuptools will fail the fixture rather than skip with a useful explanation. Pin/install the required compatible version in test environments, and either enforce that version or improve the skip/failure diagnostic.
+- The suite intentionally resolves and calls the console-script target rather than executing the generated platform launcher; its own proposal documents this limit. If approval requires confidence in the installed command itself, add a platform-aware installed-launcher smoke test. Also retain the current distinction between `python -m svs` and the installed script.
+
+## Recommendation
+
+Keep these tests as a proposal until the Product Owner approves the backend, runtime dependency floor, version policy, console script, packaged voice location and typing-marker decisions. Before making them an active CI gate, define TC-PKG cases in QA, map them in the RTM, reconcile the packaging sections of TDD/TSD and the source-checkout assumptions in the API/CLI tests, add the Python 3.10 TOML dependency, and ensure CI has the required setuptools version. The static review found no basis to report packaging as verified or green. No tests were run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Packaging
+
+**Date:** 2026-12-11
+
+**Approved by the Product Owner:** all seven packaging decisions and two additions (the installed-launcher smoke test and pinned `setuptools` and `tomli`).
+
+**Colin (tests):** `tests/unit/test_packaging.py` (TC-PKG-001 to 007, 23 tests). The header is now GREEN. Grace's findings: `tomli` and the setuptools pin are in `requirements-dev.txt` (`setuptools==84.2.1`, which supports Python 3.10; `tomli==2.5.0` below Python 3.11); the skip is version aware (setuptools 77 or later); a launcher test runs the installed `svs` (`--version`, `voices`, and a usage error that exits 2).
+
+**Carl (implementation):** `pyproject.toml` (setuptools backend, metadata, `numpy>=2.2`, `svs = svs.cli:main`, explicit package list, `config/voices` mapped to `svs.voices.profiles`); `svs.__version__ = "0.1.0"`; `python -m svs --version`; empty `src/svs/py.typed`; `DEFAULT_VOICES_DIRECTORY` prefers the packaged directory, else `config/voices`. The `__all__` list is unchanged, and `config/voices` was not moved.
+
+**Chuck (docs):** QA 14.3 (TC-PKG-001 to 007) and scope tables; RTM test-case map and CLI row; TDD 43.1 and the API and CLI notes; TSD 50 pointer; SRS CLI note; README. RTM status changes (judgment calls for Grace): SRS-CLI-001 Partial to Covered; SRS-MAINT-004 GAP to Partial (one version tested; no tagged release process); SRS-PORT-001 stays Partial with the local wheel install noted.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors. Python 3.14 environment without setuptools: 3401 passed, 10 skipped (the wheel and install tests). A scratch virtual environment with setuptools 84.2.1: all 3411 passed, including the wheel build, the install into a bare directory and the launcher run. Local Windows only; hosted CI (Linux, Python 3.10 and 3.14) is unconfirmed, and the installed launcher has not run on Linux.
+
+**Open:** a CI package-build step; publishing, an sdist and a release process; the editable-install path; macOS; late render-option validation; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; nothing committed. Packages are listed explicitly, so a new subpackage needs a `pyproject.toml` entry (the wheel tests catch a miss).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Packaging
+
+**Date:** 2026-12-11
+**Scope:** Final static verification of the approved packaging implementation and `tests/unit/test_packaging.py` against `pyproject.toml`, development requirements, source defaults, QA, TDD, TSD and RTM. Tests were not run.
+
+## Verification
+
+- Packaging is implemented and traced: the project metadata declares the supported Python floor, NumPy runtime dependency, setuptools backend and `svs` entry point; the wheel configuration includes the source modules, typing marker and voice profiles. The API selects packaged profiles when installed and keeps the checkout fallback. The packaging suite covers wheel metadata/content, isolated target installation, packaged defaults, module invocation and the installed launcher. Its header records Product Owner approval and marks the suite GREEN; I did not independently run it.
+- Development requirements now include pinned setuptools and the Python <3.11 `tomli` dependency, addressing the collection/build-environment gaps from my prior review. The setuptools skip checks the required minimum version.
+- QA cases TC-PKG-001 to 007 are defined, the RTM maps them, and TDD/TSD describe the implemented packaging. SRS-CLI-001 is Covered based on the local installed-wheel checks; SRS-MAINT-004 remains Partial for absent release tags/notes, and SRS-PORT-001 remains Partial for macOS and hosted-CI evidence.
+- I corrected stale statements that claimed the console script was not installed in the CLI source/test descriptions and corrected the dependency-file comment. I also corrected RTM SRS-CORE-001 and SRS-CORE-003 wording that still listed the installed console command as pending; SRS-CORE-001 now maps the installed-package smoke case.
+
+## Recommendation
+
+The approved packaging change is internally coherent in the reviewed files, with no blocking static issue found. Keep release publication, sdist/editable-install coverage, macOS validation and hosted-CI confirmation as separate follow-up work, consistent with the QA scope. The suite's GREEN designation and any test outcomes remain owner-reported here because tests were not run. `git diff --check` reports no whitespace errors.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - README Packaging Update
+
+**Date:** 2026-12-11
+
+README only: new "Installing the package" section (install command, `svs` command, packaged voices, NumPy-only dependency, setuptools backend and pin, version source, the explicit package list rule) and a "Not done yet" list (publishing, sdist, release process, editable install, CI package-build step, macOS, hosted-CI confirmation). The stale "runtime dependencies are not defined yet" sentence is corrected. No source, test or other doc changes; the test suite was not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).

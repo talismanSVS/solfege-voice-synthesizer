@@ -1,5 +1,5 @@
-# Pinned developer and CI tooling (versions verified 2026-12-08).
-# Project runtime dependencies are not defined yet.
+# Pinned developer and CI tooling (versions verified 2026-12-11).
+# Runtime dependencies are declared in pyproject.toml.
 # NumPy: the last release with Python 3.10 wheels is 2.2.6; 2.5.5 needs Python 3.12+.
 # Python 3.11 is not covered by CI and has no pin yet.
 numpy==2.2.6; python_version < "3.11"
@@ -7,3 +7,6 @@ numpy==2.5.5; python_version >= "3.12"
 pytest==9.2.0
 ruff==0.17.6
 pyright==1.1.414
+# Packaging tests build a wheel offline with --no-build-isolation (setuptools >= 77).
+setuptools==84.2.1
+tomli==2.5.0; python_version < "3.11"

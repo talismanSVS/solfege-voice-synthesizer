@@ -5,6 +5,8 @@ are internal. Additions to ``__all__`` are compatible changes; removals or renam
 Product Owner approval.
 """
 
+__version__ = "0.1.0"  # keep equal to pyproject.toml (a test checks this)
+
 from svs.api import SolfegeVoiceSynthesizer
 from svs.audio.buffer import AudioBuffer
 from svs.composition.models import Composition, Track
