@@ -1,5 +1,47 @@
-# Tooling configuration only. Project metadata, build backend, and pinned
-# dependencies are not defined yet (separate approval).
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "solfege-voice-synthesizer"
+version = "0.1.0"
+description = "Offline solfege voice synthesizer: Fixed-Do note names to sung vowel audio."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = ["numpy>=2.2"]
+
+[project.scripts]
+svs = "svs.cli:main"
+
+# Packages are listed explicitly because the shipped voice profiles stay in config/voices
+# (the single source) and are mapped into the package svs.voices.profiles. A new subpackage
+# under src/svs must be added here; the wheel tests fail if one is missing.
+[tool.setuptools]
+include-package-data = false
+packages = [
+    "svs",
+    "svs.audio",
+    "svs.composition",
+    "svs.domain",
+    "svs.dsp",
+    "svs.phonetics",
+    "svs.solfege",
+    "svs.synthesis",
+    "svs.voices",
+    "svs.voices.profiles",
+]
+
+[tool.setuptools.package-dir]
+"" = "src"
+"svs.voices.profiles" = "config/voices"
+
+[tool.setuptools.package-data]
+svs = ["py.typed"]
+"svs.voices.profiles" = ["*.json"]
+
+# Development tooling is configured below; its pinned versions are in requirements-dev.txt.
 
 [tool.ruff]
 target-version = "py310"

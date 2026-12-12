@@ -363,26 +363,26 @@ MIDI is part of the extensibility roadmap and is therefore represented separatel
 
 | Requirement | SRS ID | Command | Test |
 |---|---|---|---|
-| System shall provide CLI access | SRS-CLI-001 | svs | TC-CLI-001 |
+| System shall provide CLI access | SRS-CLI-001 | svs (python -m svs, installed console script) | TC-CLI-001, TC-CLI-007, TC-PKG-003, TC-PKG-006 |
 | CLI shall synthesize a single note | SRS-CLI-002 | svs sing | TC-CLI-001 |
 | CLI shall render compositions | SRS-CLI-003 | svs render | TC-CLI-002 |
 | CLI shall validate compositions | SRS-CLI-003, SRS-COMP-006 | svs validate | TC-CLI-003 |
 | CLI shall list available voices | SRS-CLI-004 | svs voices | TC-CLI-004 |
-| CLI shall provide useful validation errors | SRS-CLI-001, SRS-ERR-001 | Error subsystem | TC-CLI-005 |
+| CLI shall provide useful validation errors | SRS-CLI-001, SRS-ERR-001 | Error subsystem | TC-CLI-005, TC-CLI-006 |
 | CLI shall support output path configuration | SRS-CLI-003 | CLI arguments | TC-CLI-002 |
 
 # 25. Python API Traceability
 
 | Requirement | SRS ID | API | Test |
 |---|---|---|---|
-| System shall expose a Python API | SRS-API-001 | SolfegeVoiceSynthesizer | TC-RENDER-001 |
-| API shall synthesize a note | SRS-API-003 | synthesize_note() | TC-VOC-001 |
-| API shall render compositions | SRS-API-004 | render_composition() | TC-RENDER-001 |
-| API shall render files | SRS-API-004 | render_file() | TC-RENDER-002 |
-| API shall export WAV | SRS-AUDIO-002, SRS-API-004 | export_wav() | TC-WAV-001 |
-| API shall list voices | SRS-API-002 | list_voices() | TC-VOICE-001 |
-| API shall retrieve a voice | SRS-API-002 | get_voice() | TC-VOICE-002 |
-| API shall validate notes | SRS-FR-002, SRS-API-001 | validate_note() | TC-NOTE-002 |
+| System shall expose a Python API | SRS-API-001 | SolfegeVoiceSynthesizer | TC-API-008 |
+| API shall synthesize a note | SRS-API-003 | synthesize_note() | TC-API-001 |
+| API shall render compositions | SRS-API-004 | render_composition() | TC-API-004 |
+| API shall render files | SRS-API-004 | render_file() | TC-API-005 |
+| API shall export WAV | SRS-AUDIO-002, SRS-API-004 | export_wav() | TC-API-006 |
+| API shall list voices | SRS-API-002 | list_voices() | TC-API-002 |
+| API shall retrieve a voice | SRS-API-002 | get_voice() | TC-API-002 |
+| API shall validate notes | SRS-FR-002, SRS-API-001 | validate_note() | TC-API-003 |
 
 # 26. Configuration Traceability
 
@@ -736,11 +736,11 @@ WAV / Playback Output
 | TC-OSC-001, TC-OSC-002 | SineOscillator | SRS-SYN-001, SRS-SYN-002, SRS-SYN-005 |
 | TC-OSC-003, TC-OSC-004, TC-OSC-005 | HarmonicGenerator | SRS-SYN-001, SRS-SYN-002, SRS-SYN-005 |
 | TC-VOICE-001, TC-VOICE-002, TC-VOICE-005, TC-VOICE-006, TC-VOICE-007, TC-VOICE-004, TC-VOC-004, TC-FORM-001 | Voice profile | SRS-VOICE-001, SRS-VOICE-002, SRS-VOICE-004, SRS-VOICE-005, SRS-VOICE-003, SRS-SYN-002, SRS-SYN-003, SRS-EXP-001, SRS-EXP-002, SRS-EXP-005, SRS-EXP-003 |
-| TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | EnvelopeGenerator (standalone control curve; engine integration pending) | SRS-EXP-001 |
+| TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | EnvelopeGenerator (applied per event by the renderer) | SRS-EXP-001 |
 | TC-FORM-001, TC-FORM-002, TC-FORM-003 | FormantProcessor | SRS-SYN-003, SRS-VOICE-003, SRS-SYN-005 |
 | TC-VIB-005, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-001 | VibratoProcessor (standalone frequency curve; oscillator integration pending) | SRS-EXP-002 |
-| TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004 | BreathinessProcessor (standalone; engine integration pending) | SRS-EXP-005 |
-| TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004 | ReverbEffect and EffectChain (standalone; pipeline integration pending) | SRS-EXP-003, SRS-NFR-002 |
+| TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004 | BreathinessProcessor (applied per event by the renderer) | SRS-EXP-005 |
+| TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004 | ReverbEffect and EffectChain (reverb applied per track by the renderer) | SRS-EXP-003, SRS-NFR-002 |
 | TC-AUDIO-001, TC-AUDIO-002, TC-AUDIO-004, TC-AUDIO-003, TC-AUDIO-005 | AudioBuffer | SRS-AUDIO-001, SRS-AUDIO-003, SRS-AUDIO-004, SRS-AUDIO-005 |
 | TC-WAV-007 | Bit depth | SRS-AUDIO-002 |
 | TC-WAV-002, TC-WAV-003 | Audio configuration | SRS-AUDIO-003, SRS-PERF-001, SRS-AUDIO-002, SRS-AUDIO-004 |
@@ -763,11 +763,41 @@ WAV / Playback Output
 | TC-SCHED-004, TC-SCHED-005 | Timing normalization | SRS-COMP-004 |
 | TC-SCHED-001, TC-SCHED-002, TC-SCHED-003 | Scheduler | SRS-COMP-002 |
 | TC-COMP-001 | JSON → composition | SRS-COMP-001, SRS-COMP-004, SRS-COMP-003, SRS-COMP-002, SRS-ERR-004, SRS-COMP-006 |
+| TC-COMP-007 | Parse → schedule → render | SRS-COMP-001, SRS-COMP-002, SRS-CORE-001 |
 | GAP (no QA case) | MIDI → Solfège | SRS-MIDI-001, SRS-NOTE-001 |
 | TC-MIX-002 | Multiple voices | SRS-CHOIR-001 |
 | TC-MIX-007 | Track gain | SRS-AUDIO-006 |
 | TC-RENDER-003 | Track → voice | SRS-CHOIR-002 |
 | TC-RENDER-007 | Render to WAV | SRS-API-004, SRS-AUDIO-002, SRS-REL-001 |
+| TC-API-001 | Note synthesis | SRS-API-003 |
+| TC-API-002 | Voices | SRS-API-002 |
+| TC-API-003 | Note validation and solfège | SRS-FR-002, SRS-API-001 |
+| TC-API-004, TC-API-005 | Composition and file rendering | SRS-API-004, SRS-COMP-001 |
+| TC-API-006 | WAV export | SRS-AUDIO-002, SRS-API-004 |
+| TC-API-007 | API errors | SRS-API-005, SRS-ERR-001, SRS-ERR-003 |
+| TC-API-008 | Public surface | SRS-API-001, SRS-API-002, SRS-API-005 |
+| TC-PKG-001 | Project metadata | SRS-MAINT-004, SRS-PORT-001 |
+| TC-PKG-002 | Build system | SRS-CLI-001, SRS-API-004 |
+| TC-PKG-003 | Console script | SRS-CLI-001 |
+| TC-PKG-004 | Version and typing marker | SRS-MAINT-004 |
+| TC-PKG-005 | Wheel contents and metadata | SRS-CLI-001, SRS-API-004, SRS-MAINT-004 |
+| TC-PKG-006 | Installed copy | SRS-CLI-001, SRS-API-004, SRS-PORT-001 |
+| TC-PKG-007 | Checkout behavior unchanged | SRS-API-004 |
+| TC-CI-001 | Existing pipeline preserved | SRS-MAINT-003 |
+| TC-CI-002 | Step order | SRS-CLI-001, SRS-MAINT-004 |
+| TC-CI-003 | Build step | SRS-MAINT-004 |
+| TC-CI-004 | Smoke test | SRS-CLI-001, SRS-PORT-001 |
+| TC-CI-005 | Artifact upload | SRS-MAINT-004 |
+| TC-CI-006 | Pinned actions | SRS-MAINT-004 |
+| TC-CI-007 | Nothing published | SRS-SEC-001 |
+| TC-CI-008 | Pinned build tools | SRS-MAINT-004 |
+| TC-CI-009 | The build works | SRS-CLI-001, SRS-MAINT-004 |
+| TC-EDIT-001 | Editable metadata | SRS-PORT-001, SRS-MAINT-004 |
+| TC-EDIT-002 | Editable import location | SRS-PORT-001, SRS-MAINT-004 |
+| TC-EDIT-003 | Editable default voices | SRS-API-004 |
+| TC-EDIT-004 | Editable commands | SRS-CLI-001 |
+| TC-EDIT-005 | Edits are live | SRS-API-004, SRS-MAINT-004 |
+| TC-EDIT-006 | Editable uninstall | SRS-PORT-001 |
 | TC-RENDER-001 | Python API | SRS-API-001 |
 | TC-CONFIG-003 | Configuration precedence | SRS-MAINT-002 |
 | TC-CONFIG-003 | Runtime overrides | SRS-MAINT-002 |
@@ -1129,7 +1159,7 @@ SRS-AUDIO-002, SRS-AUDIO-003, SRS-PERF-001, SRS-AUDIO-004
 | Error Handling | 8 | 8 | 8 | 8 |
 | Non-Functional | 15+ | 15+ | Planned/Partial | Planned/Partial |
 
-**Note:** The coverage values represent the intended baseline traceability structure established by the project documentation. Actual implementation and verification counts shall be updated as development progresses.
+**Note:** The coverage values represent the intended baseline traceability structure established by the project documentation, not delivery status. Delivery status is the requirement status table (section 43, Canonical SRS-to-Test Traceability), which lists only cases that exist and states what is still pending.
 
 # 44. Traceability by Development Phase
 
@@ -2304,20 +2334,20 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-FR-001 | Accept Note Events | TC-NOTE-001 | Covered |
 | SRS-FR-002 | Validate Note Events | TC-NOTE-001, TC-NOTE-002 | Covered |
 | SRS-FR-003 | Normalize Note Representation | TC-NOTE-006 | Covered |
-| SRS-API-001 | Public API | GAP | GAP |
+| SRS-API-001 | Public API | TC-API-003, TC-API-008 | Covered |
 | SRS-MIDI-001 | MIDI Note On | GAP | GAP |
 | SRS-MIDI-002 | MIDI Note Off | GAP | GAP |
 | SRS-MIDI-003 | MIDI Velocity | GAP | GAP |
-| SRS-COMP-001 | JSON Input | TC-COMP-001, TC-COMP-002, TC-COMP-003, TC-COMP-005 | Covered |
-| SRS-CLI-001 | CLI Availability | TC-CLI-005 | Covered |
-| SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004 | Partial (renderer implemented for in-memory compositions; JSON parser, scheduler and listening acceptance pending) |
+| SRS-COMP-001 | JSON Input | TC-COMP-001, TC-COMP-002, TC-COMP-003, TC-COMP-005, TC-COMP-007 | Covered |
+| SRS-CLI-001 | CLI Availability | TC-CLI-005, TC-CLI-006, TC-CLI-007, TC-PKG-002, TC-PKG-003, TC-PKG-005, TC-PKG-006, TC-EDIT-004 | Covered (`python -m svs` and the installed `svs` console script, tested from a wheel installed into a bare directory; the editable install also runs it, TC-EDIT-004; the CI workflow also smoke-tests the installed command on Linux, TC-CI-004, but no hosted run has confirmed it and macOS is untested) |
+| SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-COMP-007, TC-API-005, TC-CLI-002, TC-PKG-006 | Partial (parser, scheduler, renderer, API, module CLI and installed console script integrated; vibrato and listening acceptance pending) |
 | SRS-CORE-002 | Stage Isolation | GAP | GAP |
-| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007 | Partial (offline renderer for in-memory compositions; JSON, scheduler and public interfaces pending) |
+| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007, TC-API-005, TC-CLI-002 | Partial (parse, schedule and render work offline through the API and `python -m svs`; listening acceptance pending) |
 | SRS-CORE-004 | Real-Time Processing | Deferred (Future) | Deferred |
 | SRS-SOL-001 | Fixed Do Support | TC-SOL-001, TC-SOL-003 | Covered |
 | SRS-SOL-002 | Octave Independence | TC-SOL-002 | Covered |
 | SRS-SOL-003 | Configurable Mapping | TC-SOL-005 | Covered |
-| SRS-SOL-004 | Extensible Chromatic Support | TC-SOL-004, TC-ERR-004 | Covered |
+| SRS-SOL-004 | Extensible Chromatic Support | TC-SOL-004, TC-ERR-004 | Covered (TC-ERR-004 dedicated case not yet written; `SolfegeMappingError` is asserted in the mapper, renderer, API and CLI suites) |
 | SRS-SOL-005 | Future Movable Do Support | GAP | GAP |
 | SRS-NOTE-001 | MIDI Range | TC-NOTE-003, TC-NOTE-004, TC-NOTE-005 | Covered |
 | SRS-NOTE-002 | Frequency Calculation | TC-FREQ-001, TC-FREQ-002, TC-FREQ-003, TC-FREQ-004, TC-FREQ-005, TC-FREQ-006 | Covered |
@@ -2326,8 +2356,8 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-NOTE-005 | Configurable Reference Pitch | TC-FREQ-007, TC-FREQ-008 | Covered |
 | SRS-SYN-001 | Fundamental Frequency | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005, TC-VOC-003 | Covered |
 | SRS-SYN-002 | Harmonic Content | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005 | Covered |
-| SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003 | Partial (interim: FormantProcessor implemented but not yet integrated into the engine; envelope and the TC-FORM-002 listening evaluation pending) |
-| SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005 | Partial (interim: no envelope or release tail yet) |
+| SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003, TC-RENDER-001 | Partial (formants and the envelope are applied per event by the renderer; the TC-FORM-002 listening evaluation is pending) |
+| SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-ADSR-001 to TC-ADSR-006, TC-RENDER-001 | Partial (the renderer applies the envelope and release; sustained-vowel listening evaluation pending) |
 | SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001, TC-OSC-003, TC-FORM-001 | Partial (deterministic for the rendered chain; vibrato not rendered) |
 | SRS-PHON-001 | Phonetic Representation | TC-PHON-001, TC-PHON-002, TC-PHON-003, TC-PHON-004 | Covered |
 | SRS-PHON-002 | Consonant Attack | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
@@ -2336,48 +2366,48 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-VOICE-001 | Minimum Voice Profiles | TC-VOICE-001, TC-VOICE-007 | Covered |
 | SRS-VOICE-002 | Extensible Profiles | TC-VOICE-001, TC-VOICE-002, TC-VOICE-008 | Covered |
 | SRS-VOICE-003 | Independent Configuration | TC-VOICE-004, TC-VOC-004 | Covered |
-| SRS-VOICE-004 | Range Validation | TC-VOICE-005, TC-VOICE-006, TC-ERR-003 | Covered |
+| SRS-VOICE-004 | Range Validation | TC-VOICE-005, TC-VOICE-006, TC-ERR-003 | Covered (TC-ERR-003 dedicated case not yet written; `VoiceRangeError` is asserted in the validator, renderer and API suites) |
 | SRS-VOICE-005 | Range Policies | TC-VOICE-006 | Covered |
 | SRS-EXP-001 | ADSR | TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | Covered |
 | SRS-EXP-002 | Vibrato | TC-VIB-001, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-005 | Partial (standalone frequency curve only; oscillator integration and listening evaluation pending) |
-| SRS-EXP-003 | Reverb | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004 | Partial (standalone effect and chain only; pipeline integration and listening evaluation pending) |
+| SRS-EXP-003 | Reverb | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004, TC-RENDER-001 | Partial (applied per track by the renderer with the tail kept; listening evaluation and peak-memory measurement pending) |
 | SRS-EXP-004 | Dynamics | GAP | GAP |
-| SRS-EXP-005 | Breathiness | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004 | Partial (standalone processor only; engine integration and listening evaluation pending) |
+| SRS-EXP-005 | Breathiness | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004, TC-RENDER-001 | Partial (applied per event by the renderer; listening evaluation pending) |
 | SRS-MIDI-004 | Device Abstraction | GAP | GAP |
 | SRS-MIDI-005 | Note Lifecycle | GAP | GAP |
 | SRS-MIDI-006 | Multiple Notes | GAP | GAP |
 | SRS-MIDI-007 | Future Controller Support | GAP | GAP |
-| SRS-COMP-002 | Composition Events | TC-SCHED-001, TC-SCHED-002, TC-SCHED-003, TC-SCHED-004 | Covered |
-| SRS-COMP-003 | Multiple Voices | TC-RENDER-003 | Partial (in-memory tracks only; JSON track parsing pending) |
+| SRS-COMP-002 | Composition Events | TC-SCHED-001, TC-SCHED-002, TC-SCHED-003, TC-SCHED-004, TC-COMP-007 | Covered |
+| SRS-COMP-003 | Multiple Voices | TC-RENDER-003, TC-COMP-001 | Covered |
 | SRS-COMP-004 | Tempo | TC-COMP-006, TC-SCHED-001, TC-SCHED-002, TC-SCHED-003, TC-SCHED-004, TC-SCHED-005 | Covered |
-| SRS-COMP-005 | Mapping Mode | GAP | GAP |
-| SRS-COMP-006 | Validation | TC-COMP-001, TC-COMP-003, TC-COMP-004, TC-COMP-005, TC-COMP-006, TC-CLI-003 | Covered |
+| SRS-COMP-005 | Mapping Mode | TC-COMP-001 | Partial (optional field, fixed_do only; movable_do and chromatic rejected until approved) |
+| SRS-COMP-006 | Validation | TC-COMP-001, TC-COMP-003, TC-COMP-004, TC-COMP-005, TC-COMP-006, TC-CLI-003 | Covered (parser, plus `validate` for voices and Fixed-Do; ranges are checked at render time) |
 | SRS-AUDIO-001 | Audio Buffer | TC-AUDIO-001, TC-AUDIO-002, TC-AUDIO-003, TC-AUDIO-004, TC-AUDIO-005 | Covered |
-| SRS-AUDIO-002 | WAV Export | TC-WAV-001, TC-WAV-004, TC-WAV-005, TC-WAV-007, TC-RENDER-007 | Partial (file writer and renderer integration; CLI and API pending) |
-| SRS-AUDIO-003 | Sample Rate | TC-WAV-002 | Partial (file sample rate only; default-rate configuration pending) |
-| SRS-AUDIO-004 | Output Channels | TC-MIX-005, TC-WAV-003 | Partial (mixer output channels only; WAV export pending) |
-| SRS-AUDIO-005 | Clipping Protection | TC-AUDIO-004, TC-MIX-004 | Partial (mixer protection only; output stage and WAV export pending) |
+| SRS-AUDIO-002 | WAV Export | TC-WAV-001, TC-WAV-004, TC-WAV-005, TC-WAV-007, TC-RENDER-007, TC-API-006, TC-CLI-001, TC-CLI-002 | Covered |
+| SRS-AUDIO-003 | Sample Rate | TC-WAV-002, TC-API-008, TC-CLI-001, TC-CLI-002 | Covered |
+| SRS-AUDIO-004 | Output Channels | TC-MIX-005, TC-WAV-003, TC-RENDER-007, TC-API-006, TC-CLI-002 | Covered |
+| SRS-AUDIO-005 | Clipping Protection | TC-AUDIO-004, TC-MIX-004, TC-RENDER-003, TC-API-004, TC-CLI-002 | Covered |
 | SRS-AUDIO-006 | Gain | TC-MIX-007 | Partial (per-track gain in the mixer only; no master gain or configuration yet) |
 | SRS-CHOIR-001 | Simultaneous Voices | TC-MIX-002, TC-RENDER-003 | Partial (renderer and mixer implemented; choir listening acceptance pending) |
 | SRS-CHOIR-002 | Independent Voice Parameters | GAP | GAP |
 | SRS-CHOIR-003 | Mixing | TC-MIX-001, TC-MIX-003, TC-MIX-006, TC-RENDER-003 | Partial (renderer integration done; listening acceptance pending) |
-| SRS-CHOIR-004 | Stereo Placement | TC-MIX-005 | Partial (mixer pan only; listening evaluation and renderer pending) |
+| SRS-CHOIR-004 | Stereo Placement | TC-MIX-005, TC-RENDER-003 | Partial (voice pan applied in the renderer; listening evaluation pending) |
 | SRS-CHOIR-005 | Ensemble Variation | GAP | GAP |
-| SRS-API-002 | Voice Loading | TC-VOICE-002 | Covered |
-| SRS-API-003 | Note Synthesis | GAP | GAP |
-| SRS-API-004 | Sequence Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-RENDER-007 | Partial (renderer class only; public API functions pending) |
-| SRS-API-005 | Error Reporting | TC-RENDER-006, TC-CONFIG-004, TC-ERR-001, TC-ERR-005, TC-ERR-006 | Covered |
-| SRS-CLI-002 | Single Note Command | TC-CLI-001 | Covered |
-| SRS-CLI-003 | Composition Command | TC-CLI-002, TC-CLI-003 | Covered |
-| SRS-CLI-004 | Voice Listing | TC-CLI-004 | Covered |
-| SRS-ERR-001 | Invalid Notes | TC-NOTE-002, TC-NOTE-005, TC-FREQ-006, TC-CLI-005, TC-ERR-002 | Covered |
+| SRS-API-002 | Voice Loading | TC-VOICE-002, TC-API-002, TC-API-008 | Covered |
+| SRS-API-003 | Note Synthesis | TC-API-001 | Covered |
+| SRS-API-004 | Sequence Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-RENDER-007, TC-API-004, TC-API-005, TC-API-006 | Covered |
+| SRS-API-005 | Error Reporting | TC-RENDER-006, TC-CONFIG-004, TC-ERR-001, TC-ERR-005, TC-ERR-006, TC-API-007, TC-API-008 | Covered (TC-CONFIG-004, TC-ERR-001, TC-ERR-005 and TC-ERR-006 dedicated case not yet written; error types are asserted in the API, CLI and component suites) |
+| SRS-CLI-002 | Single Note Command | TC-CLI-001, TC-CLI-007 | Covered |
+| SRS-CLI-003 | Composition Command | TC-CLI-002, TC-CLI-003, TC-CLI-006 | Covered |
+| SRS-CLI-004 | Voice Listing | TC-CLI-004, TC-CLI-007 | Covered |
+| SRS-ERR-001 | Invalid Notes | TC-NOTE-002, TC-NOTE-005, TC-FREQ-006, TC-CLI-005, TC-ERR-002 | Covered (TC-ERR-002 dedicated case not yet written) |
 | SRS-ERR-002 | Invalid Duration | TC-VOC-006, TC-COMP-004, TC-PHON-007 | Covered |
 | SRS-ERR-003 | Unknown Voice | TC-VOICE-003 | Covered |
-| SRS-ERR-004 | Invalid Composition | TC-COMP-002, TC-ERR-001 | Covered |
+| SRS-ERR-004 | Invalid Composition | TC-COMP-002, TC-ERR-001 | Covered (TC-ERR-001 dedicated case not yet written; field-path errors are asserted by TC-COMP-002 to 006) |
 | SRS-ERR-005 | MIDI Device Failure | GAP | GAP |
-| SRS-LOG-001 | Logging | TC-LOG-002 | Covered |
-| SRS-LOG-002 | Error Logging | TC-LOG-001 | Covered |
-| SRS-LOG-003 | Debug Mode | TC-LOG-003 | Covered |
+| SRS-LOG-001 | Logging | TC-LOG-002 | GAP (logging is not implemented; TC-LOG-002 not written) |
+| SRS-LOG-002 | Error Logging | TC-LOG-001 | GAP (error logging is not implemented; TC-LOG-001 not written) |
+| SRS-LOG-003 | Debug Mode | TC-LOG-003 | GAP (debug logging is not implemented; TC-LOG-003 not written) |
 | SRS-LOG-004 | Health | GAP | GAP |
 | SRS-NFR-001 | Modularity | GAP | GAP |
 | SRS-NFR-002 | Extensibility | GAP | GAP |
@@ -2385,21 +2415,21 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-NFR-004 | Type Safety | GAP | GAP |
 | SRS-NFR-005 | Documentation | GAP | GAP |
 | SRS-PERF-001 | Default Sample Rate | GAP | GAP |
-| SRS-PERF-002 | Polyphony | TC-PERF-003 | Covered |
+| SRS-PERF-002 | Polyphony | TC-RENDER-003, TC-PERF-003 | Partial (four simultaneous voices render correctly; no performance measurement on reference hardware yet) |
 | SRS-PERF-003 | Real-Time Latency | Deferred (Future) | Deferred |
-| SRS-PERF-004 | Offline Rendering | TC-PERF-001, TC-PERF-002, TC-PERF-004, TC-PERF-005 | Covered |
-| SRS-REL-001 | Controlled Failure | TC-AUDIO-003, TC-RENDER-006, TC-RENDER-007, TC-ERR-007, TC-REL-001, TC-REL-003 | Covered |
-| SRS-REL-002 | Audio Isolation | TC-WAV-006, TC-REL-003 | Covered |
-| SRS-REL-003 | Deterministic Mode | TC-RENDER-005, TC-REL-002 | Covered |
+| SRS-PERF-004 | Offline Rendering | TC-RENDER-001, TC-PERF-001, TC-PERF-002, TC-PERF-004, TC-PERF-005 | Partial (rendering is offline and not tied to playback; no performance cases written) |
+| SRS-REL-001 | Controlled Failure | TC-AUDIO-003, TC-RENDER-006, TC-RENDER-007, TC-ERR-007, TC-REL-001, TC-REL-003 | Covered (TC-ERR-007, TC-REL-001 and TC-REL-003 dedicated case not yet written; recovery after a failed call is asserted in the API and CLI suites) |
+| SRS-REL-002 | Audio Isolation | TC-WAV-006, TC-REL-003 | Covered (TC-REL-003 dedicated case not yet written) |
+| SRS-REL-003 | Deterministic Mode | TC-RENDER-005, TC-REL-002 | Covered (TC-REL-002 repeated-render stability dedicated case not yet written; determinism is asserted by TC-RENDER-005) |
 | SRS-MAINT-001 | Separation of Concerns | GAP | GAP |
-| SRS-MAINT-002 | Configuration | TC-CONFIG-001, TC-CONFIG-002, TC-CONFIG-003, TC-CONFIG-004, TC-CONFIG-005, TC-REL-004 | Covered |
+| SRS-MAINT-002 | Configuration | TC-VOICE-001, TC-VOICE-002, TC-VOICE-008, TC-CONFIG-001 to TC-CONFIG-005, TC-REL-004 | Partial (voice profiles are external JSON and tested; no general configuration file, environment or runtime precedence exists, so the TC-CONFIG cases are not written) |
 | SRS-MAINT-003 | Automated Testing | GAP | GAP |
-| SRS-MAINT-004 | Versioning | GAP | GAP |
-| SRS-PORT-001 | Operating Systems | TC-PORT-001, TC-PORT-002, TC-PORT-003, TC-PORT-004 | Covered |
-| SRS-PORT-002 | Audio Abstraction | TC-PORT-005 | Covered |
-| SRS-SEC-001 | Local Processing | TC-SEC-003 | Covered |
-| SRS-SEC-002 | Input Validation | TC-SEC-001, TC-SEC-002 | Covered |
-| SRS-SEC-003 | File Safety | TC-SEC-004 | Covered |
+| SRS-MAINT-004 | Versioning | TC-PKG-001, TC-PKG-004, TC-PKG-005, TC-CI-002, TC-CI-003, TC-CI-008, TC-CI-009 | Partial (one version, `0.1.0`, in `pyproject.toml` and `svs.__version__`, tested; the CI workflow builds the sdist and wheel, but no hosted run has confirmed it and there is no tagged release process or release notes yet) |
+| SRS-PORT-001 | Operating Systems | TC-PORT-001, TC-PORT-002, TC-PORT-003, TC-PORT-004 | Partial (CI runs Linux on Python 3.10 and 3.14, development runs on Windows; the wheel installs and runs locally on Windows, TC-PKG-006, the editable install of a checkout is tested (TC-EDIT-001 to 006), and the CI workflow smoke-tests the installed command on Linux (TC-CI-004) but no hosted run has confirmed it; macOS untested; hosted CI unconfirmed; TC-PORT cases not written) |
+| SRS-PORT-002 | Audio Abstraction | TC-PORT-005 | Partial (no platform audio behavior exists yet, only offline WAV output; TC-PORT-005 not written) |
+| SRS-SEC-001 | Local Processing | TC-SEC-003 | Partial (no network code in `src/`; TC-SEC-003 not written) |
+| SRS-SEC-002 | Input Validation | TC-COMP-002, TC-COMP-003, TC-API-007, TC-CLI-005, TC-CLI-006 | Covered (TC-SEC-001 and TC-SEC-002 dedicated case not yet written) |
+| SRS-SEC-003 | File Safety | TC-SEC-004, TC-COMP-002 | Partial (strict parser tested; dedicated TC-SEC-004 case pending) |
 | SRS-SEC-004 | Service Security | GAP | GAP |
 | SRS-TEST-001 | Unit Tests | GAP | GAP |
 | SRS-TEST-002 | Integration Tests | GAP | GAP |

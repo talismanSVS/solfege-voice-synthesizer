@@ -1202,6 +1202,8 @@ The implementation and tests match the approved contract for ordinary vibrato ra
 
 **Entry recorded by:** Claude (Owner Decision).
 
+---
+
 # Grace Re-verification - VibratoProcessor Rate Bound
 
 **Date:** 2026-12-09
@@ -1287,6 +1289,8 @@ Accept these additions as planning-level future documentation. They do not confl
 Documentation only; no code or tests changed.
 
 **Entry recorded by:** Claude (Owner Decision).
+
+---
 
 # Grace Final Verification - SBC and Embedded Deployment Documentation
 
@@ -1876,3 +1880,616 @@ The previous aggregate-preflight and SRS-CORE-003 findings are resolved. Final v
 The previous aggregate preflight, SRS-CORE-003 traceability, and extreme-value error findings are resolved. Final static verification of the offline renderer is complete for the reviewed contract. JSON/scheduler/public API work, vibrato, listening acceptance, reverb-memory measurement, and the separate AudioBuffer/FormantProcessor guard decision remain open as recorded by the owner.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Grace Review - Composition Parser and Scheduler Tests
+
+**Date:** 2026-12-11
+**Scope:** Static review of `tests/unit/test_composition_parser.py` and `tests/unit/test_composition_scheduler.py` against QA TC-COMP-001 to 006 and TC-SCHED-001 to 005, TDD sections 27.2 and 28, relevant RTM entries, and the current composition package. Tests were not run.
+
+## Review
+
+The proposed suites are broad and thoughtfully partitioned. Parser cases cover JSON and decoded input, required and unknown fields, malformed and hostile numeric input, duplicate keys, file/UTF-8 failures, size/count/depth limits, beats conversion, immutability, error paths and an end-to-end fixture. Scheduler cases cover stable per-track ordering, simultaneous and overlapping events, exact timing preservation, pass-through metadata, idempotence, invalid types, large event counts, and beat conversion boundaries. These examples make important behavior explicit before implementation.
+
+## Findings and recommendations
+
+- **The suites are not currently executable.** Both headers correctly identify the parser and scheduler as proposed/RED, and `src/svs/composition/parser.py` and `src/svs/composition/scheduler.py` are absent. Imports therefore fail; the tests provide contract review material, not passing implementation evidence. Keep their status RED until the modules exist and focused runs pass.
+- **The behavioral contracts need Product Owner approval before implementation.** The tests introduce detailed choices not settled by TDD section 28's recommended JSON structure: strict unknown/duplicate-key rejection and resource limits; empty parser collections; optional `time_unit` and beat conversion; `mapping_mode` restricted to `fixed_do`; which validations are deferred to rendering; precise error classes and field-path format; stable sorting; and the acknowledged effect of event reordering on per-index noise seeds. Record these decisions in TDD/QA, and confirm the accepted seed behavior in particular.
+- **QA and RTM do not yet support a “Covered” claim.** RTM rows currently mark SRS-COMP-001, SRS-COMP-002, SRS-COMP-004 and SRS-COMP-006 Covered, while the production modules are absent and the suites are RED. Mark them GAP/Partial as appropriate until implementation and evidence exist; then map the individual parser and scheduler cases to the actual requirement scope. SRS-COMP-005 remains a gap, consistent with the test proposal rejecting unsupported mapping modes.
+- **Align test contracts with QA wording.** QA TC-COMP-004 requests rejection of non-finite durations and TC-COMP-005 says invalid velocities may be rejected or handled according to the approved contract, while the proposed suite chooses strict rejection and specific errors. Make those decisions explicit in QA and TDD so there is one acceptance contract. Likewise clarify that JSON parser empty lists are allowed while the renderer rejects an empty renderable composition.
+- **Tighten the test header and integration boundary after approval.** Replace “proposed/awaiting approval” only after the decisions are recorded, then update the RED status once implementation lands. Preserve the parser-to-scheduler-to-renderer integration check; the parser suite's baseline end-to-end test is useful, but it cannot substitute for isolated scheduler/parser cases or a successful focused test run.
+
+## Recommendation
+
+Accept the suites as a strong draft contract, subject to Product Owner decisions and cross-document alignment. Do not treat parser/scheduler requirements as implemented or verified yet: the source modules are absent, the imports cannot currently resolve, and no tests were run for this review. Re-review implementation and focused test output after the contracts are approved and modules are added.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Composition Parser and Scheduler
+
+**Date:** 2026-12-11
+**Decision:** The Product Owner approved all five recommendations from Grace's parser and scheduler test review: keep the suites RED until implemented, record the contract (parser D1 to D7, scheduler D1 to D4) in TDD and QA, align the RTM, align the QA wording for TC-COMP-004 and TC-COMP-005, and keep the parser, scheduler and renderer integration check. Velocity stays required (no default); the seed effect of sorting is accepted.
+
+**Implementation:** `src/svs/composition/scheduler.py` (`CompositionScheduler`: `beats_to_seconds`, `schedule`) and `src/svs/composition/parser.py` (`CompositionParser`: `parse`, `parse_data`, `parse_file`; limits `MAX_COMPOSITION_BYTES`, `MAX_TRACKS`, `MAX_EVENTS`). Fixture: `tests/fixtures/ascending_solfege.json`.
+
+**Docs (Chuck):** TDD 27.4 (rules; 27.3 "not rendered yet" line corrected), TSD 30 pointer, SAD 22.4, QA 13.1 (scope note, TC-COMP-004 and TC-COMP-005 expected results, new TC-COMP-007, scope tables). RTM: SRS-COMP-001, 002, 003 and 004 Covered (SRS-COMP-004 unchanged); SRS-COMP-005 changed from GAP to Partial (fixed_do only); SRS-COMP-006 changed from Covered to Partial (`svs validate` pending); SRS-SEC-003 changed from Covered to Partial (dedicated TC-SEC-004 pending); TC-COMP-007 mapped.
+
+**Test headers:** both suites changed from RED to GREEN (309 tests; the baseline integration test is now named for TC-COMP-007).
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 3028 tests pass locally (Python 3.14, NumPy 2.4.3). The suites were first validated against scratch stubs (309 pass), then against the implementation. One test fix: `NoteParser` normalizes flats to sharps ("Bb3" becomes "A#3").
+
+**Open:** no render-from-file API function, CLI or packaging; measures and ticks not supported; vibrato not rendered; peak reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame-guard decision; hosted CI unconfirmed; README not updated; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Composition Parser and Scheduler
+
+**Date:** 2026-12-11
+**Scope:** Static verification of `src/svs/composition/parser.py`, `src/svs/composition/scheduler.py`, their unit tests, approved TDD 27.4, QA TC-COMP-001 to 007 and TC-SCHED-001 to 005, and the related RTM entries. Tests were not rerun.
+
+## Verification
+
+- The approved parser and scheduler contracts are recorded in TDD 27.4 and the QA scope note. The implementations provide the documented interfaces and behavior: strict schema and numeric validation with contextual errors and input limits; beat-to-second conversion; stable per-track sorting that retains simultaneous/overlapping events; and an immutable new composition result.
+- Static review found the tests exercise the important edge cases and integration path, including malformed/hostile input, field paths, file errors, limits, order stability, invalid conversions, and parse→schedule→render. The modules and tests are present, and both test headers now report GREEN. The owner decision records 309 focused tests and 3028 total tests passing, plus Ruff/format clean and Pyright with zero errors. I relied on that recorded evidence and did not rerun checks.
+- The RTM now maps the parser and scheduler coverage and appropriately leaves CLI validation partial and mapping mode partial. However, **SRS-CORE-001 and SRS-CORE-003 still describe JSON parsing and scheduling as pending**, despite the implemented modules and TC-COMP-007 parse→schedule→render integration test. Update those status notes to reflect the current integration; retain partial status for outstanding listening acceptance and public API/CLI work.
+
+## Recommendation
+
+Final static verification of the parser and scheduler is positive; no blocking implementation or test-coverage issue was found in the reviewed contract. The remaining action is RTM wording: remove the stale claim that JSON parsing and scheduling are pending from SRS-CORE-001 and SRS-CORE-003, while preserving the true outstanding work. No tests were run for this verification.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Composition Parser and Scheduler Final Verification Fix
+
+**Date:** 2026-12-11
+
+**Grace's finding fixed:** RTM SRS-CORE-001 and SRS-CORE-003 no longer say JSON parsing and scheduling are pending. Both now cite TC-COMP-007 and describe parse, schedule and render as integrated and tested end to end. They stay Partial for vibrato, listening acceptance, the render-from-file API and the CLI.
+
+**Evidence:** documentation change only; no code or tests changed (Ruff, Pyright and 3028 tests as recorded in the previous entry).
+
+**Open:** unchanged (no render-from-file API, CLI or packaging; measures and ticks unsupported; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; README not updated; nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Gayle Project Progress and Health Assessment
+
+**Date:** 2026-12-11
+**Role:** Gayle — Project Manager & Project Advisor
+**Scope:** Repository and documentation snapshot at `d083227` (`feat: add composition parsing and scheduling`), current working tree, README, RTM, CI configuration, team charter, and recent owner/review records. This is a read-only project assessment apart from this requested log entry. No tests or CI jobs were run.
+
+## Progress summary
+
+SVS has progressed from foundational domain and DSP work to a functioning **offline composition rendering core**. The repository contains note/frequency and Fixed-Do mapping, phonetic resolution, voice profiles and range policies, audio/event models, additive synthesis, formant/envelope/breathiness processing, vibrato curve generation, reverb, mixing, WAV writing, immutable composition models, strict JSON composition parsing, beat conversion and stable scheduling, and an `OfflineRenderer`. The parser/scheduler work is integrated with the renderer through a baseline composition test case. Four voice profile files are present.
+
+The latest committed change is `d083227`, which is also the current local `development` and `feat-publicAPI` tip. The recorded implementation evidence in the README and owner log is 3,028 passing tests on Python 3.14 with NumPy 2.4.3, Ruff lint/format clean and Pyright reporting zero errors. The CI workflow is configured to run lint, format, Pyright and tests on Ubuntu for Python 3.10 and 3.14. This assessment did not rerun any checks, and the handoff history says hosted CI confirmation is outstanding; the local evidence should therefore be read as owner-reported, not independently verified here.
+
+## Current work and delivery status
+
+- **Public API is the visible next development slice, but remains at test proposal.** `tests/unit/test_public_api.py` is currently untracked and marks itself RED; it says `svs.api`, package exports and an API QA section are not yet in place. No API implementation or CLI module is present under `src/svs`. The contract is detailed but still labels its decisions proposed and awaiting Product Owner approval. It should not be reported as implemented or accepted.
+- **The end-to-end core is useful but not yet the specified MVP product.** The renderer can produce an in-memory composition buffer and `render_to_wav` can export a rendered composition, while parser and scheduler feed the renderer. However, there is no supported public facade, CLI, installable package metadata or declared runtime dependency set. A user-facing/API-and-command workflow is therefore not complete.
+- **Audio quality and product acceptance remain open.** Vibrato is a standalone frequency curve not consumed by an oscillator. The signal-based tests do not establish that formants, breathiness, reverb, vibrato or stereo placement sound acceptable. The recorded reverb memory estimate at maximum workloads is material (about 1.5–2 GB peak) and has not been measured. No listening sign-off is recorded.
+- **Some product scope remains deliberately future or undefined.** Real-time playback, device MIDI, measures/ticks, movable/chromatic mapping beyond the fixed-do baseline, ensemble humanization and future SBC/embedded support are not current MVP deliveries. SBC/embedded documentation labels that work future and unapproved.
+
+## Project health and risks
+
+The project is in a strong implementation position for the offline synthesis engine and has substantial automated coverage. The primary delivery risk is the gap between that core and a consumable MVP: API, CLI, packaging/runtime dependency declaration, and listening acceptance are still absent. A second risk is that the requirements traceability matrix is not a reliable single source of delivery status yet. For example, it marks SRS-API-002 and SRS-API-005 Covered even though the facade is absent, and marks CLI requirements Covered despite no CLI implementation. In the other direction, some rows still describe capabilities as unintegrated although the offline renderer now applies envelope, formant, breathiness and reverb processing. These inconsistencies can misstate both progress and remaining work.
+
+README status text also needs reconciliation: it describes several processors, mixer and WAV output as not integrated, then later describes the renderer integrating them. Its current 3,028-test count is an owner-reported baseline and predates the untracked public-API test file; do not present it as the current result of that new work.
+
+## Recommended priorities for Tim and Grace
+
+1. Review the proposed public API contract and its decisions against the approved PRD/SRS/TDD, then have the Product Owner accept or revise scope before the API test suite becomes an implementation gate.
+2. Complete and verify the API slice, then decide/plan CLI and packaging as explicit MVP work. Update the RTM as each capability gains implementation and test evidence; do not equate a planned QA case with a delivered capability.
+3. Reconcile the RTM and README with the current renderer implementation and actual API/CLI state. Preserve `Partial` for genuine integration, listening, or user-facing gaps and remove `Covered` claims that only have test plans or lower-level component coverage.
+4. Schedule listening acceptance and a measured reverb memory assessment before claiming product/audio acceptance. Keep real-time, MIDI-device and embedded work outside the MVP unless scope is explicitly changed.
+5. Confirm hosted CI on both configured Python versions and refresh the total test count after the public API work lands.
+
+## Overall assessment
+
+**Status: core implementation substantially advanced; MVP delivery remains in progress.** The repository has a broad, tested offline audio pipeline and composition path, but the key user-facing interfaces and packaging are not implemented, and subjective audio acceptance is outstanding. The most useful management action is to focus the next milestone on the public API and executable delivery path while bringing the status documents back into line with actual code and evidence. These are advisory priorities, not engineering assignments or Product Owner decisions.
+
+**Evidence caveat:** Working tree status showed only the new `tests/unit/test_public_api.py` as untracked at assessment time; current branch tip was `d083227`. CI/test claims above come from repository records and were not independently re-run.
+
+**Entry recorded by:** Gayle.
+
+---
+
+# Grace Review - Public API Tests
+
+**Date:** 2026-12-11
+**Scope:** Static review of the proposed `tests/unit/test_public_api.py` against the existing renderer, scheduler, parser, registry and WAV writer, plus SRS-API-001 to 005 and the API design in TDD 34 and TSD 38. No tests were run.
+
+## Review
+
+The proposal gives the API a useful, testable facade shape: voice discovery and lookup, note validation and Fixed-Do mapping, single-note synthesis, composition/file rendering, and WAV export. It generally reuses existing components rather than specifying new synthesis behavior. The cases cover output types, determinism, validation, voice range policy, scheduling, beat input, WAV properties, and exception families, including a public-name end-to-end flow.
+
+The suite is **not executable evidence yet**. The file marks itself RED; `src/svs/api.py` is absent and `src/svs/__init__.py` currently exports no facade or public symbols. The API cases also have no corresponding QA section or approved TC-API-001 to 008 definitions in `docs/QA_TEST_PLAN.md`.
+
+## Findings and recommendations
+
+- **Approve the API decisions before implementation.** The tests define material observable choices: one facade and exact exports; mapping `load_voice` to `get_voice` and `render_sequence` to `render_composition`; inclusion of `map_solfege`; registry snapshot behavior; repository-local default voice path; how `synthesize_note` routes through the renderer (including range policy and reverb tail); implicit scheduling for composition rendering; no combined render-and-write method; and the all-public-errors-in-the-`SVSError`-tree rule. Record Product Owner decisions in TDD and QA before treating these assertions as acceptance criteria.
+- **Resolve naming and requirement traceability.** SRS-API-001 lists `render_sequence` and `load_voice`, while TDD 34/TSD 38 use `render_composition` and `get_voice`; SAD also includes `map_solfege`. Decide whether the facade is a thin one-name mapping or must preserve SRS names, then align SRS/TDD/TSD/SAD/QA/RTM. Add QA cases for the proposed TC-API-001 to 008 and map them to the API requirement rows. Avoid counting registry/renderer tests as proof of a public API that does not yet exist.
+- **Make the default voice-location contract compatible with distribution.** The proposed default points into the repository's `config/voices`, while the package has no build metadata or package-resource strategy. This works in a checkout but is not a portable installed-package default. Either make the API require an explicit voice directory until packaging is approved, or define and test how voice profiles are included and found in an installed distribution. Keep the default-path test scoped to the chosen distribution contract.
+- **Bound the universal error promise.** DECISION 7 says every invalid public argument must avoid native exceptions. The cases cover many ordinary wrong types, but not every parameter for every method (for example invalid `seed`/`clipping` on `render_file`, and invalid `seed` on `render_composition`). Add parameterized coverage for each public option and clarify that the guarantee covers supported ordinary Python inputs; arbitrary user objects whose conversion hooks raise are not under API control. Continue asserting errors are `SVSError` subclasses and messages identify the relevant argument.
+- **Keep API-level scope separated from lower-level acceptance.** The equality checks against `OfflineRenderer`, `CompositionParser`, `CompositionScheduler` and `WavOutputAdapter` are good delegation checks. They do not replace those components' focused tests or manual audio-quality acceptance. The velocity/pitch signal checks and deterministic WAV test are useful, but should not be presented as listening sign-off.
+- **Confirm exported surface and compatibility policy.** The exact `__all__` assertion is a strong public contract and makes every future export a compatibility decision. Approve that intentionally; ensure the exported exception list is complete for supported API failures and document how API additions/deprecations are managed.
+
+## Recommendation
+
+Accept this as a strong draft test contract, pending Product Owner approval and cross-document alignment. Add the API requirements and TC-API cases to QA/RTM, resolve the method-name and default-resource decisions, and fill the parameter-validation gaps before implementation starts. Keep the suite RED until `svs.api` and package exports exist and a focused test run passes. No runtime verification or test execution was performed for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Public API
+
+**Date:** 2026-12-11
+**Decision:** The Product Owner approved all six recommendations from Grace's public API test review: approve DECISIONS 1 to 8 and record them in TDD and QA; map `load_voice` to `get_voice` and `render_sequence` to `render_composition` (no duplicate methods) and add TC-API-001 to 008 with RTM rows; keep the repository `config/voices` default as an interim for source checkouts, with a `ConfigurationError` asking for a directory elsewhere; bound the error guarantee to ordinary Python inputs and cover every option; keep delegation checks separate from listening acceptance; approve the exact `svs.__all__` with an additions-compatible, removals-need-approval policy. Gayle's RTM point is handled for the API rows now; the CLI and other stale rows are a separate reconciliation pass.
+
+**Implementation:** `src/svs/api.py` (`SolfegeVoiceSynthesizer`: `list_voices`, `get_voice`, `validate_note`, `map_solfege`, `synthesize_note`, `render_composition`, `render_file`, `export_wav`; `DEFAULT_VOICES_DIRECTORY`) and `src/svs/__init__.py` (the exports).
+
+**Tests (Colin):** `tests/unit/test_public_api.py` changed from RED to GREEN (257 tests). Added per Grace: seed, channels and clipping coverage for `render_composition` and `render_file`, a bit-depth leak check, the no-checkout default-path error, and header notes on the error guarantee, the export policy and the delegation scope.
+
+**Docs (Chuck):** TDD 34.1 (the approved rules), SRS-API-001 and SAD 25 name-mapping sentences, QA 13.4 (TC-API-001 to 008, scope note, scope tables), RTM (TC-API map and API traceability table). RTM statuses: SRS-API-001, 003 and 004 changed to Covered (SRS-API-001 and 003 from GAP, SRS-API-004 from Partial); SRS-API-002 and 005 keep Covered, now backed by TC-API cases; SRS-AUDIO-002 stays Partial (CLI pending).
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 3285 tests pass locally (Python 3.14, NumPy 2.4.3). The suite was first validated against a scratch stub (235 pass), then against the implementation, then extended (257).
+
+**Observation for Grace and Tim (no change made):** `OfflineRenderer.render` validates `channels` and `clipping` only in the final mixer stage, after all synthesis. An invalid value (or an unknown voice, which is checked first) is therefore reported only after a full render. This is a correctness-preserving ordering but wastes work on long compositions; a cheap up-front check in the renderer would fix it. It is a change to a verified component, so it is left for a decision.
+
+**Open:** the CLI and packaging; the stale CLI and other "Covered" RTM rows and the README status text (a separate reconciliation pass); late `channels`/`clipping` validation; vibrato not rendered; peak reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame-guard decision; hosted CI unconfirmed; README not updated for the API; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Public API
+
+**Date:** 2026-12-11
+**Scope:** Static verification of `src/svs/api.py`, `src/svs/__init__.py`, `tests/unit/test_public_api.py`, approved TDD 34.1, QA TC-API-001 to 008, and API RTM rows. Related WAV/export traceability was also checked. Tests were not rerun.
+
+## Verification
+
+- The facade implements the approved operations and delegates to the existing voice registry, note parser, Fixed-Do mapper, composition parser/scheduler, offline renderer and WAV adapter. Composition rendering schedules before rendering; file rendering parses and then uses the same path. The source-checkout default voice path and controlled error when it is unavailable match the approved interim distribution contract.
+- `svs.__init__` exports the approved `SolfegeVoiceSynthesizer`, models, buffer and exception set. Static inspection found the implementation consistent with the approved ordinary-input error boundary and no duplicate `load_voice` or `render_sequence` aliases.
+- The earlier review findings are addressed: decisions are recorded in TDD 34.1; the API methods are aligned across the SRS/design docs; QA defines TC-API-001 to 008; RTM maps those cases; error-option tests now cover seed, channels, clipping and bit depth; and exact exports have an additions-compatible/removals-approved policy. The owner decision reports 257 public API tests and 3,285 total tests passing, Ruff/format clean and Pyright with zero errors on Python 3.14 / NumPy 2.4.3. I relied on that recorded evidence and did not rerun checks.
+
+## Remaining documentation finding
+
+QA section 14.1 still says renderer and `export_wav()` API integration are later work and that these requirements remain partial pending those integrations. That statement is stale: `OfflineRenderer.render_to_wav` and `SolfegeVoiceSynthesizer.export_wav` are implemented and separately covered by TC-RENDER-007 and TC-API-006. Keep TC-WAV-001 to 007 scoped to the standalone adapter, but revise the note to point to those integration tests and leave only the CLI integration pending. Reconcile adjacent RTM descriptions for output channels, clipping and stereo placement where they still say renderer/WAV integration is pending; listening acceptance may remain partial.
+
+## Recommendation
+
+Final static verification of the public API is positive for the approved contract; no blocking implementation or test gap was found in the reviewed API suite. The outstanding follow-up is documentation-only: correct the stale WAV scope and related RTM status descriptions. CLI, packaging, hosted CI confirmation and listening acceptance remain open at project level. No tests were run for this verification.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Public API Final Verification Fix
+
+**Date:** 2026-12-11
+
+**Grace's finding fixed (documentation only):** QA 14.1 no longer says renderer and `export_wav()` integration is later work; it now points to TC-RENDER-007 and TC-API-006 and leaves only the CLI pending, with TC-WAV-001 to 007 still scoped to the standalone adapter. Adjacent RTM rows reconciled: SRS-CORE-001 and SRS-CORE-003 (the render-from-file API is no longer pending; TC-API-005 added), SRS-AUDIO-003, SRS-AUDIO-004 and SRS-AUDIO-005 (renderer, WAV and API integration cited; CLI option pending), SRS-CHOIR-004 (voice pan applied in the renderer, TC-RENDER-003 added; listening evaluation pending). All stay Partial.
+
+**Evidence:** documentation change only; no code or tests changed (Ruff, Pyright and 3285 tests as recorded in the previous entry).
+
+**Open:** unchanged (the CLI and packaging; the wider RTM and README reconciliation pass, including the CLI "Covered" rows; late `channels`/`clipping` validation; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; README not updated for the API; nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - CLI Tests
+
+**Date:** 2026-12-11
+**Scope:** Static review of the proposed `tests/unit/test_cli.py` against TDD 35, TSD 39, SAD 26, SRS-CLI-001 to 004, the existing Python API, and QA TC-CLI-001 to 005. Tests were not run.
+
+## Review
+
+The proposed suite describes a practical thin CLI over the public API: `sing`, `render`, `validate` and `voices`. It covers WAV metadata and parity with the API, command options, deterministic output, beat-based input, voice validation, no-synthesis validation, safe handling of output files, malformed and missing inputs, usage/help behavior, stdout/stderr, exit codes, repeated calls, and process behavior through `python -m svs`. This is a useful draft contract and includes meaningful integration coverage.
+
+The suite is **not executable yet**. The header marks it RED; neither `src/svs/cli.py` nor `src/svs/__main__.py` exists. The current QA plan describes TC-CLI-001 to 005 but does not yet define the proposed TC-CLI-006 (exit codes and streams) or TC-CLI-007 (module entry point).
+
+## Findings and recommendations
+
+- **Approve the observable CLI contract before implementation.** The tests add significant behavior beyond the general design: `main(argv)` returns 0/1/2/3 and never calls `sys.exit`; no packaged `svs` command yet; only `python -m svs` is supported; option abbreviations and positional composition paths are rejected; API/domain errors are one-line `error:` messages on stderr while usage errors use code 2 and internal errors code 3; exact success output formats; `validate` checks voice existence and Fixed-Do mapping but not ranges or render-time limits; and failed commands preserve existing output files. Record these choices in TDD and QA with Product Owner approval.
+- **Reconcile command examples and interface requirements.** SRS and TSD examples use `svs ...`, while the proposal treats that syntax as shorthand for `python -m svs` because a console script requires packaging. Clarify this in authoritative docs so users are not told to run a command that is not installed. Keep packaging and the console entry point an explicit later decision.
+- **Add all proposed cases to QA and map the requirements.** Expand QA 14.2 with TC-CLI-006/007 and the approved exit-stream, module-execution, output-safety and validation-only expectations. Map the new cases and implementation evidence in RTM. Current RTM rows list SRS-CLI-001 to 004 as Covered even though there is no CLI code and the test file is RED; downgrade them to GAP/Partial until implementation and focused tests pass. The same applies to SRS-COMP-006/CLI validation coverage and SRS-AUDIO-002/CLI WAV integration.
+- **Preserve the API boundary and clarify validation semantics.** The tests correctly check that validation does not synthesize and intentionally leaves range checks to rendering. Document that `validate` checks parser schema, known voice IDs and Fixed-Do mappability, and does not guarantee the composition will render (for example, range or timeline checks can still fail later). Ensure command options are forwarded to the API rather than duplicating domain validation.
+- **Tighten negative-path coverage and semantics.** The suite covers many malformed numbers and failures, but specify whether syntactically valid yet out-of-range settings (sample rate, bit depth, channels, velocity, seed) are domain errors with exit code 1 while malformed numeric syntax is a usage error with code 2. Add file-preservation coverage for a write-stage failure as well as render failure, unless the WAV adapter's atomic-write regression is explicitly accepted as sufficient delegation coverage. Define the guarantee for ordinary exceptions while avoiding an unbounded promise to suppress process-level interrupts such as `KeyboardInterrupt`.
+
+## Recommendation
+
+Accept the CLI suite as a strong proposed contract, pending Product Owner approval and alignment with QA/TDD/TSD/RTM. Keep the tests RED until the CLI module and module entry point are implemented and focused tests pass. Do not report CLI requirements as covered based on proposed tests. No test execution or runtime verification was performed for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - CLI
+
+**Date:** 2026-12-11
+**Decision:** The Product Owner approved all five recommendations from Grace's CLI test review: approve the observable contract (DECISIONS 1 to 7: `main(argv)` returns the exit code, `python -m svs` only, named options with `--input`, no abbreviations, exit codes 0/1/2/3, one-line `error:` messages, the output formats, the `validate` scope, file safety) and record it in TDD and QA; reconcile `svs ...` as shorthand for `python -m svs` until packaging is approved; add TC-CLI-006 and 007 and map the RTM on evidence; document the `validate` semantics and forward options to the API; and tighten the negative paths (syntax errors are exit 2, well-formed out-of-range values are exit 1, a write-stage failure test, and no promise to catch `KeyboardInterrupt`).
+
+**Implementation:** `src/svs/cli.py` (`main`, `build_parser`; commands `sing`, `render`, `validate`, `voices`) and `src/svs/__main__.py`. The CLI uses only `SolfegeVoiceSynthesizer` and `CompositionParser` (for `validate`).
+
+**Tests (Colin):** `tests/unit/test_cli.py` changed from RED to GREEN (102 tests, including 4 that run `python -m svs` in a subprocess). Added per Grace: a write-failure case for `sing` (existing file and no temporary file preserved) and for `render` (no file created), a `KeyboardInterrupt` pass-through test, a syntax-versus-value exit-code test, and header notes on argument semantics and the `validate` limit.
+
+**Docs (Chuck):** TDD 35.2, a shorthand note in TSD 39, SRS-CLI and SAD 26, QA 14.2 (scope note, TC-CLI-006 and 007, scope tables), RTM (CLI traceability rows). RTM statuses: SRS-CLI-002, 003 and 004 Covered with their evidence; SRS-CLI-001 changed from Covered to Partial (module entry only, no installed command); SRS-COMP-006 changed from Partial to Covered (with the render-time range note); SRS-AUDIO-002, 003, 004 and 005 changed from Partial to Covered now that the CLI options exist (format, sample rate, channels, clipping); SRS-AUDIO-006 (gain) unchanged.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 3387 tests pass locally (Python 3.14, NumPy 2.4.3). The suite was first validated against a scratch stub (95 pass), then against the implementation, then extended (102).
+
+**For Grace and Tim (no change made):** (1) `sing` errors from the API carry the internal prefix `track 'note', event 0:`, which is accurate but not helpful to CLI users; stripping it is an API change. (2) `OfflineRenderer.render` validates `channels` and `clipping` only in the final mixer stage, so `render --channels 3` fails after a full render. (3) The AUDIO-002 to 005 promotion rests on format and signal tests, not listening acceptance; Grace should confirm that reading of those requirements.
+
+**Open:** packaging and an installed `svs` command; the wider RTM and README reconciliation pass; README not updated for the CLI; vibrato not rendered; peak reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame-guard decision; hosted CI unconfirmed; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - CLI Implementation
+
+**Date:** 2026-12-11
+**Scope:** Static review of `src/svs/cli.py`, `src/svs/__main__.py`, `tests/unit/test_cli.py`, approved TDD 35.2, QA TC-CLI-001 to 007, SRS-CLI-001 to 004, and relevant RTM rows. Tests were not rerun.
+
+## Review
+
+The implementation follows the approved thin-layer design. The four commands delegate to `SolfegeVoiceSynthesizer` and `CompositionParser`; the module entry point calls `main`; `argparse` abbreviations are disabled; syntax errors, SVS errors and unexpected exceptions map to the agreed exit codes and streams; and process-level interrupts are allowed through. `validate` checks the parser schema, voice IDs and Fixed-Do mapping without synthesis. Rendering completes before export, and the WAV adapter's atomic write behavior is exercised through CLI write-failure tests.
+
+The tests now cover both `main(argv)` and subprocess execution through `python -m svs`, plus the cases added from the prior review. The owner decision reports 102 CLI tests and 3,387 total tests passing, Ruff/format clean and Pyright with zero errors on Python 3.14 / NumPy 2.4.3. I relied on those recorded checks and did not rerun them.
+
+## Findings and recommendations
+
+- **Core CLI verification is positive.** The implementation and current TDD/QA contract align on commands, output behavior, option forwarding, validation-only scope, no-traceback handling, error-versus-usage exit codes, write safety and the `python -m svs` invocation. No blocking correctness issue was found in this static review. SRS-CLI-001 appropriately remains Partial because there is no installed console command until packaging is approved; SRS-CLI-002 to 004 have direct command coverage.
+- **The RTM still describes the CLI as pending in two core requirement notes.** SRS-CORE-001 and SRS-CORE-003 say the CLI is pending, although TDD 35.2, TC-CLI-001 to 007 and the implementation now include it. Update those notes to say the module CLI is integrated, while keeping the requirements Partial for the uninstalled console script (if required by the accepted scope), vibrato and listening acceptance. Do not imply packaging is complete.
+- **Strengthen the clipping option assertion.** `test_cli_002_the_seed_and_clipping_options_are_applied` confirms that seeded WAV files differ and that the `hard_clip` command exits successfully, but does not inspect the `hard_clip` file or compare it with the API result. Add a measurable assertion that hard clipping bounds samples to full scale or that the output matches the equivalent API-rendered/exported file. The implementation forwards `args.clipping` correctly, so this is a coverage improvement rather than a found code defect.
+- **Keep the late render-option validation as a non-blocking efficiency concern.** The CLI forwards channel and clipping values to the API as designed. The renderer validates these options at its final mix stage, so a syntactically valid but invalid channel/clipping value can fail after synthesis work. This is correctness-preserving and was already recorded as an owner observation; consider preflight validation only if the owner chooses to optimize this path.
+- **Do not overstate coverage from tests alone.** The current matrix reasonably keeps SRS-CLI-001 partial for lack of an installed command. Audio export/sample rate/channels/clipping are covered at the CLI/API/component contract level; these signal/file assertions do not constitute listening acceptance. Keep listening status separate.
+
+## Recommendation
+
+Accept the CLI implementation against the approved module-based CLI contract, subject to the RTM wording correction and the focused hard-clipping assertion. Packaging and an installed `svs` console command remain out of scope until approved; hosted CI confirmation and the project-level listening evaluations also remain open. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - CLI Implementation Review Fixes
+
+**Date:** 2026-12-11
+
+**Grace's findings fixed:**
+- **RTM wording:** SRS-CORE-001 and SRS-CORE-003 no longer say the CLI is pending. Both now cite TC-CLI-002 and say the `python -m svs` CLI is integrated and tested end to end; they stay Partial for vibrato (SRS-CORE-001), listening acceptance and the uninstalled console command (packaging is not claimed).
+- **Clipping coverage:** the previous test only checked a successful exit. New `test_cli_002_the_clipping_option_is_applied_to_a_loud_composition` renders a twelve-track loud composition with `--clipping hard_clip`, compares the file byte for byte with the API's `hard_clip` export, checks that it differs from the default `normalize` output, and reads the WAV back to confirm samples reach full scale (32767).
+
+**Not changed (Grace marked non-blocking):** late `channels` and `clipping` validation in the renderer, left for the Product Owner to decide.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 3388 tests pass locally (103 CLI tests; Python 3.14, NumPy 2.4.3).
+
+**Open:** unchanged (packaging and an installed `svs` command; the wider RTM and README reconciliation pass; README not updated for the CLI; late render-option validation; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Owner Decision - Reconciliation Pass
+
+**Date:** 2026-12-11
+
+**Scope:** documentation only (RTM, QA plan, TDD, README). No source or test changes.
+
+**Method:** an audit script compared every RTM requirement row with the TC ids referenced in test files and defined in the QA plan. All cited TC ids exist in the QA plan. 27 rows marked Covered cite cases that no test references.
+
+**Status changes (judgment calls for Grace and the Product Owner to check):**
+- **Covered, annotated "dedicated case not yet written":** SRS-SOL-004, SRS-VOICE-004, SRS-API-005, SRS-ERR-001, SRS-ERR-004, SRS-REL-001, SRS-REL-002, SRS-REL-003. Implemented tests assert the behavior in other suites.
+- **SRS-SEC-002:** re-mapped to TC-COMP-002, TC-COMP-003, TC-API-007, TC-CLI-005 and TC-CLI-006; stays Covered.
+- **Covered to GAP (logging is not implemented):** SRS-LOG-001, 002, 003.
+- **Covered to Partial:** SRS-PERF-002, SRS-PERF-004, SRS-MAINT-002, SRS-PORT-001, SRS-PORT-002, SRS-SEC-001.
+- **Partial rows refreshed** (renderer now applies formants, envelope, breathiness and reverb; TC-RENDER-001 added; still Partial for listening evaluation): SRS-SYN-003, SRS-SYN-004, SRS-EXP-003, SRS-EXP-005.
+
+**Stale text fixed:** RTM component map rows and the section 43 summary note (now states it is the intended baseline, not delivery status); QA scope notes for ADSR, breathiness, effects and mixer; TDD status notes for the envelope, breathiness, effects, mixer, WAV adapter and additive engine; README "not yet applied/used" wording.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors, 3388 tests pass locally (docs-only change; Python 3.14, NumPy 2.4.3). Not run on hosted CI.
+
+**Open:** unchanged (packaging and an installed `svs` command; late render-option validation; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Verification - RTM and README Reconciliation Pass
+
+**Date:** 2026-12-11
+**Scope:** Static verification of the documentation-only reconciliation recorded above, focusing on RTM requirement statuses and mappings, README implementation/status text, component integration notes in TDD/QA, and recorded source/test evidence. No tests were run.
+
+## Verification
+
+- The RTM pass makes a useful correction to the former “Covered” overclaims. It marks logging gaps explicitly, moves performance/configuration/platform/security rows to Partial where measurements, implementations or dedicated tests are absent, and refreshes renderer integration for forms/envelope, reverb and breathiness while retaining Partial for listening acceptance. The updated CLI/core, composition, API and audio rows generally match the implementation now present. The owner reports an audit compared RTM test-case IDs against the test files and QA definitions; I did not rerun that audit or tests.
+- The design and QA edits correctly distinguish the standalone additive engine and DSP components from the offline renderer that composes them. The mixer, WAV adapter, API and module CLI are described as integrated; vibrato, listening work, packaging and an installed console command remain open. README also now documents the API and `python -m svs` commands, and its 3,388 test count matches the latest owner-reported local result.
+- **The README is not fully reconciled yet.** In the same status paragraph that now documents the CLI, it still says “There is no CLI” (twice), and says audio mixing, gain and clipping requirements remain partial until stereo listening evaluation. The latter is too broad: RTM treats audio export/sample-rate/channels/clipping as covered by file/signal tests, while choir mixing and stereo placement remain partial for listening acceptance. Replace the contradictory CLI wording and distinguish those objective signal requirements from the listening-dependent choir/stereo requirements. Clarify that `SRS-CLI-001` is partial because the installed console script is not packaged, while core pipeline requirements remain partial for their actual outstanding work (vibrato/listening).
+
+## Recommendation
+
+The reconciliation is substantially accurate and improves traceability; I do not see a blocking mismatch in the refreshed RTM statuses or component integration notes. Keep the reconciliation open until the README removes the false “no CLI” statements and narrows its listening-dependent partial-coverage statement. The updated RTM should remain the status source for each requirement, with owner-reported test evidence distinguished from hosted CI and listening acceptance. No tests or audit scripts were run for this verification.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Reconciliation Verification Fixes
+
+**Date:** 2026-12-11
+
+**Grace's finding fixed (README only):**
+- The status paragraph no longer says "There is no CLI". It now states that SRS-CLI-001 is partial because no installed console command is packaged, and that SRS-CORE-001 and SRS-CORE-003 are partial for vibrato not being rendered and pending listening evaluations. It also keeps the earlier note that measures-and-ticks timing is not supported.
+- The mixer sentence now separates signal-level behavior (sample rate, channels, gain, clipping protection; covered by file and signal tests) from the choir requirements (simultaneous voices, stereo placement), which stay partial until a listening check.
+
+**Evidence:** documentation-only change; the test suite was not rerun after this edit (last local result: 3388 passed).
+
+**Open:** unchanged (packaging and an installed `svs` command; late render-option validation; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; nothing committed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Documentation Reconciliation Pass
+
+**Date:** 2026-12-11
+**Scope:** Final static verification of the RTM and supporting README, QA, TDD, SRS, SAD and TSD reconciliation, including the corrections requested in my prior review. No tests or reconciliation audit scripts were run.
+
+## Verification
+
+- The two README issues from my prior review are corrected. It now describes the usable `python -m svs` interface and identifies the missing installed console command as the reason `SRS-CLI-001` remains Partial. It no longer says that no CLI exists. It also distinguishes signal-level mixer coverage from choir and stereo-placement listening acceptance.
+- The RTM rows agree with that distinction: WAV export, sample rate, output channels and clipping protection are Covered; master gain remains Partial; choir mixing and stereo placement remain Partial pending listening acceptance. CLI/core rows correctly retain their packaging, vibrato and listening limitations. The integration rows describe parser, scheduler, renderer, API and module CLI as integrated, and retain signal/listening and performance gaps where applicable.
+- The QA mixer scope note had still grouped all mixer-related requirements under a broad listening-dependent partial statement. I clarified it to state that signal measurements cover objective behavior such as gain and clipping, while choir mixing and stereo placement remain Partial pending listening acceptance. Other reviewed QA scope notes distinguish standalone processor tests from renderer integration and human listening acceptance.
+- The earlier RTM status corrections remain coherent on inspection: unimplemented logging is GAP; performance, general configuration, platform audio and local-processing security are Partial where measurement, implementation or dedicated cases are absent; effect and vocal-timbre requirements remain Partial where listening or memory evidence is outstanding.
+
+## Recommendation
+
+The documentation reconciliation is verified and internally consistent for the reviewed areas. Treat test counts, lint/type-check results and the RTM case audit as owner-reported evidence; this verification was static. Hosted CI and manual listening acceptance remain unconfirmed, and the open items recorded in the owner decision remain open. The QA scope clarification above was a documentation-only correction; no tests were run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Grace Review - Packaging Tests
+
+**Date:** 2026-12-11
+**Scope:** Static review of `tests/unit/test_packaging.py` and its alignment with the current project configuration, QA plan, TDD, RTM and source implementation. Tests were not run.
+
+## Review
+
+- The suite covers a useful packaging boundary: project metadata and dependency separation, build backend, CLI entry point, version consistency, `py.typed`, wheel contents and metadata, packaged voice profiles, imports/default voices from an isolated target install, `python -m svs`, and continued source-checkout behavior. Building from a temporary source copy and testing away from the checkout are good isolation choices.
+- **The suite is explicitly proposed and RED, not an approved baseline.** Its header says the packaging decisions await Product Owner approval; QA labels TC-PKG-001 to 007 as new/proposed, but they are not yet defined in QA, and the RTM still marks SRS-MAINT-004 as GAP and SRS-CLI-001 Partial. Do not treat the proposed assertions as accepted product requirements until those decisions and traceability rows are approved.
+- **Python 3.10 test collection dependency is missing.** `tomli` is imported at module import time on Python <3.11, but `requirements-dev.txt` currently does not include it. The test module will fail to import before any skip marker can apply in a Python 3.10 environment. Add the proposed `tomli` version with a Python <3.11 marker before enabling this suite there.
+- The `needs_setuptools` marker skips wheel tests only when setuptools is absent, while the build-system decision requires setuptools >=77 and `--no-build-isolation` uses the environment's installed copy. A present but older setuptools will fail the fixture rather than skip with a useful explanation. Pin/install the required compatible version in test environments, and either enforce that version or improve the skip/failure diagnostic.
+- The suite intentionally resolves and calls the console-script target rather than executing the generated platform launcher; its own proposal documents this limit. If approval requires confidence in the installed command itself, add a platform-aware installed-launcher smoke test. Also retain the current distinction between `python -m svs` and the installed script.
+
+## Recommendation
+
+Keep these tests as a proposal until the Product Owner approves the backend, runtime dependency floor, version policy, console script, packaged voice location and typing-marker decisions. Before making them an active CI gate, define TC-PKG cases in QA, map them in the RTM, reconcile the packaging sections of TDD/TSD and the source-checkout assumptions in the API/CLI tests, add the Python 3.10 TOML dependency, and ensure CI has the required setuptools version. The static review found no basis to report packaging as verified or green. No tests were run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Packaging
+
+**Date:** 2026-12-11
+
+**Approved by the Product Owner:** all seven packaging decisions and two additions (the installed-launcher smoke test and pinned `setuptools` and `tomli`).
+
+**Colin (tests):** `tests/unit/test_packaging.py` (TC-PKG-001 to 007, 23 tests). The header is now GREEN. Grace's findings: `tomli` and the setuptools pin are in `requirements-dev.txt` (`setuptools==84.2.1`, which supports Python 3.10; `tomli==2.5.0` below Python 3.11); the skip is version aware (setuptools 77 or later); a launcher test runs the installed `svs` (`--version`, `voices`, and a usage error that exits 2).
+
+**Carl (implementation):** `pyproject.toml` (setuptools backend, metadata, `numpy>=2.2`, `svs = svs.cli:main`, explicit package list, `config/voices` mapped to `svs.voices.profiles`); `svs.__version__ = "0.1.0"`; `python -m svs --version`; empty `src/svs/py.typed`; `DEFAULT_VOICES_DIRECTORY` prefers the packaged directory, else `config/voices`. The `__all__` list is unchanged, and `config/voices` was not moved.
+
+**Chuck (docs):** QA 14.3 (TC-PKG-001 to 007) and scope tables; RTM test-case map and CLI row; TDD 43.1 and the API and CLI notes; TSD 50 pointer; SRS CLI note; README. RTM status changes (judgment calls for Grace): SRS-CLI-001 Partial to Covered; SRS-MAINT-004 GAP to Partial (one version tested; no tagged release process); SRS-PORT-001 stays Partial with the local wheel install noted.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors. Python 3.14 environment without setuptools: 3401 passed, 10 skipped (the wheel and install tests). A scratch virtual environment with setuptools 84.2.1: all 3411 passed, including the wheel build, the install into a bare directory and the launcher run. Local Windows only; hosted CI (Linux, Python 3.10 and 3.14) is unconfirmed, and the installed launcher has not run on Linux.
+
+**Open:** a CI package-build step; publishing, an sdist and a release process; the editable-install path; macOS; late render-option validation; vibrato not rendered; reverb memory unmeasured; listening evaluations pending; the `AudioBuffer`/`FormantProcessor` frame guard; hosted CI unconfirmed; nothing committed. Packages are listed explicitly, so a new subpackage needs a `pyproject.toml` entry (the wheel tests catch a miss).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Packaging
+
+**Date:** 2026-12-11
+**Scope:** Final static verification of the approved packaging implementation and `tests/unit/test_packaging.py` against `pyproject.toml`, development requirements, source defaults, QA, TDD, TSD and RTM. Tests were not run.
+
+## Verification
+
+- Packaging is implemented and traced: the project metadata declares the supported Python floor, NumPy runtime dependency, setuptools backend and `svs` entry point; the wheel configuration includes the source modules, typing marker and voice profiles. The API selects packaged profiles when installed and keeps the checkout fallback. The packaging suite covers wheel metadata/content, isolated target installation, packaged defaults, module invocation and the installed launcher. Its header records Product Owner approval and marks the suite GREEN; I did not independently run it.
+- Development requirements now include pinned setuptools and the Python <3.11 `tomli` dependency, addressing the collection/build-environment gaps from my prior review. The setuptools skip checks the required minimum version.
+- QA cases TC-PKG-001 to 007 are defined, the RTM maps them, and TDD/TSD describe the implemented packaging. SRS-CLI-001 is Covered based on the local installed-wheel checks; SRS-MAINT-004 remains Partial for absent release tags/notes, and SRS-PORT-001 remains Partial for macOS and hosted-CI evidence.
+- I corrected stale statements that claimed the console script was not installed in the CLI source/test descriptions and corrected the dependency-file comment. I also corrected RTM SRS-CORE-001 and SRS-CORE-003 wording that still listed the installed console command as pending; SRS-CORE-001 now maps the installed-package smoke case.
+
+## Recommendation
+
+The approved packaging change is internally coherent in the reviewed files, with no blocking static issue found. Keep release publication, sdist/editable-install coverage, macOS validation and hosted-CI confirmation as separate follow-up work, consistent with the QA scope. The suite's GREEN designation and any test outcomes remain owner-reported here because tests were not run. `git diff --check` reports no whitespace errors.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - README Packaging Update
+
+**Date:** 2026-12-11
+
+README only: new "Installing the package" section (install command, `svs` command, packaged voices, NumPy-only dependency, setuptools backend and pin, version source, the explicit package list rule) and a "Not done yet" list (publishing, sdist, release process, editable install, CI package-build step, macOS, hosted-CI confirmation). The stale "runtime dependencies are not defined yet" sentence is corrected. No source, test or other doc changes; the test suite was not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - CI Package Build Tests
+
+**Date:** 2026-12-12
+**Scope:** Static review of `tests/unit/test_ci_package_build.py`, the current GitHub Actions workflow, development requirements and related QA/RTM/TDD/TSD coverage. Tests were not run.
+
+## Review
+
+- The proposed suite checks the existing quality gates and their ordering, build and smoke-test commands, artifact upload policy, pinned-action syntax, publication safeguards and a real sdist-to-wheel build. The smoke test installs into a fresh environment outside the checkout and exercises the installed CLI and WAV output. Building in a temporary source copy keeps the repository clean. These are useful checks for a Linux CI package artifact.
+- **The suite is explicitly RED and awaits Product Owner approval.** The current workflow still ends after unit tests; none of the proposed build, smoke-test or upload steps is active. Do not report hosted package-build coverage until the decision is approved, implementation is merged and a hosted run succeeds.
+- **Test collection currently has an unmet dependency.** The test module imports `yaml` at module import time, but `requirements-dev.txt` has no PyYAML pin. The planned tests therefore fail collection in a clean CI environment before skip markers apply. The proposal calls for `pyyaml==6.0.3`; add and pin it before making this test file an active suite.
+- **The behavioral build case also needs its tools installed.** The test fixture skips when `build` or compatible setuptools is missing, but the CI job itself needs `build==1.6.1` and `setuptools==84.2.1` installed for the workflow command. Those pins are not in current `requirements-dev.txt`. Add them with the approved decision, and ensure the workflow builds with the same environment represented by the tests.
+- TC-CI-001 to 009 are listed in the proposal header, but no matching cases are currently defined in QA or mapped in the RTM. Add those definitions and mappings before treating the assertions as approved requirements. Verify that the full-SHA upload-artifact pin and its release comment correspond to the intended upstream action when approving the workflow change; the current test checks SHA/comment shape, not their correspondence.
+- The scope is appropriately limited: it publishes nothing, uses read-only workflow permissions, builds on Linux for Python 3.10 and 3.14, and uploads the distribution only from 3.14. It does not prove sdist installation, macOS behavior or a successful GitHub-hosted run; preserve those limits in status reporting.
+
+## Recommendation
+
+Request changes before enabling this proposed suite: obtain Product Owner approval; add the pinned `pyyaml`, `build` and setuptools requirements; define TC-CI-001 to 009 in QA and map them in the RTM; then implement the workflow steps and verify the action pin against its upstream release. Afterward, confirm a hosted Linux matrix run and artifact upload before marking CI package build as verified. No tests were run for this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - CI Package Build
+
+**Date:** 2026-12-12
+
+**Approved by the Product Owner:** all six decisions and the artifact upload.
+
+**Grace's findings fixed:**
+- `requirements-dev.txt` now pins `build==1.6.1` and `pyyaml==6.0.3` (`setuptools==84.2.1` was already pinned with packaging).
+- TC-CI-001 to 009 are defined in QA 14.4 and mapped in the RTM; TDD 44.1, TSD 51 and the README describe the build.
+- The `upload-artifact` pin was checked against upstream: tag `v7.0.2` resolves to `cf430e030ddbb5b0abf93d22962f4752f3646cd9`, the SHA in the workflow.
+
+**Colin (tests):** `tests/unit/test_ci_package_build.py` (15 tests) header is GREEN.
+
+**Carl (implementation):** `.github/workflows/ci.yml` gains, after `Tests`: `Build sdist and wheel` (`python -m build --no-isolation --outdir dist`), `Smoke test the built wheel` (fresh environment outside the checkout; `svs --version`, `svs voices`, `svs sing`; WAV starts with `RIFF`) and `Upload distribution` (Python 3.14 leg, artifact `dist`, 7 days). No publishing, secrets or write permission. A test caught a mistake of mine: a workflow comment contained the word "PyPI", which TC-CI-007 forbids; I reworded the comment.
+
+**Chuck (docs):** RTM: SRS-MAINT-004 stays Partial (adds TC-CI cases); SRS-CLI-001 stays Covered and SRS-PORT-001 stays Partial, with the unconfirmed Linux smoke test noted.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors. Python 3.14 without setuptools and build: 3413 passed, 13 skipped. Scratch environment with them: 3426 passed (the sdist and wheel build ran offline). Local Windows only. **Not verified:** the workflow has never run on GitHub; the smoke script passed `bash -n` but has not run on Linux; Python 3.10 and the artifact upload are unconfirmed.
+
+**Open:** a hosted run of the workflow (Linux, Python 3.10 and 3.14, artifact visible); publishing and a release process; editable-install and sdist installation tests; macOS; late render-option validation; vibrato not rendered; reverb memory unmeasured; listening evaluations; the `AudioBuffer`/`FormantProcessor` frame guard; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - CI Package Build
+
+**Date:** 2026-12-12
+**Scope:** Final review of `.github/workflows/ci.yml`, `tests/unit/test_ci_package_build.py`, pinned development tools and the QA/RTM status. Ran the focused CI package-build test module locally; no GitHub-hosted run was performed.
+
+## Verification
+
+- The approved build is now present after the unit-test step on both Ubuntu matrix legs (Python 3.10 and 3.14). It builds the sdist and wheel using the pinned, no-isolation build command; then the workflow installs the wheel into a clean environment outside the checkout, exercises the installed `svs` command and checks the generated WAV signature. The 3.14 leg uploads `dist/` for seven days. Workflow permissions remain read-only and no publishing step or secret is configured.
+- `requirements-dev.txt` now pins `build`, PyYAML and setuptools as specified. QA 14.4 defines TC-CI-001 to 009 and explicitly says the tests inspect the workflow rather than execute GitHub Actions; RTM maps the cases and leaves hosted verification unconfirmed. The workflow action pins and proposal/owner decision were reviewed; the owner records the upload-artifact SHA was checked against upstream v7.0.2.
+- Local focused result: `python -m pytest tests/unit/test_ci_package_build.py -q` yielded **12 passed, 3 skipped**. The three TC-CI-009 cases skipped because this Python 3.14 environment has neither `build` nor setuptools installed. Pytest emitted a cache-path warning because it could not create the configured cache nodeids path; the test run itself exited successfully. `git diff --check` found no whitespace errors.
+- Static review and the local test module do not establish that GitHub executed the workflow, the Linux smoke script passed on-host, or the artifact uploaded. The owner decision also records those as unverified. Keep the CI package build and Linux/Python 3.10 behavior pending until a hosted run is green and the artifact is visible.
+
+## Recommendation
+
+The workflow and its static contract tests are now aligned with the approved design, with no blocking issue found in the reviewed configuration. Confirm the first hosted run across both Python versions, including smoke-test output and the uploaded artifact, before closing CI verification. Keep sdist installation, editable installs, macOS, publishing and release automation as explicit follow-up scope. No further local tests were run.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - README CI Package Build Update
+
+**Date:** 2026-12-12
+
+README only: the "Continuous integration" section now lists the pipeline as four ordered stages (quality checks, package build, smoke test, artifact), states that nothing is published and that no new required status check is needed, adds upload-artifact v7.0.2 to the pinned actions, and states plainly that the package build has not run on GitHub yet. Not covered is listed (sdist installation, editable installs, macOS, publishing). No source, test or other doc changes; tests not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - Editable Install Tests
+
+**Date:** 2026-12-12
+**Scope:** Static review of `tests/unit/test_editable_install.py`, its environment setup, and current packaging/QA/RTM/TDD traceability. Tests were not run.
+
+## Review
+
+- The proposal covers the developer-install contract well: editable metadata and import location, checkout voice defaults, module and console commands from outside the checkout, source/module/profile changes without reinstalling, and uninstall cleanup. Copying the source/configuration into a temporary checkout and checking cleanup in `finally` blocks protects repository files. The tests intentionally constrain behavior to setuptools' non-strict editable mode.
+- **The test environment is not isolated to NumPy and setuptools as claimed.** `_site_parent("numpy")` and `_site_parent("setuptools")` return the host interpreter's complete `site-packages` directories, then place them on `PYTHONPATH`. The child venv can therefore see every package installed in those directories. A host-installed `svs` can shadow the editable install or make the post-uninstall `import svs` assertion fail for unrelated reasons. Isolate only the required dependency distributions, or otherwise explicitly guard against host-package leakage and test uninstall using an import path that cannot resolve the checkout or a globally installed `svs`.
+- **PEP 660 pip support is implicit.** The fresh venv uses its bundled pip without checking its version. Editable builds require a pip version that supports PEP 660; if an older Python installation seeds an older pip, setup fails at installation rather than reporting an actionable compatibility condition. Pin/upgrade pip in the agreed test setup or check and state the minimum version before running the editable cases.
+- The file says it is awaiting Product Owner approval. TC-EDIT-001 to 006 are not currently defined in QA or mapped in the RTM, and TDD 43.1 still lists editable-install testing as not implemented. Keep these tests as a proposal until the install contract and scope are approved and traced. Preserve the declared limits: strict mode, sdist installation and macOS are not covered.
+
+## Recommendation
+
+Request changes to the test harness before treating it as a reliable editable-install gate: prevent global `site-packages` leakage, make the PEP 660 pip requirement explicit, then approve the decisions and define/map TC-EDIT cases in QA/RTM and update TDD/TSD. The coverage design is otherwise useful, especially the live-edit and cleanup checks. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Editable Install
+
+**Date:** 2026-12-12
+
+**Approved by the Product Owner:** all five decisions, with decision 1 amended.
+
+**Grace's findings fixed (test harness):**
+- **Host leakage:** the test environments no longer put the host's whole `site-packages` on `PYTHONPATH`. One private directory per run holds copies of only the `numpy` and `setuptools` distribution files (listed from installed metadata), and each new environment must fail `import svs` before the install, so a host-installed `svs` cannot shadow the editable install.
+- **PEP 660:** the harness reads the environment's bundled pip version and skips with a message when it is below 21.3.
+
+**Colin (tests):** `tests/unit/test_editable_install.py` (10 tests, TC-EDIT-001 to 006) header is GREEN. These are characterization tests: no source change was needed, and the editable path already worked. In an editable install the default voices are the checkout's `config/voices`; `svs.voices.profiles` exists only in a built wheel.
+
+**Chuck (docs):** QA 14.5 (TC-EDIT-001 to 006) and scope tables; RTM map and SRS-CLI-001 / SRS-PORT-001 notes (statuses unchanged); TDD 43.1; TSD 50 pointer; README (editable install paragraph, test counts, CI note).
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors. Python 3.14 without setuptools: 3413 passed, 23 skipped. Scratch environment with setuptools 84.2.1 and build: 3436 passed (the editable tests add about 30 seconds). Local Windows only; hosted CI is unconfirmed (the editable tests would run in its `pytest` step).
+
+**Open:** a hosted CI run (Linux, Python 3.10 and 3.14, artifact); strict editable mode, sdist installation, macOS; publishing and a release process; late render-option validation; vibrato not rendered; reverb memory unmeasured; listening evaluations; the `AudioBuffer`/`FormantProcessor` frame guard; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Editable Install
+
+**Date:** 2026-12-12
+**Scope:** Final review of `tests/unit/test_editable_install.py`, the approved editable-install decisions and QA/RTM/TDD/TSD alignment. I attempted the focused test module locally; the host sandbox prevented pytest from using its temporary directory.
+
+## Verification
+
+- The prior findings are addressed in the test proposal. It now copies only the NumPy and setuptools distribution files into a private dependency directory, checks that the fresh environment cannot import a host `svs` before installation, and checks for pip 21.3+ support for PEP 660. It retains the temporary checkout, live source/module/profile edit and uninstall coverage.
+- The Product Owner approved the editable-install decisions. QA 14.5 defines TC-EDIT-001 to 006; RTM maps the cases; TDD 43.1 and TSD 50 describe the behavior and its limits. The approved scope is setuptools non-strict mode on the host platform; strict mode, sdist installation and macOS remain out of scope.
+- I corrected two stale documentation statements: the test module no longer says TDD 43.1 treats editable installation as untested, and QA now accurately explains that TC-EDIT-001 to 005 share the module-scoped environment while TC-EDIT-006 creates a second environment.
+- **Local test attempt was inconclusive.** The repository `.venv` has setuptools 84.2.1 and pip 25.3, but pytest could not enumerate/access its temporary base directory under the sandbox. All 10 cases errored during setup before editable-install behavior was exercised. Treat the owner-reported scratch-environment result (3,436 passed) as the available behavioral evidence; I did not reproduce it here. `git diff --check` found no whitespace errors.
+
+## Recommendation
+
+The updated harness and docs resolve the reviewed isolation and pip-support concerns, and no additional static blocker was found. Keep the owner-reported test result distinct from this sandbox-blocked run; the editable-install suite remains to be confirmed in an unrestricted local or CI environment. Platform scope remains host-only, with strict editable mode, sdist installation and macOS outside the approved coverage.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Editable Install Verification Fix
+
+**Date:** 2026-12-12
+
+While re-checking Grace's final verification, I ran the editable-install tests in the repository `.venv` (setuptools 84.2.1, pip 25.3) and found a flaky test: `test_edit_005_a_source_edit_is_seen_without_reinstalling` failed in about half of the runs (the restore step still reported `svs 9.8.7`). Likely cause (inferred from the pattern, not separately proven): the old and new version strings had the same length, so when the edit and restore fell in the same whole second as an earlier compile, Python reused the cached bytecode, whose check is source size plus whole-second timestamp. This is a test defect, not a product defect, and my earlier scratch-environment passes were luck.
+
+**Fix:** the edited version is now `98.76.54` (a different length from `0.1.0`), with a comment explaining why. Three consecutive runs of the module passed in the `.venv` (10 passed each).
+
+**Evidence:** Ruff and Pyright clean. This corrects the earlier "all passing" report for the editable-install tests, which was true only for the runs I made.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Owner Decision - README Editable Install Update
+
+**Date:** 2026-12-12
+
+README only: the editable install now has its own subsection ("Editable install (development)") with the commands, what it does (live edits to sources and `config/voices`, voices from the checkout, uninstall behavior), the checkout-must-stay-in-place caveat, a note that a new subpackage still needs its `pyproject.toml` entry for a wheel, what the TC-EDIT tests do and their cost, and the covered and not-covered scope (strict mode, sdist installation, macOS). No source, test or other doc changes; tests not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).

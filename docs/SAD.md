@@ -1449,6 +1449,10 @@ Future humanization may add:
 
 `composition/renderer.py` composes the per-event chain (mapper, range policy, phonetics, engine, formants, envelope, breathiness), a per-track reverb stage and the `AudioMixer` master stage. It depends on a voice source with `get(voice_id)`, so it is independent of the registry implementation. See TDD 27.3.
 
+## 22.4 Composition Parser and Scheduler (approved 2026-12-11)
+
+`composition/parser.py` turns JSON text, decoded data or a file into the `Composition` model with strict validation, and `composition/scheduler.py` converts beats to seconds and orders events. Both are stateless and independent of the renderer and voice registry; a caller composes parser, scheduler and renderer. See TDD 27.4.
+
 # 23. Audio Architecture
 
 The audio subsystem shall operate on internal audio buffers.
@@ -1630,7 +1634,11 @@ map_solfege()
 
 export_wav()
 
+The implemented facade is `svs.SolfegeVoiceSynthesizer` (TDD 34.1); the conceptual `load_voice` is `get_voice` and `render_sequence` is `render_composition`.
+
 # 26. CLI Architecture
+
+The implemented CLI (`python -m svs`; see TDD 35.2) is a command handler over `svs.SolfegeVoiceSynthesizer`.
 
 The CLI shall be a thin interface layer.
 

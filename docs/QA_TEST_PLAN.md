@@ -1950,7 +1950,7 @@ Expected Solfège: Do
 
 ## 11.5 ADSR Envelope
 
-*Scope (approved 2026-12-09): TC-ADSR-001 to TC-ADSR-006 verify the standalone envelope control curve (TDD 19.4) only. They do not apply the envelope to synthesized audio and do not establish SRS-SYN-004 (sustained vowels); that requirement stays partial until the envelope is integrated into the synthesis engine and tested there. The curve is linear, the release is part of the total duration, overlong segments are scaled proportionally, and invalid ADSR values raise `ConfigurationError`.*
+*Scope (approved 2026-12-09): TC-ADSR-001 to TC-ADSR-006 verify the standalone envelope control curve (TDD 19.4) only. They do not apply the envelope to audio; the renderer does (TC-RENDER-001), and SRS-SYN-004 (sustained vowels) stays partial until a listening evaluation. The curve is linear, the release is part of the total duration, overlong segments are scaled proportionally, and invalid ADSR values raise `ConfigurationError`.*
 
 ### TC-ADSR-001 — Verify Attack Phase
 
@@ -2181,7 +2181,7 @@ Transitions occur in the expected order.
 
 ## 11.7 Breathiness
 
-*Scope (approved 2026-12-10): TC-BREATH-001 to TC-BREATH-004 verify the standalone processor (TDD 21.2) with signal measurements only. They do not establish that the result sounds natural: a listening evaluation is a separate manual step, and SRS-EXP-005 stays partial until the processor is integrated into the engine. An out-of-range amount or seed raises `ConfigurationError`.*
+*Scope (approved 2026-12-10): TC-BREATH-001 to TC-BREATH-004 verify the standalone processor (TDD 21.2) with signal measurements only. They do not establish that the result sounds natural: a listening evaluation is a separate manual step, and SRS-EXP-005 stays partial until a listening evaluation; the renderer applies the processor (TC-RENDER-001). An out-of-range amount or seed raises `ConfigurationError`.*
 
 ### TC-BREATH-001 — Verify Breathiness Disabled
 
@@ -2270,7 +2270,7 @@ Transitions occur in the expected order.
 
 ## 12.1 Audio Effects
 
-*Scope (approved 2026-12-10): TC-FX-001 to TC-FX-004 verify the standalone `ReverbEffect` and `EffectChain` (TDD 22.2) with signal measurements only. They do not establish that the reverb sounds natural: a listening evaluation is a separate manual step, and SRS-EXP-003 stays partial until the effects are integrated into the rendering pipeline. Invalid effect parameters raise `ConfigurationError` at construction.*
+*Scope (approved 2026-12-10): TC-FX-001 to TC-FX-004 verify the standalone `ReverbEffect` and `EffectChain` (TDD 22.2) with signal measurements only. They do not establish that the reverb sounds natural: a listening evaluation is a separate manual step, and SRS-EXP-003 stays partial until a listening evaluation; the renderer applies the reverb per track (TC-RENDER-001). Invalid effect parameters raise `ConfigurationError` at construction.*
 
 ### TC-FX-001 — Verify Reverb Processing
 
@@ -2345,7 +2345,7 @@ Transitions occur in the expected order.
 
 ## 12.2 Mixing
 
-*Scope (approved 2026-12-10): TC-MIX-001 to TC-MIX-007 verify the standalone `AudioMixer` (TDD 31.1) only, with signal measurements. A renderer, composition layer and WAV export are later integration work, so the requirements they cover stay partial. Invalid track parameters raise `ConfigurationError`; empty or invalid track lists and sample-rate mismatches raise `AudioError`.*
+*Scope (approved 2026-12-10): TC-MIX-001 to TC-MIX-007 verify the standalone `AudioMixer` (TDD 31.1) only, with signal measurements. The renderer uses the mixer as its master stage (TC-RENDER-003). These tests cover objective signal behavior such as gain and clipping; choir mixing and stereo-placement requirements remain partial pending listening acceptance. Invalid track parameters raise `ConfigurationError`; empty or invalid track lists and sample-rate mismatches raise `AudioError`.*
 
 ### TC-MIX-001 — Mix Two Sequential Notes
 
@@ -2490,6 +2490,8 @@ Transitions occur in the expected order.
 
 ## 13.1 Composition Parsing
 
+*Scope (approved 2026-12-11): TC-COMP-001 to TC-COMP-007 verify `CompositionParser` and `CompositionScheduler` (TDD 27.4). The parser rejects unknown and duplicate keys, non-finite numbers and oversized input; an empty `tracks` or `events` list parses, and the renderer rejects an empty composition (TC-RENDER-004). Voice existence, range and solfège mapping are checked at render time.*
+
 ### TC-COMP-001 — Parse Valid JSON Composition
 
 | Attribute | Value |
@@ -2571,7 +2573,7 @@ Transitions occur in the expected order.
 **Expected Results**
 
 - Valid duration is accepted.
-- Invalid durations are rejected according to the composition schema.
+- A duration that is zero, negative, non-finite or not a number raises `InvalidDurationError` with the field path.
 
 ### TC-COMP-005 — Validate Event Velocity
 
@@ -2597,7 +2599,7 @@ Transitions occur in the expected order.
 **Expected Results**
 
 - Normalized velocity values in the documented 0.0–1.0 range are accepted.
-- Invalid values are rejected or handled according to the approved input contract.
+- Values outside 0.0 to 1.0, non-finite values, strings and booleans are rejected with the field path (never clamped).
 - Velocity is applied consistently to synthesis amplitude or expression behavior.
 
 ### TC-COMP-006 — Validate Composition Tempo
@@ -2620,6 +2622,27 @@ Transitions occur in the expected order.
 - Valid tempo is accepted.
 - Invalid tempo values are rejected.
 - Beat-based timing calculations remain valid.
+
+### TC-COMP-007 — Parse, Schedule and Render the Baseline Composition
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Integration |
+| Component | CompositionParser, CompositionScheduler, OfflineRenderer |
+| Requirement(s) Covered | SRS-COMP-001, SRS-COMP-002, SRS-CORE-001 |
+
+**Steps**
+
+- Parse the baseline Ascending Solfège file (`tests/fixtures/ascending_solfege.json`).
+- Schedule the composition.
+- Render it with the shipped voices.
+
+**Expected Results**
+
+- The composition parses to eight events at one-second spacing.
+- The render completes with finite samples within full scale.
+- The output is at least eight seconds long.
 
 ## 13.2 Composition Scheduling
 
@@ -2872,11 +2895,125 @@ Transitions occur in the expected order.
 - An invalid bit depth is rejected before rendering.
 - A failed render or write leaves no new file and does not alter an existing file.
 
+## 13.4 Public API
+
+*Scope (approved 2026-12-11): TC-API-001 to TC-API-008 verify `svs.SolfegeVoiceSynthesizer` (TDD 34.1) as a facade over the parser, scheduler, renderer, registry and WAV adapter; output is compared with those components. Signal and WAV-determinism checks are not listening acceptance. The error guarantee covers ordinary Python inputs.*
+
+### TC-API-001 — Synthesize a Note
+
+| Attribute | Value |
+|---|---|
+| Priority | Critical |
+| Category | Integration |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-API-003 |
+
+**Expected Results**
+
+- A mono `AudioBuffer` at the configured sample rate is returned; pitch follows the note; velocity scales loudness; a reverb voice is longer by the decay time.
+- The range policy and seed apply, and the output equals the renderer's for the same one-event composition.
+- Invalid notes, durations, voices, velocities and seeds raise controlled errors.
+
+### TC-API-002 — List and Retrieve Voices
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Functional |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-API-002 |
+
+**Expected Results**
+
+- `list_voices` returns sorted ids; `get_voice` returns the registry's profile; an unknown or non-string id raises `VoiceNotFoundError`.
+
+### TC-API-003 — Validate Notes and Map Solfège
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Functional |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-FR-002, SRS-API-001 |
+
+**Expected Results**
+
+- `validate_note` returns the normalized note without a range check and raises `InvalidNoteError` otherwise; `map_solfege` returns the Fixed-Do syllable and raises `SolfegeMappingError` for accidentals.
+
+### TC-API-004 — Render a Composition
+
+| Attribute | Value |
+|---|---|
+| Priority | Critical |
+| Category | Integration |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-API-004 |
+
+**Expected Results**
+
+- The composition is scheduled and rendered, equal to the renderer's output; out-of-order events render as the ordered composition; channels, clipping and seed are passed through.
+- A non-composition, an empty composition and an unknown voice raise controlled errors.
+
+### TC-API-005 — Render a Composition File
+
+| Attribute | Value |
+|---|---|
+| Priority | Critical |
+| Category | Integration |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-API-004, SRS-COMP-001 |
+
+**Expected Results**
+
+- The baseline file renders, equal to parse then render; string and `Path` inputs agree; beat input matches the same piece in seconds.
+- A missing file, malformed JSON, an unknown voice or an invalid field raises a controlled error that names the problem.
+
+### TC-API-006 — Export WAV
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Integration |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-AUDIO-002, SRS-API-004 |
+
+**Expected Results**
+
+- A readable PCM file of the requested bit depth and channel count is written with deterministic bytes.
+- An invalid bit depth, buffer or path, or a buffer above full scale, raises a controlled error and writes nothing.
+
+### TC-API-007 — API Error Reporting
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Negative |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-API-005, SRS-ERR-001, SRS-ERR-003 |
+
+**Expected Results**
+
+- Every public method and option rejects wrong types and out-of-range values with an `SVSError` subclass (never a native exception) and a message that identifies the problem; the instance stays usable.
+
+### TC-API-008 — Public Surface and Construction
+
+| Attribute | Value |
+|---|---|
+| Priority | Critical |
+| Category | Functional |
+| Component | SolfegeVoiceSynthesizer, svs package |
+| Requirement(s) Covered | SRS-API-001, SRS-API-002, SRS-API-005 |
+
+**Expected Results**
+
+- `svs.__all__` is exactly the documented names; DSP classes are not exported.
+- The default voices are the shipped ones; outside a checkout a voices directory is required; invalid directories, sample rates and decay times raise controlled errors; voices are read once.
+
 # 14. WAV Export and CLI Test Case Suite
 
 ## 14.1 WAV Export
 
-*Scope (approved 2026-12-10): TC-WAV-001 to TC-WAV-007 verify the standalone `WavOutputAdapter` (TDD 32.3) only, with files read back by an independent reader. A renderer, CLI and `export_wav()` API are later integration work, so the requirements they complete stay partial. A bad bit depth raises `ConfigurationError`; invalid buffers, paths, out-of-range samples and file-system failures raise `AudioError`.*
+*Scope (approved 2026-12-10): TC-WAV-001 to TC-WAV-007 verify the standalone `WavOutputAdapter` (TDD 32.3) only, with files read back by an independent reader. Renderer and API integration is verified separately by TC-RENDER-007 (`render_to_wav`) and TC-API-006 (`export_wav()`); only the CLI integration is pending, so the requirements it completes stay partial. A bad bit depth raises `ConfigurationError`; invalid buffers, paths, out-of-range samples and file-system failures raise `AudioError`.*
 
 ### TC-WAV-001 — Export Valid WAV File
 
@@ -3020,6 +3157,8 @@ Transitions occur in the expected order.
 
 ## 14.2 Command-Line Interface
 
+*Scope (approved 2026-12-11): TC-CLI-001 to TC-CLI-007 verify `python -m svs` (TDD 35.2), in which `svs ...` is shorthand. The CLI forwards options to the API; `validate` checks the schema, voice ids and Fixed-Do mappability but does not guarantee a render (ranges and timeline limits apply at render time). A positional composition path is not supported. Packaging and a console script are not covered.*
+
 ### TC-CLI-001 — Verify Single-Note Synthesis Command
 
 | Attribute | Value |
@@ -3116,6 +3255,444 @@ svs voices
 - CLI reports the missing or invalid argument.
 - Usage information is displayed where appropriate.
 - The process exits with an appropriate non-success status.
+
+### TC-CLI-006 — Verify Exit Codes, Streams and File Safety
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Negative |
+| Component | CLI |
+| Requirement(s) Covered | SRS-CLI-001, SRS-ERR-001, SRS-ERR-004, SRS-API-005 |
+
+**Steps**
+
+- Run commands with valid input, API errors, usage errors and an injected unexpected error.
+- Fail a render before the write and fail the write itself, with and without an existing output file.
+- Pass malformed numbers and well-formed out-of-range values.
+
+**Expected Results**
+
+- Exit code 0 on success, 1 for an `SVSError` (one `error:` line on stderr), 2 for usage errors, 3 for an unexpected error (no traceback); results go to stdout and problems to stderr.
+- Malformed numeric syntax is a usage error; an out-of-range value is exit 1.
+- A failed command writes nothing to stdout, creates no file and leaves an existing output file unchanged; `KeyboardInterrupt` is not swallowed.
+
+### TC-CLI-007 — Verify Running as a Module
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | End-to-End |
+| Component | CLI |
+| Requirement(s) Covered | SRS-CLI-001 |
+
+**Command**
+
+python -m svs voices
+
+**Expected Results**
+
+- `python -m svs` runs the commands in a separate process, writes the files and returns the exit codes above.
+- `python -m svs` needs no installation; the installed `svs` command is tested in 14.3 (TC-PKG-006).
+
+## 14.3 Packaging
+
+*Scope (approved 2026-12-11): TC-PKG-001 to TC-PKG-007 verify the installable package (TDD 43, TSD 50): metadata, the setuptools build, the `svs` console script, the shipped voice profiles and an offline wheel build and install into a bare directory, using `tests/unit/test_packaging.py`. The wheel cases need `setuptools` 77 or later and skip with a reason otherwise; CI installs the pinned version. They do not publish anything or run on macOS (the editable install is covered in 14.5); the CI package build (sdist and wheel) is covered in 14.4.*
+
+### TC-PKG-001 — Project Metadata
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Packaging |
+| Component | pyproject.toml |
+| Requirement(s) Covered | SRS-MAINT-004, SRS-PORT-001 |
+
+**Steps**
+
+- Read `pyproject.toml`.
+- Compare the version with `svs.__version__`.
+
+**Expected Results**
+
+- Name `solfege-voice-synthesizer`, `requires-python >=3.10`, Apache-2.0 with the LICENSE file and a README.
+- NumPy (`numpy>=2.2`) is the only runtime dependency; development tools are not dependencies or extras.
+- The version is a valid number equal to `svs.__version__`, which is not in `svs.__all__`; tool configuration is preserved.
+
+### TC-PKG-002 — Build System
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Packaging |
+| Component | pyproject.toml |
+| Requirement(s) Covered | SRS-CLI-001, SRS-API-004 |
+
+**Steps**
+
+- Read the build-system and setuptools tables.
+
+**Expected Results**
+
+- The backend is `setuptools.build_meta` requiring `setuptools>=77`.
+- `config/voices` is mapped to the package `svs.voices.profiles` and its `*.json` files are package data.
+
+### TC-PKG-003 — Console Script
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Packaging |
+| Component | svs.cli |
+| Requirement(s) Covered | SRS-CLI-001 |
+
+**Steps**
+
+- Read `[project.scripts]` and resolve its target.
+
+**Expected Results**
+
+- The only script is `svs = svs.cli:main`; the target is `svs.cli.main`, which returns an exit code.
+
+### TC-PKG-004 — Version and Typing Marker
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Packaging |
+| Component | svs |
+| Requirement(s) Covered | SRS-MAINT-004 |
+
+**Steps**
+
+- Run `--version` in process; check for `src/svs/py.typed`.
+
+**Expected Results**
+
+- `--version` prints `svs <version>` and returns 0; the empty `py.typed` marker exists.
+
+### TC-PKG-005 — Wheel Contents and Metadata
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Packaging |
+| Component | wheel |
+| Requirement(s) Covered | SRS-CLI-001, SRS-API-004, SRS-MAINT-004 |
+
+**Steps**
+
+- Build a wheel offline from a temporary copy of the sources.
+- Inspect the archive.
+
+**Expected Results**
+
+- The wheel is `solfege_voice_synthesizer-<version>-py3-none-any.whl` with every source module, `py.typed` and the four voice profiles byte for byte.
+- Only `svs` and the `.dist-info` directory are present (no tests, docs or top-level `config`).
+- The metadata records name, version, `Requires-Python`, the single NumPy requirement, the license and the LICENSE file; entry points list only `svs = svs.cli:main`.
+
+### TC-PKG-006 — Installed Copy
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Installation |
+| Component | wheel, svs CLI |
+| Requirement(s) Covered | SRS-CLI-001, SRS-API-004, SRS-PORT-001 |
+
+**Steps**
+
+- Install the wheel into a bare directory (`pip install --target`), with no checkout on the import path.
+- Import `svs`, list the default voices, and run `python -m svs` and the installed `svs` launcher.
+
+**Expected Results**
+
+- `svs` imports from the install location with the expected version; the default voices directory is the packaged `svs/voices/profiles` and lists the four voices.
+- `python -m svs --version`, `voices` and `sing` work (the WAV starts with `RIFF`); the launcher runs `--version` and `voices`, and a usage error exits 2.
+
+### TC-PKG-007 — Checkout Behavior Unchanged
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Packaging |
+| Component | svs.api |
+| Requirement(s) Covered | SRS-API-004 |
+
+**Steps**
+
+- Create the API object in a source checkout.
+
+**Expected Results**
+
+- The default voices directory is still `config/voices` and lists the four voices.
+
+## 14.4 CI Package Build
+
+*Scope (approved 2026-12-12): TC-CI-001 to TC-CI-009 verify that `.github/workflows/ci.yml` builds, installs and smoke-tests the package after the tests (TDD 44, TSD 51), using `tests/unit/test_ci_package_build.py`. They read the workflow file and run the same build command offline; they do not execute GitHub Actions. A green hosted run and the uploaded artifact are still needed before the CI package build counts as verified, and sdist installation, macOS and publishing are out of scope. Cases 008 and 009 need `build`, `pyyaml` and `setuptools` 77 or later (pinned in `requirements-dev.txt`); 009 skips with a reason when they are missing.*
+
+### TC-CI-001 — Existing Pipeline Preserved
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-MAINT-003 |
+
+**Steps**
+
+- Read the workflow.
+
+**Expected Results**
+
+- Triggers, the Ubuntu runner, the Python 3.10 and 3.14 matrix, read-only permissions, the 15-minute timeout and the four quality commands are unchanged.
+
+### TC-CI-002 — Step Order
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-CLI-001, SRS-MAINT-004 |
+
+**Steps**
+
+- List the steps.
+
+**Expected Results**
+
+- Build, smoke test and upload follow `Tests` in that order; none continues on error or is conditional except the upload.
+
+### TC-CI-003 — Build Step
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-MAINT-004 |
+
+**Steps**
+
+- Read the build step.
+
+**Expected Results**
+
+- It runs `.venv/bin/python -m build --no-isolation --outdir dist` with the pinned tools.
+
+### TC-CI-004 — Smoke Test
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-CLI-001, SRS-PORT-001 |
+
+**Steps**
+
+- Read the smoke-test step.
+
+**Expected Results**
+
+- A fresh environment outside the checkout installs `dist/*.whl` with its dependencies (no editable install, no requirements file, no `PYTHONPATH`).
+- From a directory outside the repository it runs `svs --version`, `svs voices` (all four voices) and `svs sing`, and checks the WAV starts with `RIFF`.
+
+### TC-CI-005 — Artifact Upload
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-MAINT-004 |
+
+**Steps**
+
+- Read the upload step.
+
+**Expected Results**
+
+- `dist/` is uploaded once, from the Python 3.14 leg, as artifact `dist` for 7 days, and the step fails if no files are found.
+
+### TC-CI-006 — Pinned Actions
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-MAINT-004 |
+
+**Steps**
+
+- Read every `uses:` line.
+
+**Expected Results**
+
+- Each action is pinned to a full 40-character commit SHA with a version comment.
+
+### TC-CI-007 — Nothing Published
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | ci.yml |
+| Requirement(s) Covered | SRS-SEC-001 |
+
+**Steps**
+
+- Search the workflow text.
+
+**Expected Results**
+
+- No PyPI, twine, release, `id-token`, secret, `contents: write` or `pull_request_target` appears.
+
+### TC-CI-008 — Pinned Build Tools
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | requirements-dev.txt |
+| Requirement(s) Covered | SRS-MAINT-004 |
+
+**Steps**
+
+- Read the development requirements.
+
+**Expected Results**
+
+- `build==1.6.1`, `setuptools==84.2.1` and `pyyaml==6.0.3` are pinned exactly.
+
+### TC-CI-009 — The Build Works
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI |
+| Component | build, wheel, sdist |
+| Requirement(s) Covered | SRS-CLI-001, SRS-MAINT-004 |
+
+**Steps**
+
+- Run the workflow's build command offline in a temporary copy of the sources.
+
+**Expected Results**
+
+- Exactly one sdist and one wheel are produced.
+- The sdist holds every source module, the voice profiles, LICENSE, README, `pyproject.toml` and `py.typed`; the wheel built from it ships the voices and the `svs` entry point.
+
+## 14.5 Editable Install
+
+*Scope (approved 2026-12-12): TC-EDIT-001 to TC-EDIT-006 verify `pip install -e` of a temporary copy of the checkout (TDD 43.1), using `tests/unit/test_editable_install.py`. TC-EDIT-001 to 005 share one fresh virtual environment; TC-EDIT-006 uses a second for uninstall. Each environment sees only copies of the NumPy and setuptools files (no network, and no host `svs`: it must fail `import svs` before the install). The tests need pip 21.3 or later (PEP 660) and `setuptools` 77 or later, and skip with a reason otherwise. Only setuptools' default (non-strict) editable mode on the host platform is tested; strict mode, sdist installation and macOS are out of scope.*
+
+### TC-EDIT-001 — Editable Metadata
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Installation |
+| Component | pip, pyproject.toml |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004 |
+
+**Steps**
+
+- Run `pip install --no-deps --no-build-isolation -e` on the copy.
+- Run `pip show -f`.
+
+**Expected Results**
+
+- The install succeeds; pip reports the project version and the copy as the editable project location.
+- The copy gains no `build` directory and no packaged voices directory.
+
+### TC-EDIT-002 — Import Location
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Installation |
+| Component | svs |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004 |
+
+**Steps**
+
+- Import `svs` from a directory outside the checkout.
+
+**Expected Results**
+
+- `svs` is imported from the copy's `src` and reports the project version.
+
+### TC-EDIT-003 — Default Voices
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Installation |
+| Component | svs.api |
+| Requirement(s) Covered | SRS-API-004 |
+
+**Steps**
+
+- Read `DEFAULT_VOICES_DIRECTORY` and list the voices.
+
+**Expected Results**
+
+- The default directory is the copy's `config/voices` and lists the four voices.
+
+### TC-EDIT-004 — Commands
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Installation |
+| Component | svs CLI |
+| Requirement(s) Covered | SRS-CLI-001 |
+
+**Steps**
+
+- Run `svs --version`, `python -m svs --version`, `svs voices` and `svs sing` from outside the checkout.
+
+**Expected Results**
+
+- Both entry paths print `svs <version>`; the voices are listed; `sing` writes a WAV that starts with `RIFF`.
+
+### TC-EDIT-005 — Edits Are Live
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Installation |
+| Component | svs |
+| Requirement(s) Covered | SRS-API-004, SRS-MAINT-004 |
+
+**Steps**
+
+- Change `__version__`, add a module under `svs`, and add a voice profile in `config/voices`, each without reinstalling; restore afterwards.
+
+**Expected Results**
+
+- The new version, the new module and the new voice are seen by the next process; the originals are seen again after restoring.
+
+### TC-EDIT-006 — Uninstall
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Installation |
+| Component | pip |
+| Requirement(s) Covered | SRS-PORT-001 |
+
+**Steps**
+
+- Uninstall the distribution from a second environment.
+
+**Expected Results**
+
+- `import svs` fails, the `svs` launcher is removed and the sources are left in place.
 
 # 15. Configuration, Error Handling, and Logging
 
@@ -3936,11 +4513,15 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Breathiness | TC-BREATH-001 to TC-BREATH-004 | Noise blending and determinism |
 | Effects | TC-FX-001 to TC-FX-004 | Reverb and processing order |
 | Mixing | TC-MIX-001 to TC-MIX-007 | Timing, polyphony, clipping |
-| Composition | TC-COMP-001 to TC-COMP-006 | Parsing and validation |
+| Composition | TC-COMP-001 to TC-COMP-007 | Parsing, validation and baseline integration |
 | Scheduling | TC-SCHED-001 to TC-SCHED-005 | Timing and overlap |
 | Offline Rendering | TC-RENDER-001 to TC-RENDER-007 | Single and multi-track rendering, WAV rendering |
+| Public API | TC-API-001 to TC-API-008 | Facade, errors and exports |
 | WAV Export | TC-WAV-001 to TC-WAV-007 | File validity and metadata |
-| CLI | TC-CLI-001 to TC-CLI-005 | Command execution |
+| CLI | TC-CLI-001 to TC-CLI-007 | Command execution, exit codes, module entry |
+| Packaging | TC-PKG-001 to TC-PKG-007 | Metadata, wheel, installed copy, console script |
+| CI Package Build | TC-CI-001 to TC-CI-009 | Workflow steps, build, smoke test, pins |
+| Editable Install | TC-EDIT-001 to TC-EDIT-006 | Developer install, live edits, uninstall |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
 | Error Handling | TC-ERR-001 to TC-ERR-007 | Exception behavior and recovery |
 | Logging | TC-LOG-001 to TC-LOG-003 | Diagnostic output |
@@ -4489,11 +5070,12 @@ The following inventory provides a compact reference for the test cases defined 
 | Breathiness | TC-BREATH-001–004 | Noise blending |
 | Effects | TC-FX-001–004 | Audio effects |
 | Mixing | TC-MIX-001–007 | Mixing and polyphony |
-| Composition | TC-COMP-001–006 | Composition parsing |
+| Composition | TC-COMP-001–007 | Composition parsing |
 | Scheduling | TC-SCHED-001–005 | Event timing |
 | Rendering | TC-RENDER-001–007 | Offline rendering |
+| Public API | TC-API-001–008 | Python API |
 | WAV | TC-WAV-001–007 | Audio file export |
-| CLI | TC-CLI-001–005 | Command-line workflows |
+| CLI | TC-CLI-001–007 | Command-line workflows |
 | Configuration | TC-CONFIG-001–005 | Configuration handling |
 | Exceptions | TC-ERR-001–007 | Error handling |
 | Logging | TC-LOG-001–003 | Diagnostic logging |

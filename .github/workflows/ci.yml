@@ -50,3 +50,31 @@ jobs:
 
       - name: Tests
         run: .venv/bin/python -m pytest tests
+
+      - name: Build sdist and wheel
+        run: .venv/bin/python -m build --no-isolation --outdir dist
+
+      # Installs the wheel into a fresh environment outside the checkout (dependencies are
+      # resolved normally) and runs the installed command, so the package is tested as users get it.
+      - name: Smoke test the built wheel
+        run: |
+          python -m venv "$RUNNER_TEMP/smoke"
+          "$RUNNER_TEMP/smoke/bin/python" -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          version="$(smoke/bin/svs --version)"
+          echo "$version" | grep -q '^svs [0-9]'
+          voices="$(smoke/bin/svs voices)"
+          for voice in alto bass soprano tenor; do
+            echo "$voices" | grep -qx "$voice"
+          done
+          smoke/bin/svs sing --note C4 --duration 0.5 --voice alto --output do.wav
+          test "$(head -c 4 do.wav)" = "RIFF"
+
+      - name: Upload distribution
+        if: matrix.python-version == '3.14'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error

@@ -1193,7 +1193,7 @@ class VocalSynthesisEngine(ABC):
 - Synthesis: the pitch is `musical_event.note.frequency` and the duration is `musical_event.duration_seconds`. The output is `HarmonicGenerator` (section 17.3) at that frequency with `voice_profile.harmonic_profile`, as a mono `AudioBuffer`, multiplied by the event velocity as a linear gain (velocity 0 gives silence). Gain shaping (section 48.2) is deferred.
 - Range validation is the caller's job (`SynthesisService`, section 47.1, via `VoiceRangeValidator`); the engine synthesizes any note the sample rate can represent. An unknown voice is a `VoiceRegistry` lookup error (`VoiceNotFoundError`), not an engine error.
 - Errors: an event that is not a `SingingEvent`, a profile that is not a `VoiceProfile`, or `event.voice_id` differing from `voice_profile.voice_id` raises `SynthesisError`. An invalid sample rate or a note at or above Nyquist raises `AudioError`. A duration above 600 seconds raises `InvalidDurationError`, enforced through `HarmonicGenerator`. `SynthesisError` is added to `svs.domain.errors` (Canonical Definitions section 3).
-- Scope (interim): this milestone generates the harmonic source only. Formant processing, the ADSR envelope, vibrato, breathiness and reverb (sections 16.2, 18 to 22) arrive in Phase 4 and 5. Until then there is no release tail, and the phonetic event is not used for synthesis. SRS-SYN-003 and SRS-SYN-004 are only partly covered and are not claimed as covered until the formant and envelope integration tests exist.
+- Scope (interim): this milestone generates the harmonic source only. Formant processing, the ADSR envelope, vibrato, breathiness and reverb (sections 16.2, 18 to 22) arrive in Phase 4 and 5. Until then there is no release tail, and the phonetic event is not used for synthesis. This describes the engine on its own: the offline renderer (27.3) now applies formants, the envelope, breathiness and reverb around it. SRS-SYN-003 and SRS-SYN-004 stay partial until the listening evaluations.
 
 ## 16.2 Initial Engine
 
@@ -1450,7 +1450,7 @@ If ADSR segments exceed total duration, the generator shall proportionally adjus
 
 ## 19.4 EnvelopeGenerator Contract (Approved 2026-12-09)
 
-*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated). This is the standalone control curve; applying it to audio and integrating it into the synthesis engine are later steps.*
+*Status: Approved by the Product Owner, 2026-12-09 (Grace review incorporated). This is the control curve; the offline renderer applies it to each event (27.3).*
 
 - Module and API: `svs.dsp.envelope.EnvelopeGenerator()` with `generate(duration_seconds, sample_rate, attack_seconds, decay_seconds, sustain_level, release_seconds)` (section 19.1). It is stateless and deterministic (SRS-SYN-005).
 - Output: a read-only 1-D `float64` NumPy array of gains, every value in [0.0, 1.0] (a control curve, not an `AudioBuffer`), with `floor(duration_seconds * sample_rate + 0.5)` values (round half up). At least 2 frames are required.
@@ -1562,7 +1562,7 @@ Validation:
 
 ## 21.2 BreathinessProcessor Contract (Approved 2026-12-10)
 
-*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the standalone processor; it is not yet applied inside the synthesis engine, and the voice profile's `breathiness` is the value a caller passes as `amount`.*
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the processor; the offline renderer (27.3) applies it per event with the voice profile's `breathiness` as `amount`.*
 
 - Module and API: `svs.dsp.breathiness.BreathinessProcessor()` with `process(samples, amount, sample_rate, seed=0)`, which returns a read-only mono `AudioBuffer` with exactly as many frames as the input. The `seed` keyword extends the section 21.1 signature. The processor is stateless, does not modify its input, and has no enable flag: an `amount` of 0 means disabled.
 - Blend: `output = (1 - amount) * samples + amount * noise`, where `noise` is unit noise scaled so that `max|noise| = max|samples|` (the input's own peak). The output peak therefore never exceeds the input peak. `amount = 0` returns the samples exactly; `amount = 1` replaces the signal with noise; a silent input gives silence.
@@ -1632,7 +1632,7 @@ CompressorEffect
 
 ## 22.2 Reverb and EffectChain Contract (Approved 2026-12-10)
 
-*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). These are standalone effects; they are not yet applied inside the synthesis engine, and a voice profile's `reverb_amount` is the value a caller passes as `amount`.*
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). These are the effects; the offline renderer (27.3) applies `ReverbEffect` per track with the voice profile's `reverb_amount` as `amount`.*
 
 - Modules and API: `svs.dsp.effects` holds the abstract `AudioEffect` (`process(samples, sample_rate)`, section 22.1) and `EffectChain(effects)`; `svs.dsp.reverb` holds `ReverbEffect(amount, decay_seconds=1.5, seed=0)`. Parameters are set in the constructor, are read-only, and processing keeps no state. `process` returns a read-only mono `AudioBuffer` with exactly as many frames as the input, so the reverb tail is cut at the end of the input; a caller who wants the tail pads the input with silence.
 - Validation: `amount` must be a finite number in [0, 1], `decay_seconds` (the RT60) a finite number in [0.1, 10.0], and `seed` an integer in [0, 2^32); a boolean is rejected for each, nothing is clamped, and a violation raises `ConfigurationError` at construction. In `process`, an invalid `sample_rate` (outside 1 to 192,000) raises `AudioError`, then samples that are not a non-empty 1-D array-like of finite numbers, or more than 2^25 frames, raise `AudioError`. The frame count is checked before any conversion or copy for NumPy arrays (views) and for any input with a length; an array-like with no length is converted first. Samples are validated even when `amount` is 0.
@@ -1918,7 +1918,22 @@ Modules: `svs/composition/models.py` and `svs/composition/renderer.py` (`Offline
 - **Timeline limit.** Before any synthesis, each track's end frame (latest start plus duration, plus the reverb tail) is checked against the shared 2^25-frame limit (`AudioError`).
 - **Seeds.** Each event's noise seed derives from `seed`, the track id and the event index; the reverb seed from `seed` and the track id. Rendering is deterministic, and track order does not change any track's audio.
 - **Errors.** Errors keep their type and the message is prefixed with the track id (and the event index). A non-`Composition` raises `SynthesisError`. `render_to_wav` renders completely, then writes with `WavOutputAdapter`; nothing is written on failure.
-- **Not rendered yet.** Vibrato (no frequency-curve oscillator), JSON parsing and beat-to-second scheduling.
+- **Not rendered yet.** Vibrato (no frequency-curve oscillator). JSON parsing and beat-to-second scheduling are separate components (27.4).
+
+## 27.4 Composition Parser and Scheduler (approved 2026-12-11)
+
+Modules: `svs/composition/parser.py` (`CompositionParser`: `parse(text)`, `parse_data(data)`, `parse_file(path)`) and `svs/composition/scheduler.py` (`CompositionScheduler`: `beats_to_seconds(beats, tempo_bpm)`, `schedule(composition)`).
+
+- **Schema (version 1).** Root: `title` (string), `tempo_bpm` (number above 0) and `tracks` (list) are required; `mapping_mode` and `time_unit` are optional. Track: `track_id`, `voice` (stored as `Track.voice_id`) and `events`, all required. Event: `note` (a string such as "C4"), `start`, `duration` and `velocity`, all required; velocity has no default. Empty `tracks` and `events` lists parse; the renderer rejects an empty composition.
+- **Strict input (SRS-SEC-003).** Unknown keys, duplicate keys, the JSON literals NaN, Infinity and -Infinity, booleans or strings where a number is required, and a root that is not an object are rejected. Nothing in the file is evaluated.
+- **Errors.** `ValidationError` or a subclass: `InvalidNoteError` for a note, `InvalidDurationError` for a duration that is not a finite number above 0 (SRS-ERR-002). Malformed JSON reports the line and column; every other message starts with the field path (for example `tracks[0].events[2].duration`). The first problem is reported and no partial composition is returned.
+- **Units.** The default time unit is seconds. `time_unit: "beats"` converts `start` and `duration` with `beats_to_seconds` (`beats * 60 / tempo_bpm`) at the composition tempo. Measures and ticks are not supported. The parser keeps file order.
+- **Mapping mode (SRS-COMP-005).** Optional; the default and only accepted value is `fixed_do`. `movable_do` and `chromatic` are rejected as not yet supported; the mode is not stored on `Composition`.
+- **Not checked by the parser.** Voice existence, voice range, solfège syllables (so `C#4` parses) and the 600 s event and 2^25-frame limits; the renderer checks these. Notes are strings; MIDI numbers are not accepted in files.
+- **Limits.** `MAX_COMPOSITION_BYTES` (10 MiB, checked before a file is read), `MAX_TRACKS` (64), `MAX_EVENTS` (100000 in total) and JSON nesting depth; a missing file, a directory, bad UTF-8 or an unreadable file also raise `ValidationError`.
+- **Scheduler.** `schedule` returns a new `Composition` with each track's events in stable start-time order; simultaneous and overlapping events are kept, and no time is changed. Non-`Composition` input raises `SynthesisError`; invalid beats or tempo (including an overflowing result) raise `ValidationError`.
+- **Seeds.** The renderer derives noise seeds from the event index, so scheduling an out-of-order composition changes which event gets which noise. This is accepted; output stays deterministic for a given composition and seed.
+- **Not implemented.** A render-from-file API function, the CLI, measures and ticks, and movable or chromatic mapping.
 
 # 28. JSON Composition Format
 
@@ -2137,7 +2152,7 @@ The MVP should select one deterministic strategy and expose the behavior through
 
 ## 31.1 AudioMixer Contract (Approved 2026-12-10)
 
-*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the standalone mixer; it is not yet used by a renderer or composition layer, and there is no master gain, soft limiter or humanization yet.*
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the mixer; the offline renderer (27.3) uses it as its master stage. There is no master gain, soft limiter or humanization yet.*
 
 - Module and API: `svs.audio.mixer` holds `MixerTrack(buffer, start_seconds=0.0, gain=1.0, pan=0.0)`, `AudioMixer` with `mix(tracks, channels=1, clipping="normalize") -> AudioBuffer` and `mix_detailed(...) -> MixResult`, and the frozen `MixResult(buffer, peak_before_protection, clipped, gain_applied, clipped_samples)`. `tracks` is a list or tuple of `MixerTrack`; a bare `AudioBuffer` is accepted as `MixerTrack(buffer)`. This extends the section 26.1 signature, which has no place for start time, gain or pan. The mixer is stateless and deterministic and does not modify its inputs.
 - `MixerTrack` is immutable and validated at construction: `buffer` must be an `AudioBuffer` (`AudioError`); `start_seconds` a finite number >= 0, `gain` a finite number from 0 to 16, and `pan` a finite number from -1 (left) to 1 (right), none a boolean (`ConfigurationError`, never clamped).
@@ -2203,7 +2218,7 @@ The output implementation shall validate:
 
 ## 32.3 WavOutputAdapter Contract (Approved 2026-12-10)
 
-*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the standalone file writer; no renderer, CLI or `export_wav()` API calls it yet. The name `WavOutputAdapter` (section 32.1) is the one used throughout; "WAV Exporter", "WAVExporter" and "WavFileOutputAdapter" in other documents mean the same component.*
+*Status: Approved by the Product Owner, 2026-12-10 (Grace review incorporated). This is the file writer; `render_to_wav` (27.3), `export_wav()` (34.1) and the CLI (35.2) use it. The name `WavOutputAdapter` (section 32.1) is the one used throughout; "WAV Exporter", "WAVExporter" and "WavFileOutputAdapter" in other documents mean the same component.*
 
 - Module and API: `svs.audio.wav.WavOutputAdapter(bit_depth=16)` with `write(buffer, path) -> None`. The adapter is stateless. `bit_depth` is 16 (default) or 24 and is read-only; anything else (including a boolean) raises `ConfigurationError`.
 - Format: a plain PCM WAV file (format tag 1), little-endian, containing only the `fmt ` and `data` chunks, so the file is exactly 44 bytes plus the sample data. The sample rate and channel count (mono or stereo, interleaved left then right) come from the buffer. The file is written with the standard-library `wave` module.
@@ -2299,6 +2314,19 @@ validate_note()
 
 Low-level DSP classes should not normally be required by API consumers.
 
+## 34.1 Implemented Facade (approved 2026-12-11)
+
+Module `svs/api.py`; `svs` exports `SolfegeVoiceSynthesizer` and the types and exceptions API users need.
+
+- **One facade.** `SolfegeVoiceSynthesizer(voices_directory=None, sample_rate=44100, reverb_decay_seconds=1.5)` is a thin layer over the registry, `NoteParser`, `FixedDoMapper`, `CompositionParser`, `CompositionScheduler`, `OfflineRenderer` and `WavOutputAdapter`. Methods: `list_voices()`, `get_voice(voice_id)`, `validate_note(note)`, `map_solfege(note)`, `synthesize_note(note, duration, voice, velocity=0.8, seed=0)`, `render_composition(composition, channels=1, clipping="normalize", seed=0)`, `render_file(path, channels=1, clipping="normalize", seed=0)` and `export_wav(audio, path, bit_depth=16)`.
+- **Names.** SRS-API-001 names map to these: `load_voice` is `get_voice` and `render_sequence` is `render_composition`; no duplicate methods exist. `map_solfege` (SRS and SAD) is included.
+- **Voices.** `voices_directory` is a string or `Path`; the registry is read once at construction. `svs.api.DEFAULT_VOICES_DIRECTORY` is the packaged `svs/voices/profiles` directory when it exists (an installed wheel), else the checkout's `config/voices`; if neither exists a `ConfigurationError` asks for a directory (see 43). `list_voices` returns the sorted ids as a tuple.
+- **Notes.** `validate_note` parses a note name (no voice range check); `map_solfege` returns the Fixed-Do result (`SolfegeMappingError` for accidentals).
+- **Rendering.** `synthesize_note` renders one event (start 0) through the full renderer chain, so formants, ADSR, breathiness, range policy and reverb apply and a reverb voice returns a buffer longer than the note by the decay time. `render_composition` schedules (stable start-time order) and renders; `render_file` parses a JSON file first. There is no combined render-to-file method; the CLI composes `render_file` and `export_wav`.
+- **Errors (SRS-API-005).** Every invalid argument to a public method raises an `SVSError` subclass (never `TypeError`, `ValueError`, `OverflowError` or an OS error) for ordinary Python inputs, and nothing is written on failure. Objects whose conversion hooks raise are outside the guarantee.
+- **Exports.** `svs.__all__` is exactly: `SolfegeVoiceSynthesizer`, `AudioBuffer`, `Composition`, `Track`, `MusicalEvent`, `MusicalNote`, `VoiceProfile` and the exceptions `SVSError`, `ValidationError`, `InvalidNoteError`, `InvalidDurationError`, `ConfigurationError`, `SolfegeMappingError`, `PhoneticResolutionError`, `VoiceNotFoundError`, `VoiceRangeError`, `AudioError` and `SynthesisError`. Additions are compatible changes; removals or renames need Product Owner approval. DSP and synthesis classes are not exported.
+- **Not implemented.** Nothing from this section; the packaged voice location is in 43.
+
 # 35. Command-Line Interface Design
 
 Suggested commands:
@@ -2355,6 +2383,19 @@ Application Service
 SVS Pipeline
 
 The CLI shall not directly invoke low-level synthesis algorithms.
+
+## 35.2 Implemented CLI (approved 2026-12-11)
+
+Modules `svs/cli.py` (`main(argv=None) -> int`) and `svs/__main__.py` (`python -m svs`). In this document, SRS, TSD, QA and README, `svs ...` is shorthand for `python -m svs ...`: the installed console script `svs` (43) runs the same `main`, and `--version` prints `svs <version>`.
+
+- **Commands.** `sing --note N --duration S --voice V --output FILE [--velocity 0.8] [--seed 0] [--sample-rate 44100] [--bit-depth 16] [--voices-directory DIR]`; `render --input FILE --output FILE [--channels 1] [--clipping normalize] [--seed 0] [--sample-rate 44100] [--bit-depth 16] [--voices-directory DIR]`; `validate --input FILE [--voices-directory DIR]`; `voices [--voices-directory DIR]`. Options are named; the SRS-CLI-003 positional composition example is conceptual. Abbreviations (`--out`) are rejected.
+- **Thin layer.** Every command is `SolfegeVoiceSynthesizer` (and `CompositionParser` for `validate`); options are forwarded to the API and no domain validation is repeated.
+- **Exit codes.** 0 success; 1 an `SVSError` (`error: <message>`, one line, on stderr); 2 a usage error (missing, unknown or malformed argument, or no command; usage on stderr); 3 an unexpected internal error (`internal error: <Type>: <message>`). `--help` prints to stdout and returns 0. `main` never raises `SystemExit`. Results go to stdout, problems to stderr, and a failed command writes nothing to stdout.
+- **Syntax versus values.** Malformed numeric syntax (for example `--velocity loud`) is a usage error (2); a well-formed but out-of-range value (a sample rate of 0, a velocity of 1.5, channels of 3, a negative seed) is an API error (1). The no-traceback guarantee covers ordinary exceptions; `KeyboardInterrupt` and other process-level interrupts are not caught.
+- **Output.** `sing` prints `Wrote <path> (<note> = <syllable>, <voice>, <seconds> s)`; `render` prints `Wrote <path> (<seconds> s, <n> channel(s))`; `validate` prints `Valid: <title> (<n> tracks, <m> events)`; `voices` prints one sorted voice id per line.
+- **`validate`.** Parses strictly, checks that every track's voice exists and every note has a Fixed-Do syllable, and never synthesizes or writes files. It does not guarantee that a composition will render: voice ranges and timeline limits are applied at render time.
+- **Files.** The output must end in `.wav`, is written only after a complete render, replaces an existing file atomically, and a failed command (including a write failure) leaves an existing file unchanged and creates nothing.
+- **Not implemented.** Nothing from this section; packaging is in 43.
 
 # 36. Configuration Design
 
@@ -2811,6 +2852,18 @@ WAV
 
 The project shall use a Python package layout.
 
+## 43.1 Implemented packaging (approved 2026-12-11)
+
+- **Backend and layout.** `setuptools>=77` (`setuptools.build_meta`) with the `src/` layout. The distribution is `solfege-voice-synthesizer` and the import name is `svs`. Packages are listed explicitly in `[tool.setuptools]`, so a new subpackage under `src/svs` must be added there; the wheel tests fail if one is missing.
+- **Metadata.** Version `0.1.0`, `requires-python >=3.10`, Apache-2.0 with the LICENSE file, and one runtime dependency, `numpy>=2.2`. Development tools stay in `requirements-dev.txt` (including pinned `setuptools` and, below Python 3.11, `tomli`); there is no `dev` extra.
+- **Version.** One number in `pyproject.toml`, mirrored by `svs.__version__` (a test keeps them equal; it is not in `__all__`). `python -m svs --version` prints `svs <version>`.
+- **Console script.** `svs = "svs.cli:main"`; `python -m svs` remains.
+- **Voices.** `config/voices` stays the single source. The wheel maps it to the package `svs.voices.profiles` (`package-dir` and `package-data`); the default voices directory prefers that packaged directory (34.1).
+- **Typing.** An empty `svs/py.typed` ships, because `src/` is Pyright strict.
+- **Verification.** TC-PKG-001 to 007 build the wheel offline from a temporary copy (`pip wheel --no-deps --no-build-isolation`), inspect it and install it into a bare directory. See QA 14.3.
+- **Editable install.** `pip install -e` of a checkout uses the checkout's sources and its `config/voices` (the packaged `svs/voices/profiles` exists only in a built wheel); source, module and voice-profile edits are seen at once and uninstalling removes the package and the launcher. TC-EDIT-001 to 006 test this in new virtual environments that see only copies of NumPy and setuptools (QA 14.5). Setuptools' default (non-strict) mode only; it needs pip 21.3 or later.
+- **Not implemented.** Publishing, installing from the sdist, strict editable mode, tagged releases and macOS verification. (The CI package build is in 44.1.)
+
 Primary build configuration:
 
 pyproject.toml
@@ -2828,6 +2881,12 @@ Package Distribution
 CLI Entry Points
 
 # 44. CI/CD Design
+
+## 44.1 Implemented package build (approved 2026-12-12)
+
+The `checks` job in `.github/workflows/ci.yml` (Ubuntu, Python 3.10 and 3.14) runs, after `Tests`: `.venv/bin/python -m build --no-isolation --outdir dist` (sdist, then the wheel from it, with `build==1.6.1` and `setuptools==84.2.1` from `requirements-dev.txt`); a smoke test that installs the wheel into a fresh environment outside the checkout (dependencies resolved normally) and runs `svs --version`, `svs voices` and `svs sing`; and an upload of `dist/` as the artifact `dist` (7 days, Python 3.14 leg only, `actions/upload-artifact` v7.0.2 pinned to its commit SHA). Nothing is published and permissions stay read-only. TC-CI-001 to 009 check the workflow and the build (QA 14.4). Not verified: a hosted run, sdist installation and macOS.
+
+Recommended pipeline:
 
 Recommended pipeline:
 

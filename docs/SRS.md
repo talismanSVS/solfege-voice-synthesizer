@@ -596,7 +596,7 @@ map_solfege()
 
 export_wav()
 
-The exact method signatures may evolve during detailed design.
+The exact method signatures may evolve during detailed design. In the implemented API `load_voice` is `get_voice()` and `render_sequence` is `render_composition()` (TDD 34.1).
 
 ## 14.2 MIDI Interface
 
@@ -1299,6 +1299,8 @@ svs render \
   composition.json \
   --output composition.wav
 ```
+
+The conceptual `svs ...` examples in this section run as the installed `svs` command or `python -m svs ...`, and the implemented composition option is `--input` (TDD 35.2).
 
 ### SRS-CLI-004: Voice Listing
 

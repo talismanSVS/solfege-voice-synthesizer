@@ -1182,7 +1182,7 @@ Example:
 }
 ```
 
-The composition parser shall reject malformed input.
+The composition parser shall reject malformed input. The implemented schema, error contract and limits are in TDD 27.4 (approved 2026-12-11).
 
 # 31. Timing and Scheduling Specifications
 
@@ -1575,6 +1575,8 @@ Voice discovery:
 
 svs voices
 
+In this section `svs ...` is shorthand for `python -m svs ...`; the implemented options, exit codes and validation scope are in TDD 35.2 (approved 2026-12-11).
+
 # 40. Logging Specifications
 
 Logging shall use Python's logging infrastructure.
@@ -1918,6 +1920,8 @@ Exact waveform comparison should only be used when the rendering pipeline is gua
 
 # 50. Build and Packaging Specifications
 
+*Implemented 2026-12-11: see TDD 43.1 for the approved metadata, `setuptools` build, `svs = svs.cli:main` console script and packaged voice profiles, and QA 14.3 for TC-PKG-001 to 007; the editable install is tested by TC-EDIT-001 to 006 (QA 14.5).*
+
 The project shall be packaged using:
 
 pyproject.toml
@@ -1936,6 +1940,8 @@ Example conceptual entry point:
 svs = svs.cli:main
 
 # 51. CI/CD Specifications
+
+*Implemented 2026-12-12: the Package Build stage is in `.github/workflows/ci.yml`; see TDD 44.1 and QA 14.4 (TC-CI-001 to 009). It has not run on GitHub yet.*
 
 The CI pipeline shall execute:
 
