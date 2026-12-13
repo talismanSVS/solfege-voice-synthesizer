@@ -4,10 +4,11 @@ TDD status: GREEN. The engine is implemented in src/svs/synthesis/base.py and
 additive.py and all tests pass. The event models it uses are covered by
 test_event_models.py.
 
-INTERIM SCOPE (approved 2026-12-09, TDD section 16.1.1): these tests cover the
-Phase 3 engine, which generates the harmonic source only: note frequency -> harmonic
-profile of the voice -> mono AudioBuffer. Formant processing, ADSR, vibrato,
-breathiness and reverb are Phase 4/5. These tests therefore do NOT establish
+INTERIM SCOPE (approved 2026-12-09, TDD section 16.1.1): these tests primarily cover the
+engine's harmonic source: note frequency -> harmonic profile of the voice -> mono AudioBuffer.
+The constant-pitch harmonic comparisons disable vibrato on copied profiles; vibrato rendering
+is covered separately by TC-VIB-006 to 015. Formant processing, ADSR, breathiness and reverb
+are applied by later pipeline stages. These tests therefore do NOT establish
 SRS-SYN-003 (voice-like timbre) or SRS-SYN-004 (sustained vowels); the RTM marks them
 Partial until the formant and envelope integration tests exist. When those stages
 arrive this engine's output changes and these tests are revised with them (for
@@ -23,8 +24,9 @@ Interface (approved by the Product Owner on 2026-12-09):
             -> AudioBuffer
     svs.synthesis.additive.AdditiveVocalSynthesisEngine(VocalSynthesisEngine)
 
-    The output is HarmonicGenerator().generate(note frequency, event duration,
-    sample_rate, voice_profile.harmonic_profile) multiplied by the event velocity.
+    With vibrato disabled, the output is HarmonicGenerator().generate(note frequency,
+    event duration, sample_rate, voice_profile.harmonic_profile) multiplied by the event
+    velocity; otherwise the engine renders the vibrato frequency curve.
 
 Approved decisions:
   - Modules per TDD 45.4 (base.py, additive.py). No constructor arguments, no state.
@@ -51,6 +53,7 @@ checks use the FFT bin width, 1 / duration_seconds. Harmonic-amplitude checks us
 A3 (220 Hz, exactly on an FFT bin for a 1 s buffer).
 """
 
+import dataclasses
 import math
 from pathlib import Path
 
@@ -156,7 +159,9 @@ def test_voc_001_output_pitch_is_the_note_frequency():
 
 def test_voc_001_output_is_the_voices_harmonic_source():
     event = make_event("C4", "alto", 0.5, 1.0)
-    profile = REGISTRY.get("alto")
+    # Vibrato is off: this case checks the harmonic source at a constant pitch (the vibrato
+    # itself is covered by TC-VIB-010 to 015).
+    profile = dataclasses.replace(REGISTRY.get("alto"), vibrato_enabled=False)
 
     buffer = AdditiveVocalSynthesisEngine().synthesize(event, profile, RATE)
 
@@ -197,8 +202,10 @@ def test_voc_003_c5_is_one_octave_above_c4():
 
 @pytest.mark.parametrize("voice_id", ["soprano", "alto", "tenor", "bass"])
 def test_voc_004_harmonic_amplitudes_follow_the_selected_voice(voice_id):
-    buffer = synthesize("A3", voice_id)
-    profile = REGISTRY.get(voice_id).harmonic_profile
+    # Vibrato is off so each partial stays on one frequency bin (see TC-VIB-010 to 015).
+    voice = dataclasses.replace(REGISTRY.get(voice_id), vibrato_enabled=False)
+    buffer = AdditiveVocalSynthesisEngine().synthesize(make_event("A3", voice_id), voice, RATE)
+    profile = voice.harmonic_profile
 
     measured = amplitudes(buffer, [220 * n for n in range(1, len(profile) + 1)])
 

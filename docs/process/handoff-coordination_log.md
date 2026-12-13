@@ -2493,3 +2493,69 @@ While re-checking Grace's final verification, I ran the editable-install tests i
 README only: the editable install now has its own subsection ("Editable install (development)") with the commands, what it does (live edits to sources and `config/voices`, voices from the checkout, uninstall behavior), the checkout-must-stay-in-place caveat, a note that a new subpackage still needs its `pyproject.toml` entry for a wheel, what the TC-EDIT tests do and their cost, and the covered and not-covered scope (strict mode, sdist installation, macOS). No source, test or other doc changes; tests not rerun.
 
 **Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - Vibrato Rendering Tests
+
+**Date:** 2026-12-13
+**Scope:** Static review of `tests/unit/test_vibrato_rendering.py` against the current additive engine, harmonic generator, vibrato curve contract and QA/RTM traceability. Tests were not run.
+
+## Review
+
+- The proposal covers the planned integration path well: phase accumulation and constant-frequency compatibility, swept-partial alias rejection, input/error handling, enabled/disabled engine behavior, velocity scaling, determinism, measurable fundamental modulation, renderer integration/error context and all shipped voice profiles. The independent reference function gives a clear signal-level oracle. Its header accurately says the implementation does not yet consume the vibrato curve and marks the suite RED pending Product Owner approval.
+- **A stated boundary is not directly tested:** DECISION 4 requires `InvalidDurationError` for a curve longer than `2^25` frames, but TC-VIB-009 only tests empty curves and has no maximum-frame case. Add a boundary pair (maximum accepted and one over) that verifies the rejection happens before a large allocation; a lightweight length-reporting sequence can avoid allocating a 268 MB array for the over-limit case.
+- The validation tests cover Nyquist at and above the limit, invalid sample rates and malformed curves. Consider one accepted `nextafter(Nyquist, 0)` curve value to lock in the strict `< Nyquist` boundary, provided its synthesis case remains numerically stable.
+- Traceability is not yet approved: the file proposes TC-VIB-006 to 015, while QA and RTM currently define/map only TC-VIB-001 to 005 and still describe vibrato rendering as pending. Keep these assertions as a proposed red test suite until the integration design, error contract, existing constant-pitch test adjustments and requirement statuses are approved and documented. The proposed switch-off of vibrato in harmonic-source tests should preserve those tests' original purpose without weakening their assertions.
+- Listening acceptance remains a separate requirement. The signal tests can establish the frequency curve reaches the harmonic generator and renderer, but cannot establish that the vibrato sounds natural or appropriate.
+
+## Recommendation
+
+Approve the API/design decisions only after confirming the phase convention, peak-frequency partial omission and exception boundaries. Add the missing frame-limit coverage, define TC-VIB-006 to 015 in QA and map them in the RTM, then implement the curve consumer and update the existing constant-pitch tests as proposed. Keep SRS-EXP-002 Partial until both automated integration and listening acceptance are complete. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Vibrato Rendering
+
+**Date:** 2026-12-13
+
+**Approved by the Product Owner:** all six decisions and the two tests added after Grace's review.
+
+**Grace's findings fixed:**
+- **Frame limit:** `test_vib_009_a_curve_one_frame_over_the_limit_is_rejected_before_any_copy` passes a zero-copy broadcast view of 2^25 + 1 frames, and the implementation checks the size before any copy; the limit constant is pinned (the maximum-size accepted case is not run, since it needs about 1 GB of working memory).
+- **Strict Nyquist:** `test_vib_009_the_highest_value_below_nyquist_is_accepted` uses `nextafter(Nyquist, 0)`.
+- **Traceability:** TC-VIB-006 to 015 are defined in QA 11.6 and mapped in the RTM; TDD 17.4 and 20.5 and the README describe the change.
+- **Existing tests:** the five constant-pitch tests (`test_voc_001` and four `test_voc_004` cases) now run on copies of the shipped voices with `vibrato_enabled=False`; their assertions are unchanged.
+
+**Colin (tests):** `tests/unit/test_vibrato_rendering.py` (62 tests) header is GREEN.
+
+**Carl (implementation):** `HarmonicGenerator.generate_from_curve` (phase accumulation, peak-based partial omission, validation with the frame check before any copy); `AdditiveVocalSynthesisEngine` builds the curve from the voice's vibrato settings and uses it; docstrings updated. No change to the renderer logic, the profile schema or the public API.
+
+**Chuck (docs):** QA 11.6 and scope tables; RTM map and rows. Status changes (judgment calls for Grace): SRS-EXP-002 stays Partial (rendered and measured, listening pending); **SRS-SYN-005 Partial to Covered** (the whole rendered chain, including vibrato, is deterministic for a seed: TC-RENDER-005, TC-VIB-010, 011, 014); SRS-CORE-001 wording no longer lists vibrato as pending.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors; 3498 tests pass in the repository `.venv` (setuptools present). Local Windows only. **Not verified:** how the vibrato sounds (no listening evaluation); hosted CI; real-time use (the phase accumulation is whole-curve and offline).
+
+**Open:** the listening evaluations (formants, vibrato, breathiness, reverb, stereo); peak reverb memory unmeasured; hosted CI; late render-option validation; the `AudioBuffer`/`FormantProcessor` frame guard; publishing and a release process; strict editable mode, sdist installation, macOS; logging and general configuration; stale GAP rows in the RTM (NFR, TEST, MAINT); nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Vibrato Rendering
+
+**Date:** 2026-12-13
+**Scope:** Final verification of vibrato curve consumption in `HarmonicGenerator`, `AdditiveVocalSynthesisEngine`, the offline renderer tests, and QA/RTM traceability.
+
+## Verification
+
+- The approved implementation now follows the reviewed contract: the engine builds a curve from the voice profile; `generate_from_curve` accumulates phase before each sample, drops partials whose peak sweep reaches Nyquist, validates the curve and checks the frame limit before copying it. QA defines TC-VIB-006 to 015 and the RTM maps them. SRS-SYN-005 is Covered for deterministic renders; SRS-EXP-002 remains Partial pending listening evaluation.
+- The frame-limit and strict-below-Nyquist tests requested in my review are present. Existing harmonic-source tests disable vibrato on copied profiles, preserving their constant-pitch assertions. I corrected stale test-header text that still claimed no component consumed the vibrato curve or described that adaptation as merely proposed.
+- Focused result: `.venv/Scripts/python.exe -m pytest tests/unit/test_vibrato_rendering.py tests/unit/test_additive_engine.py -q -p no:tmpdir` — **126 passed**. Disabling pytest's tmpdir plugin avoided the sandbox's denied temporary-directory access; pytest emitted a cache-path warning. `git diff --check` found no whitespace errors.
+
+## Recommendation
+
+The reviewed implementation and signal tests are verified locally for the focused suites. Keep SRS-EXP-002 Partial until a listening evaluation confirms the sound quality, and retain hosted CI confirmation as an open project item. No broader test suite or listening test was run for this verification.
+
+**Entry recorded by:** Grace.

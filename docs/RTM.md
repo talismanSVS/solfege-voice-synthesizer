@@ -738,7 +738,7 @@ WAV / Playback Output
 | TC-VOICE-001, TC-VOICE-002, TC-VOICE-005, TC-VOICE-006, TC-VOICE-007, TC-VOICE-004, TC-VOC-004, TC-FORM-001 | Voice profile | SRS-VOICE-001, SRS-VOICE-002, SRS-VOICE-004, SRS-VOICE-005, SRS-VOICE-003, SRS-SYN-002, SRS-SYN-003, SRS-EXP-001, SRS-EXP-002, SRS-EXP-005, SRS-EXP-003 |
 | TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | EnvelopeGenerator (applied per event by the renderer) | SRS-EXP-001 |
 | TC-FORM-001, TC-FORM-002, TC-FORM-003 | FormantProcessor | SRS-SYN-003, SRS-VOICE-003, SRS-SYN-005 |
-| TC-VIB-005, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-001 | VibratoProcessor (standalone frequency curve; oscillator integration pending) | SRS-EXP-002 |
+| TC-VIB-005, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-001, TC-VIB-006 to TC-VIB-015 | VibratoProcessor (frequency curve) and the engine's phase-accumulating generator (vibrato rendered) | SRS-EXP-002 |
 | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004 | BreathinessProcessor (applied per event by the renderer) | SRS-EXP-005 |
 | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004 | ReverbEffect and EffectChain (reverb applied per track by the renderer) | SRS-EXP-003, SRS-NFR-002 |
 | TC-AUDIO-001, TC-AUDIO-002, TC-AUDIO-004, TC-AUDIO-003, TC-AUDIO-005 | AudioBuffer | SRS-AUDIO-001, SRS-AUDIO-003, SRS-AUDIO-004, SRS-AUDIO-005 |
@@ -798,6 +798,16 @@ WAV / Playback Output
 | TC-EDIT-004 | Editable commands | SRS-CLI-001 |
 | TC-EDIT-005 | Edits are live | SRS-API-004, SRS-MAINT-004 |
 | TC-EDIT-006 | Editable uninstall | SRS-PORT-001 |
+| TC-VIB-006 | Curve generator matches constant pitch | SRS-EXP-002, SRS-SYN-005 |
+| TC-VIB-007 | Phase accumulation | SRS-EXP-002 |
+| TC-VIB-008 | No aliasing during a sweep | SRS-EXP-002 |
+| TC-VIB-009 | Curve validation | SRS-EXP-002, SRS-API-005 |
+| TC-VIB-010 | Engine without vibrato | SRS-EXP-002, SRS-SYN-005 |
+| TC-VIB-011 | Engine with vibrato | SRS-EXP-002, SRS-SYN-005 |
+| TC-VIB-012 | The pitch moves | SRS-EXP-002 |
+| TC-VIB-013 | Vibrato peak at Nyquist | SRS-EXP-002, SRS-API-005 |
+| TC-VIB-014 | Renderer applies vibrato | SRS-EXP-002, SRS-CORE-001, SRS-SYN-005 |
+| TC-VIB-015 | Shipped voices | SRS-EXP-002 |
 | TC-RENDER-001 | Python API | SRS-API-001 |
 | TC-CONFIG-003 | Configuration precedence | SRS-MAINT-002 |
 | TC-CONFIG-003 | Runtime overrides | SRS-MAINT-002 |
@@ -2340,7 +2350,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MIDI-003 | MIDI Velocity | GAP | GAP |
 | SRS-COMP-001 | JSON Input | TC-COMP-001, TC-COMP-002, TC-COMP-003, TC-COMP-005, TC-COMP-007 | Covered |
 | SRS-CLI-001 | CLI Availability | TC-CLI-005, TC-CLI-006, TC-CLI-007, TC-PKG-002, TC-PKG-003, TC-PKG-005, TC-PKG-006, TC-EDIT-004 | Covered (`python -m svs` and the installed `svs` console script, tested from a wheel installed into a bare directory; the editable install also runs it, TC-EDIT-004; the CI workflow also smoke-tests the installed command on Linux, TC-CI-004, but no hosted run has confirmed it and macOS is untested) |
-| SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-COMP-007, TC-API-005, TC-CLI-002, TC-PKG-006 | Partial (parser, scheduler, renderer, API, module CLI and installed console script integrated; vibrato and listening acceptance pending) |
+| SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-COMP-007, TC-API-005, TC-CLI-002, TC-PKG-006 | Partial (parser, scheduler, renderer, API, module CLI and installed console script integrated; vibrato is rendered; listening acceptance pending) |
 | SRS-CORE-002 | Stage Isolation | GAP | GAP |
 | SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007, TC-API-005, TC-CLI-002 | Partial (parse, schedule and render work offline through the API and `python -m svs`; listening acceptance pending) |
 | SRS-CORE-004 | Real-Time Processing | Deferred (Future) | Deferred |
@@ -2358,7 +2368,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-SYN-002 | Harmonic Content | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005 | Covered |
 | SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003, TC-RENDER-001 | Partial (formants and the envelope are applied per event by the renderer; the TC-FORM-002 listening evaluation is pending) |
 | SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-ADSR-001 to TC-ADSR-006, TC-RENDER-001 | Partial (the renderer applies the envelope and release; sustained-vowel listening evaluation pending) |
-| SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001, TC-OSC-003, TC-FORM-001 | Partial (deterministic for the rendered chain; vibrato not rendered) |
+| SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001, TC-OSC-003, TC-FORM-001, TC-VIB-010, TC-VIB-011, TC-VIB-014 | Covered (the whole rendered chain, including vibrato, is deterministic for a seed) |
 | SRS-PHON-001 | Phonetic Representation | TC-PHON-001, TC-PHON-002, TC-PHON-003, TC-PHON-004 | Covered |
 | SRS-PHON-002 | Consonant Attack | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
 | SRS-PHON-003 | Vowel Sustain | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
@@ -2369,7 +2379,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-VOICE-004 | Range Validation | TC-VOICE-005, TC-VOICE-006, TC-ERR-003 | Covered (TC-ERR-003 dedicated case not yet written; `VoiceRangeError` is asserted in the validator, renderer and API suites) |
 | SRS-VOICE-005 | Range Policies | TC-VOICE-006 | Covered |
 | SRS-EXP-001 | ADSR | TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | Covered |
-| SRS-EXP-002 | Vibrato | TC-VIB-001, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-005 | Partial (standalone frequency curve only; oscillator integration and listening evaluation pending) |
+| SRS-EXP-002 | Vibrato | TC-VIB-001, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-005, TC-VIB-006 to TC-VIB-015 | Partial (the engine renders vibrato from the voice profile, measured by signal tests; the listening evaluation is pending) |
 | SRS-EXP-003 | Reverb | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004, TC-RENDER-001 | Partial (applied per track by the renderer with the tail kept; listening evaluation and peak-memory measurement pending) |
 | SRS-EXP-004 | Dynamics | GAP | GAP |
 | SRS-EXP-005 | Breathiness | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004, TC-RENDER-001 | Partial (applied per event by the renderer; listening evaluation pending) |

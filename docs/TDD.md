@@ -1193,7 +1193,7 @@ class VocalSynthesisEngine(ABC):
 - Synthesis: the pitch is `musical_event.note.frequency` and the duration is `musical_event.duration_seconds`. The output is `HarmonicGenerator` (section 17.3) at that frequency with `voice_profile.harmonic_profile`, as a mono `AudioBuffer`, multiplied by the event velocity as a linear gain (velocity 0 gives silence). Gain shaping (section 48.2) is deferred.
 - Range validation is the caller's job (`SynthesisService`, section 47.1, via `VoiceRangeValidator`); the engine synthesizes any note the sample rate can represent. An unknown voice is a `VoiceRegistry` lookup error (`VoiceNotFoundError`), not an engine error.
 - Errors: an event that is not a `SingingEvent`, a profile that is not a `VoiceProfile`, or `event.voice_id` differing from `voice_profile.voice_id` raises `SynthesisError`. An invalid sample rate or a note at or above Nyquist raises `AudioError`. A duration above 600 seconds raises `InvalidDurationError`, enforced through `HarmonicGenerator`. `SynthesisError` is added to `svs.domain.errors` (Canonical Definitions section 3).
-- Scope (interim): this milestone generates the harmonic source only. Formant processing, the ADSR envelope, vibrato, breathiness and reverb (sections 16.2, 18 to 22) arrive in Phase 4 and 5. Until then there is no release tail, and the phonetic event is not used for synthesis. This describes the engine on its own: the offline renderer (27.3) now applies formants, the envelope, breathiness and reverb around it. SRS-SYN-003 and SRS-SYN-004 stay partial until the listening evaluations.
+- Scope (interim): this milestone generates the harmonic source only. Formant processing, the ADSR envelope, breathiness and reverb (sections 16.2, 18 to 22) arrive in Phase 4 and 5; vibrato is now applied by the engine itself (17.4, 20.5). There is no release tail in the engine, and the phonetic event is not used for synthesis. This describes the engine on its own: the offline renderer (27.3) applies formants, the envelope, breathiness and reverb around it. SRS-SYN-003 and SRS-SYN-004 stay partial until the listening evaluations.
 
 ## 16.2 Initial Engine
 
@@ -1325,6 +1325,13 @@ A voice profile can define relative amplitudes:
 - Nyquist: harmonic `n` is retained only when `n * f < sample_rate / 2`; others are omitted, not aliased. A fundamental at or above Nyquist raises `AudioError`. If every retained weight is zero the output is silence.
 - Profile validation: a list or tuple of one or more finite numbers (booleans excluded), each at least 0, with at least one above 0, otherwise `ConfigurationError`. A zero weight is legal. Any finite weights are accepted: the implementation divides by the largest weight before summing, so very large weights cannot overflow and the output depends only on the weight ratios. `VoiceRegistry` applies the same at-least-one-positive rule when loading a profile.
 - Frequency, duration and sample-rate rules and errors match section 45.4.1, including the 600-second maximum duration, the 192,000 Hz maximum sample rate, the 2^25 maximum frame count and the half-up frame count.
+
+## 17.4 Rendering a Frequency Curve (Approved 2026-12-13)
+
+- **API.** `HarmonicGenerator().generate_from_curve(frequency_curve, sample_rate, harmonic_profile) -> AudioBuffer`. The curve is a list, tuple or 1-D numeric array of instantaneous frequencies in Hz, one per output frame; `generate` is unchanged.
+- **Phase.** `phase[i] = 2*pi*sum(curve[:i]) / sample_rate` (so `phase[0] = 0`) and partial `n` is `sin(n * phase[i])`. A constant curve equals `generate`, so a voice without vibrato sounds as before.
+- **Partials.** Partial `n` is kept only if `n * max(curve) < sample_rate / 2`; none aliases during a sweep. The divisor is still the sum of every weight, so the peak is at most 1.
+- **Errors.** A bad sample rate, or a curve value at or above Nyquist, raises `AudioError`; a curve that is not a non-empty 1-D sequence of finite numbers above 0 (booleans rejected) raises `InvalidNoteError`; an empty curve or one longer than 2^25 frames raises `InvalidDurationError` (checked before any copy); a bad harmonic profile raises `ConfigurationError`.
 
 # 18. Formant Processing Design
 
@@ -1514,6 +1521,12 @@ The resulting frequency curve may be supplied to the oscillator.
 - Depth: `0 <= depth < 1` (a fraction of the base frequency, not hertz). The highest frequency of the curve, `base_frequency * (1 + depth)`, must be below Nyquist (`sample_rate / 2`); reaching it exactly is rejected.
 - Errors: a base frequency that is non-numeric, boolean, non-finite or not above zero raises `InvalidNoteError`; a duration that is invalid, above 600 seconds, more than 2^25 frames, or rounds to zero frames raises `InvalidDurationError`; a sample rate that is invalid or above 192,000 raises `AudioError`, as does a curve that reaches Nyquist; a `rate_hz` that is not a finite number above zero or is at or above `sample_rate / 2`, a `depth` outside [0, 1), a `delay_seconds` that is not a finite number >= 0, or an `enabled` that is not a boolean raises `ConfigurationError` (the voice-profile rule).
 - The curve is a control signal. These tests do not establish audible vibrato; oscillator consumption and listening evaluation are later integration and acceptance work.
+
+## 20.5 Rendering Vibrato (Approved 2026-12-13)
+
+- **Where.** `AdditiveVocalSynthesisEngine` builds the curve with `VibratoProcessor().generate_frequency_curve(note frequency, duration, vibrato_rate_hz, vibrato_depth, sample_rate, 0.0, vibrato_enabled)` and renders it with `generate_from_curve` (17.4). The renderer, the voice-profile schema and the public API are unchanged.
+- **Behavior.** No delay and no fade-in: modulation starts at phase zero, as in the Canonical Definitions. A vibrato peak at or above Nyquist raises `AudioError` (wrapped with the track and event by the renderer), although the same note without vibrato would render. Vibrato is deterministic and does not change the level.
+- **Verification.** TC-VIB-006 to 015 (QA 11.6) measure the signal. They do not establish that the vibrato sounds natural; the listening evaluation is pending, so SRS-EXP-002 stays partial.
 
 # 21. Breathiness Design
 
@@ -3707,7 +3720,7 @@ Future, post-MVP; no design is approved. Technical points already known from the
 - The code uses only NumPy, with no SciPy, which helps portability. NumPy availability on RISC-V (MangoPi MQ-Pro) and on each distribution shall be checked before commitment.
 - The component contracts in sections 17.3 (harmonics), 18.4 (formants), 19.4 (envelope) and 20.4 (vibrato) are written as stateless, deterministic functions of their inputs. This lets a reduced C/C++ or MicroPython port for a microcontroller (Arduino Nano ESP32) be validated against reference vectors produced by the Python implementation.
 - Open design items before approval: an immutable per-render or per-engine resource policy that reaches every component (including direct-component use, not only the engine) with no mutable global limits and no cross-talk between concurrent profiles; a coherent float32 type policy across `AudioBuffer`, each DSP stage, mixing and WAV conversion, with a reference-vector format; and per-board performance and acceptance targets mapped to TC-EMB-001 to TC-EMB-006.
-- Frequency curves from `VibratoProcessor` are not yet consumed by any oscillator, so any real-time port design should wait until the phase-accumulating oscillator is specified.
+- Vibrato is rendered offline by a whole-curve phase accumulation (17.4); a real-time port would need a streaming, block-wise version that carries the phase between blocks, which is not specified.
 
 # Appendix A: Python Data Models
 

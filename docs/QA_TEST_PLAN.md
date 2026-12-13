@@ -2084,7 +2084,7 @@ Transitions occur in the expected order.
 
 ## 11.6 Vibrato
 
-*Scope (approved 2026-12-09): TC-VIB-001 to TC-VIB-005 verify the standalone frequency control curve (TDD 20.4) only. They do not establish audible vibrato: oscillator consumption of the curve and any listening evaluation are later integration and acceptance work, and SRS-EXP-002 stays partial until then. Invalid vibrato parameters raise `ConfigurationError`; a depth of 1 or more is invalid.*
+*Scope (approved 2026-12-09): TC-VIB-001 to TC-VIB-005 verify the standalone frequency control curve (TDD 20.4) only. They do not establish audible vibrato; the rendering of the curve is TC-VIB-006 to 015 and a listening evaluation is still pending, so SRS-EXP-002 stays partial. Invalid vibrato parameters raise `ConfigurationError`; a depth of 1 or more is invalid.*
 
 ### TC-VIB-001 — Verify Vibrato Disabled
 
@@ -2178,6 +2178,181 @@ Transitions occur in the expected order.
 
 - Invalid rate (not finite and above 0, or at or above `sample_rate / 2`; a rate just below that limit is accepted with finite output), depth (outside 0 to below 1), delay, enabled-flag, base-frequency, duration and sample-rate values are rejected (`ConfigurationError` for the vibrato parameters, `InvalidNoteError`, `InvalidDurationError`, `AudioError`); a curve whose highest frequency reaches Nyquist is rejected.
 - No NaN or infinity values are introduced.
+
+*Scope (approved 2026-12-13): TC-VIB-006 to TC-VIB-015 verify that vibrato is rendered (TDD 20.5): the phase-accumulating `HarmonicGenerator.generate_from_curve`, its use by `AdditiveVocalSynthesisEngine`, and the renderer, using `tests/unit/test_vibrato_rendering.py`. They measure the signal (instantaneous frequency, level, reference waveforms) and do not establish that the vibrato sounds natural, so SRS-EXP-002 stays partial until a listening evaluation.*
+
+### TC-VIB-006 — Curve Generator Matches Constant Pitch
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | DSP |
+| Component | HarmonicGenerator |
+| Requirement(s) Covered | SRS-EXP-002, SRS-SYN-005 |
+
+**Steps**
+
+- Render constant curves with `generate_from_curve` and with `generate`.
+
+**Expected Results**
+
+- The outputs agree to 1e-6; the buffer is mono, read-only and as long as the curve; the first sample is 0 and the peak never exceeds 1; a plain list is accepted.
+
+### TC-VIB-007 — Phase Accumulation
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | DSP |
+| Component | HarmonicGenerator |
+| Requirement(s) Covered | SRS-EXP-002 |
+
+**Steps**
+
+- Render sinusoidal and delayed vibrato curves.
+- Compare with an independent reference.
+
+**Expected Results**
+
+- `phase[i] = 2*pi*sum(curve[:i]) / sample_rate` and partial `n` is `sin(n * phase)`; the result matches the reference to 1e-9.
+
+### TC-VIB-008 — No Aliasing During a Sweep
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | DSP |
+| Component | HarmonicGenerator |
+| Requirement(s) Covered | SRS-EXP-002 |
+
+**Steps**
+
+- Render a curve whose peak pushes a partial past Nyquist while the base frequency would keep it.
+
+**Expected Results**
+
+- A partial is kept only if `n * max(curve) < sample_rate / 2`; the output differs from the base-frequency rule.
+
+### TC-VIB-009 — Curve Validation
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Negative |
+| Component | HarmonicGenerator |
+| Requirement(s) Covered | SRS-EXP-002, SRS-API-005 |
+
+**Steps**
+
+- Pass malformed curves, empty and over-long curves (a zero-copy view of 2^25 + 1 frames), values at and just below Nyquist, bad sample rates and bad harmonic profiles.
+
+**Expected Results**
+
+- A curve that is not a 1-D sequence of finite numbers above 0 (booleans rejected) raises `InvalidNoteError`; an empty or over-long curve raises `InvalidDurationError`, checked before any copy.
+- A value at or above Nyquist raises `AudioError`; the highest value below it is accepted; a bad sample rate raises `AudioError` and a bad profile `ConfigurationError`; `generate` is unchanged.
+
+### TC-VIB-010 — Engine Without Vibrato
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | DSP |
+| Component | AdditiveVocalSynthesisEngine |
+| Requirement(s) Covered | SRS-EXP-002, SRS-SYN-005 |
+
+**Steps**
+
+- Synthesize with vibrato disabled and with depth 0.
+
+**Expected Results**
+
+- The output equals the constant-pitch tone scaled by velocity (1e-6).
+
+### TC-VIB-011 — Engine With Vibrato
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | DSP |
+| Component | AdditiveVocalSynthesisEngine |
+| Requirement(s) Covered | SRS-EXP-002, SRS-SYN-005 |
+
+**Steps**
+
+- Synthesize with vibrato enabled; repeat; change the velocity.
+
+**Expected Results**
+
+- The signal differs from the steady tone and matches the curve reference (1e-9); it is deterministic; velocity scales it exactly; peak at most 1 and RMS within 2 % of the steady tone.
+
+### TC-VIB-012 — The Pitch Moves
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | DSP |
+| Component | AdditiveVocalSynthesisEngine |
+| Requirement(s) Covered | SRS-EXP-002 |
+
+**Steps**
+
+- Synthesize a single partial for 3 s at depth 0.05 and rate 5 Hz.
+- Measure the instantaneous frequency (analytic signal).
+
+**Expected Results**
+
+- The fundamental swings to f0 (1 plus or minus depth) within 1 %, averages f0 within 0.2 % and crosses its mean twice per cycle; without vibrato it is steady within 0.5 Hz.
+
+### TC-VIB-013 — Vibrato Peak at Nyquist
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Negative |
+| Component | AdditiveVocalSynthesisEngine |
+| Requirement(s) Covered | SRS-EXP-002, SRS-API-005 |
+
+**Steps**
+
+- Synthesize a note just below Nyquist with and without vibrato.
+
+**Expected Results**
+
+- Without vibrato it renders; with vibrato whose peak reaches Nyquist the engine raises `AudioError`.
+
+### TC-VIB-014 — Renderer Applies Vibrato
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Integration |
+| Component | OfflineRenderer |
+| Requirement(s) Covered | SRS-EXP-002, SRS-CORE-001, SRS-SYN-005 |
+
+**Steps**
+
+- Render the same note with vibrato enabled and disabled; repeat; render a note whose vibrato peak reaches Nyquist.
+
+**Expected Results**
+
+- The audio differs, is deterministic for a seed, and the Nyquist error names `track 't1', event 0`.
+
+### TC-VIB-015 — Shipped Voices
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Integration |
+| Component | Voice profiles |
+| Requirement(s) Covered | SRS-EXP-002 |
+
+**Steps**
+
+- Synthesize a note in each shipped voice with and without its own vibrato.
+
+**Expected Results**
+
+- Every voice renders and its vibrato changes the signal.
 
 ## 11.7 Breathiness
 
@@ -2748,7 +2923,7 @@ Transitions occur in the expected order.
 
 ## 13.3 Offline Rendering
 
-*Scope (approved 2026-12-10): TC-RENDER-001 to TC-RENDER-007 verify the `OfflineRenderer` on an in-memory `Composition` (TDD 27.3). JSON parsing and scheduling (TC-COMP, TC-SCHED) are separate work; vibrato is not rendered; signal tests are not listening acceptance. An empty composition raises `ValidationError`. Peak reverb memory for long compositions is unmeasured.*
+*Scope (approved 2026-12-10): TC-RENDER-001 to TC-RENDER-007 verify the `OfflineRenderer` on an in-memory `Composition` (TDD 27.3). JSON parsing and scheduling (TC-COMP, TC-SCHED) are separate work; vibrato is applied by the engine (TC-VIB-006 to 015); signal tests are not listening acceptance. An empty composition raises `ValidationError`. Peak reverb memory for long compositions is unmeasured.*
 
 ### TC-RENDER-001 — Render Single-Track Composition
 
@@ -4509,7 +4684,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Vocal Synthesis | TC-VOC-001 to TC-VOC-006 | Note synthesis and parameter validation |
 | Formant Processing | TC-FORM-001 to TC-FORM-003 | Vowel configuration |
 | ADSR | TC-ADSR-001 to TC-ADSR-006 | Envelope behavior |
-| Vibrato | TC-VIB-001 to TC-VIB-005 | Rate, depth, delay |
+| Vibrato | TC-VIB-001 to TC-VIB-015 | Rate, depth, delay, rendering |
 | Breathiness | TC-BREATH-001 to TC-BREATH-004 | Noise blending and determinism |
 | Effects | TC-FX-001 to TC-FX-004 | Reverb and processing order |
 | Mixing | TC-MIX-001 to TC-MIX-007 | Timing, polyphony, clipping |

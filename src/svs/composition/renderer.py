@@ -1,8 +1,8 @@
 """Offline renderer: Composition to AudioBuffer or WAV file (TSD section 34).
 
-Per event: solfege, voice range policy, phonetics, engine, formants, ADSR envelope,
-breathiness. Per track: placement, summation, optional reverb with its tail kept.
-Master: AudioMixer (voice pan, channels, clipping). Vibrato is not rendered yet.
+Per event: solfege, voice range policy, phonetics, engine (with vibrato), formants, ADSR
+envelope, breathiness. Per track: placement, summation, optional reverb with its tail kept.
+Master: AudioMixer (voice pan, channels, clipping).
 """
 
 from __future__ import annotations

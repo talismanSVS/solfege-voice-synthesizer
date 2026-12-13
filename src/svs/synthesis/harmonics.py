@@ -5,6 +5,11 @@ harmonics, divided by the sum of every weight in the profile. Harmonic ``n`` is
 retained only when ``n * f < sample_rate / 2``; higher ones are omitted, not
 aliased. The divisor covers the whole profile, so the output never exceeds 1.0
 and the level of the retained partials does not depend on which ones are omitted.
+
+``generate_from_curve`` renders a time-varying frequency curve (for example vibrato): the
+phase is the running sum of the curve, ``phase[i] = 2*pi*sum(curve[:i]) / sample_rate``, so
+partial ``n`` is ``sin(n * phase[i])`` and a constant curve equals ``generate``. A partial is
+retained only if ``n * max(curve) < sample_rate / 2``, so none aliases during a sweep.
 """
 
 # Public methods validate untyped runtime input, so isinstance checks on
@@ -16,6 +21,7 @@ from collections.abc import Sequence
 from typing import cast
 
 import numpy as np
+from numpy.typing import NDArray
 
 from svs.audio.buffer import AudioBuffer
 from svs.audio.limits import MAX_FRAMES, MAX_SAMPLE_RATE
@@ -44,6 +50,40 @@ def _validated_weights(profile: object) -> list[float]:
     if not any(weight > 0.0 for weight in weights):
         raise ConfigurationError("Harmonic profile needs at least one weight above 0")
     return weights
+
+
+def _check_frame_count(size: int) -> None:
+    if size < 1:
+        raise InvalidDurationError("Frequency curve must hold at least one frame")
+    if size > MAX_FRAMES:
+        raise InvalidDurationError(
+            f"Frequency curve has {size} frames; the maximum is {MAX_FRAMES}"
+        )
+
+
+def _validated_curve(curve: object) -> NDArray[np.float64]:
+    """A float64 copy of ``curve``; the frame limit is checked before any copy is made."""
+    values: NDArray[np.float64]
+    if isinstance(curve, np.ndarray):
+        array = cast("NDArray[np.generic]", curve)
+        if array.ndim != 1 or array.dtype.kind not in "fiu":
+            shown = short_repr(cast(object, curve))
+            raise InvalidNoteError(f"Frequency curve must be a 1-D array of numbers, got {shown}")
+        _check_frame_count(int(array.size))
+        values = array.astype(np.float64)
+    elif isinstance(curve, (list, tuple)):
+        items = cast("Sequence[object]", curve)
+        _check_frame_count(len(items))
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in items):
+            raise InvalidNoteError("Frequency curve must be a sequence of numbers")
+        values = np.asarray(items, dtype=np.float64)
+    else:
+        raise InvalidNoteError(
+            f"Frequency curve must be a sequence of numbers, got {short_repr(curve)}"
+        )
+    if not bool(np.isfinite(values).all()) or bool((values <= 0.0).any()):
+        raise InvalidNoteError("Frequency curve values must be finite numbers above 0 Hz")
+    return values
 
 
 class HarmonicGenerator:
@@ -108,4 +148,39 @@ class HarmonicGenerator:
             if number * hz >= nyquist:
                 break
             total += weight * np.sin(2.0 * math.pi * number * hz * index / sample_rate)
+        return AudioBuffer(total / sum(weights), sample_rate)
+
+    def generate_from_curve(
+        self,
+        frequency_curve: object,
+        sample_rate: int,
+        harmonic_profile: list[float] | tuple[float, ...],
+    ) -> AudioBuffer:
+        if (
+            isinstance(sample_rate, bool)
+            or not isinstance(sample_rate, int)
+            or not 0 < sample_rate <= MAX_SAMPLE_RATE
+        ):
+            raise AudioError(
+                f"Sample rate must be an integer from 1 to {MAX_SAMPLE_RATE}, "
+                f"got {short_repr(sample_rate)}"
+            )
+        curve = _validated_curve(frequency_curve)
+        nyquist = sample_rate / 2
+        peak = float(curve.max())
+        if peak >= nyquist:
+            raise AudioError(
+                f"Frequency {peak} Hz is at or above the Nyquist limit {nyquist} Hz "
+                f"for sample rate {sample_rate}"
+            )
+        raw_weights = _validated_weights(harmonic_profile)
+        largest = max(raw_weights)
+        weights = [weight / largest for weight in raw_weights]
+
+        phase = 2.0 * math.pi * (curve.cumsum() - curve) / sample_rate
+        total = np.zeros(curve.size, dtype=np.float64)
+        for number, weight in enumerate(weights, start=1):
+            if number * peak >= nyquist:
+                break
+            total += weight * np.sin(number * phase)
         return AudioBuffer(total / sum(weights), sample_rate)
