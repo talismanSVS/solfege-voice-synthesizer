@@ -3869,6 +3869,150 @@ python -m svs voices
 
 - `import svs` fails, the `svs` launcher is removed and the sources are left in place.
 
+## 14.6 Listening Evaluation Protocol
+
+*Scope (approved 2026-12-14): TC-LISTEN-001 to TC-LISTEN-008 verify the listening evaluation protocol (TDD 42.5) with `tests/unit/test_listening_protocol.py`: the stimulus package, the blank form, the scorer and the command line. They verify the instrument, not the sound. They do not replace a listening evaluation, which stays a manual step by a reviewer; no session has been held, so SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005 and SRS-CHOIR-004 stay Partial. The protocol is not blind, and the first test run builds the package (about 10 seconds).*
+
+### TC-LISTEN-001 — Public Contract
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004, SRS-CORE-003 |
+
+**Steps**
+
+- Inspect `CATEGORIES`, `MIN_PASSING_SCORE`, `REQUIREMENTS` and `svs.__all__`.
+
+**Expected Results**
+
+- Eleven categories (the ten of QA 17.7 plus Stereo Placement), a minimum passing score of 3 and the category-to-requirement map are fixed; the module is not part of the public API.
+
+### TC-LISTEN-002 — Stimulus Package
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004 |
+
+**Steps**
+
+- Build a package into a new directory, twice, and with other seeds, sample rates and voice directories.
+- Read the WAV files with the standard library and compare them with the manifest.
+
+**Expected Results**
+
+- Exactly 22 WAV files, a manifest and a blank form are written; each WAV matches its manifest hash, size, level and channel count; every category is covered; syllable stimuli sing the syllable they are named for and every note is in range.
+- The package is byte-identical for the same inputs; the manifest has no timestamps, paths or personal data.
+- A non-empty directory is refused and left alone; a failed build leaves no directory.
+
+### TC-LISTEN-003 — Stimuli Differ As Named
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Audio Quality |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004 |
+
+**Steps**
+
+- Measure the A/B stimuli: pitch swing, 4 to 8 kHz energy share, tail length, channel centroids.
+
+**Expected Results**
+
+- Vibrato-on swings the fundamental well beyond vibrato-off; breathiness rises from none to default to high; reverb-on keeps a tail; the stereo chord has the recorded pans and the high voice is left. These are signal proxies; they say nothing about how the stimuli sound.
+
+### TC-LISTEN-004 — Blank Form
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-CORE-003 |
+
+**Steps**
+
+- Read the generated form.
+
+**Expected Results**
+
+- The form carries the manifest digest, empty reviewer fields, the 1 to 5 scale and one unscored row per stimulus and category (48).
+
+### TC-LISTEN-005 — Record Validation and Package Integrity
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-CORE-003 |
+
+**Steps**
+
+- Submit valid and invalid records; modify, remove and rename package files.
+
+**Expected Results**
+
+- A complete record is accepted; each malformed field, score, comment, reviewer detail, unknown key, duplicate, missing row, wrong digest or missing/altered score scale is rejected with a located message.
+- A modified or missing WAV, or a manifest file name that is not a plain `.wav` name, is rejected before any score is accepted; extra files are ignored. Inputs and the package are never modified.
+
+### TC-LISTEN-006 — Scoring Rule
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004, SRS-CORE-003 |
+
+**Steps**
+
+- Score records with one low score in each mapped category.
+
+**Expected Results**
+
+- Any 1 gives Fail, otherwise any 2 gives Needs Review, otherwise Pass (3 is acceptable); a low score marks only its own requirement; unmapped categories affect only the overall result; the summary is immutable and reports `blind` as false.
+
+### TC-LISTEN-007 — Command Line
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-CORE-003 |
+
+**Steps**
+
+- Run `prepare` and `summarize` through `main` and `python -m svs.evaluation`.
+
+**Expected Results**
+
+- `summarize` prints `result:`, `blind: no` and one line per requirement and exits 0 even for Fail; an invalid record or a modified stimulus exits 1 with one `error:` line; usage errors exit 2; `prepare` refuses a non-empty directory.
+
+### TC-LISTEN-008 — Shipped Voices
+
+| Attribute | Value |
+|---|---|
+| Priority | Low |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-CORE-003 |
+
+**Steps**
+
+- List the voices used by the default package.
+
+**Expected Results**
+
+- The default package uses the four shipped voices.
+
 # 15. Configuration, Error Handling, and Logging
 
 ## 15.1 Configuration Testing
@@ -4409,9 +4553,12 @@ Listening evaluation should include the following categories:
 | Breathiness | Noise contribution is controlled |
 | Effects | Reverb and other effects are not excessively intrusive |
 | Artifacts | No unwanted clicks, pops, or discontinuities |
+| Stereo Placement | Voices sit at their intended positions in a stereo mix (added 2026-12-14; SRS-CHOIR-004) |
 | Overall Quality | Output is acceptable for the intended prototype stage |
 
 Listening evaluation should use consistent playback equipment and documented volume settings.
+
+The repeatable form of this evaluation (a fixed stimulus package, a form and a scorer) is defined in 14.6; the scoring rule is in QMP 49.1. Free-text comments are written by the reviewer and are not screened, so they should not contain names or contact details.
 
 ## 17.8 Audio Quality Baselines
 
@@ -4697,6 +4844,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Packaging | TC-PKG-001 to TC-PKG-007 | Metadata, wheel, installed copy, console script |
 | CI Package Build | TC-CI-001 to TC-CI-009 | Workflow steps, build, smoke test, pins |
 | Editable Install | TC-EDIT-001 to TC-EDIT-006 | Developer install, live edits, uninstall |
+| Listening Evaluation Protocol | TC-LISTEN-001 to TC-LISTEN-008 | Stimulus package, form, scorer, integrity |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
 | Error Handling | TC-ERR-001 to TC-ERR-007 | Exception behavior and recovery |
 | Logging | TC-LOG-001 to TC-LOG-003 | Diagnostic output |

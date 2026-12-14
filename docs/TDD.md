@@ -2861,6 +2861,15 @@ Render
 
 WAV
 
+## 42.5 Listening Evaluation Protocol (approved 2026-12-14)
+
+- **Purpose.** Signal tests cannot say whether the output sounds right. `svs.evaluation` makes a human listening session repeatable and its result traceable; it does not judge sound. It is a developer tool, separate from the `svs` command and not exported from `svs`.
+- **Package.** `build_listening_package(directory, voices_directory=None, sample_rate=44100, seed=0)` renders 22 fixed stimuli with the offline renderer from the shipped voices: seven Fixed-Do syllables, an ascending scale, one Do per voice, a sustained note, vibrato off and on, breathiness none, default and 0.5, reverb off and on, and a four-voice chord in mono and in stereo (pans -0.6, -0.2, 0.2, 0.6, because the shipped voices all have pan 0). A/B pairs differ in one voice-profile field, recorded as `overrides` in the manifest. Files are 16-bit WAV at the real output levels (no loudness matching). The manifest holds sizes, levels, SHA-256 hashes, the software version and seed, and `"blind": false`; it has no timestamps or paths, so the same inputs give identical bytes. Everything is rendered before anything is written, a non-empty directory is refused and nothing is overwritten.
+- **Form and scoring.** The blank form is bound to the manifest by its SHA-256 and lists one row per stimulus and category (eleven categories: QA 17.7 plus Stereo Placement). `evaluate_record(record, package_directory)` first checks every WAV against the manifest hash (a changed or missing file, or a file name that is not a plain `.wav` name, is rejected), then validates the record strictly (unknown keys, the exact approved scale, an opaque reviewer id, a valid date, equipment and volume text, integer scores 1 to 5, comments of at most 1000 characters and required below 3) and returns an immutable `EvaluationSummary`. The rule is in QMP 49.1.
+- **Command line.** `python -m svs.evaluation prepare DIR [--voices-directory D] [--seed N]` and `summarize --record FILE --package DIR`. `summarize` exits 0 whenever it computes a result (the outcome is printed), 1 for an `SVSError`, 2 for usage errors.
+- **Verification.** TC-LISTEN-001 to 008 (QA 14.6).
+- **Not implemented.** Recording the session, several reviewers or an aggregate, blind or ABX tests, a GUI, and the numeric baselines of QA 17.8. The first real listening evaluation is manual.
+
 # 43. Build and Packaging Design
 
 The project shall use a Python package layout.

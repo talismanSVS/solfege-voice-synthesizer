@@ -798,6 +798,14 @@ WAV / Playback Output
 | TC-EDIT-004 | Editable commands | SRS-CLI-001 |
 | TC-EDIT-005 | Edits are live | SRS-API-004, SRS-MAINT-004 |
 | TC-EDIT-006 | Editable uninstall | SRS-PORT-001 |
+| TC-LISTEN-001 | Listening protocol contract | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004, SRS-CORE-003 |
+| TC-LISTEN-002 | Listening stimulus package | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004 |
+| TC-LISTEN-003 | Stimuli differ as named | SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004 |
+| TC-LISTEN-004 | Listening blank form | SRS-CORE-003 |
+| TC-LISTEN-005 | Listening record validation and integrity | SRS-CORE-003 |
+| TC-LISTEN-006 | Listening scoring rule | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004, SRS-CORE-003 |
+| TC-LISTEN-007 | Listening command line | SRS-CORE-003 |
+| TC-LISTEN-008 | Listening shipped voices | SRS-CORE-003 |
 | TC-VIB-006 | Curve generator matches constant pitch | SRS-EXP-002, SRS-SYN-005 |
 | TC-VIB-007 | Phase accumulation | SRS-EXP-002 |
 | TC-VIB-008 | No aliasing during a sweep | SRS-EXP-002 |
@@ -2366,8 +2374,8 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-NOTE-005 | Configurable Reference Pitch | TC-FREQ-007, TC-FREQ-008 | Covered |
 | SRS-SYN-001 | Fundamental Frequency | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005, TC-VOC-003 | Covered |
 | SRS-SYN-002 | Harmonic Content | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005 | Covered |
-| SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003, TC-RENDER-001 | Partial (formants and the envelope are applied per event by the renderer; the TC-FORM-002 listening evaluation is pending) |
-| SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-ADSR-001 to TC-ADSR-006, TC-RENDER-001 | Partial (the renderer applies the envelope and release; sustained-vowel listening evaluation pending) |
+| SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003, TC-RENDER-001, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-006 | Partial (formants and the envelope are applied per event by the renderer; the TC-FORM-002 listening evaluation is pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
+| SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-ADSR-001 to TC-ADSR-006, TC-RENDER-001, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-006 | Partial (the renderer applies the envelope and release; sustained-vowel listening evaluation pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
 | SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001, TC-OSC-003, TC-FORM-001, TC-VIB-010, TC-VIB-011, TC-VIB-014 | Covered (the whole rendered chain, including vibrato, is deterministic for a seed) |
 | SRS-PHON-001 | Phonetic Representation | TC-PHON-001, TC-PHON-002, TC-PHON-003, TC-PHON-004 | Covered |
 | SRS-PHON-002 | Consonant Attack | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
@@ -2379,10 +2387,10 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-VOICE-004 | Range Validation | TC-VOICE-005, TC-VOICE-006, TC-ERR-003 | Covered (TC-ERR-003 dedicated case not yet written; `VoiceRangeError` is asserted in the validator, renderer and API suites) |
 | SRS-VOICE-005 | Range Policies | TC-VOICE-006 | Covered |
 | SRS-EXP-001 | ADSR | TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | Covered |
-| SRS-EXP-002 | Vibrato | TC-VIB-001, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-005, TC-VIB-006 to TC-VIB-015 | Partial (the engine renders vibrato from the voice profile, measured by signal tests; the listening evaluation is pending) |
-| SRS-EXP-003 | Reverb | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004, TC-RENDER-001 | Partial (applied per track by the renderer with the tail kept; listening evaluation and peak-memory measurement pending) |
+| SRS-EXP-002 | Vibrato | TC-VIB-001, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-005, TC-VIB-006 to TC-VIB-015, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-003, TC-LISTEN-006 | Partial (the engine renders vibrato from the voice profile, measured by signal tests; the listening evaluation is pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
+| SRS-EXP-003 | Reverb | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004, TC-RENDER-001, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-003, TC-LISTEN-006 | Partial (applied per track by the renderer with the tail kept; listening evaluation and peak-memory measurement pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
 | SRS-EXP-004 | Dynamics | GAP | GAP |
-| SRS-EXP-005 | Breathiness | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004, TC-RENDER-001 | Partial (applied per event by the renderer; listening evaluation pending) |
+| SRS-EXP-005 | Breathiness | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004, TC-RENDER-001, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-003, TC-LISTEN-006 | Partial (applied per event by the renderer; listening evaluation pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
 | SRS-MIDI-004 | Device Abstraction | GAP | GAP |
 | SRS-MIDI-005 | Note Lifecycle | GAP | GAP |
 | SRS-MIDI-006 | Multiple Notes | GAP | GAP |
@@ -2401,7 +2409,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-CHOIR-001 | Simultaneous Voices | TC-MIX-002, TC-RENDER-003 | Partial (renderer and mixer implemented; choir listening acceptance pending) |
 | SRS-CHOIR-002 | Independent Voice Parameters | GAP | GAP |
 | SRS-CHOIR-003 | Mixing | TC-MIX-001, TC-MIX-003, TC-MIX-006, TC-RENDER-003 | Partial (renderer integration done; listening acceptance pending) |
-| SRS-CHOIR-004 | Stereo Placement | TC-MIX-005, TC-RENDER-003 | Partial (voice pan applied in the renderer; listening evaluation pending) |
+| SRS-CHOIR-004 | Stereo Placement | TC-MIX-005, TC-RENDER-003, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-003, TC-LISTEN-006 | Partial (voice pan applied in the renderer; listening evaluation pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
 | SRS-CHOIR-005 | Ensemble Variation | GAP | GAP |
 | SRS-API-002 | Voice Loading | TC-VOICE-002, TC-API-002, TC-API-008 | Covered |
 | SRS-API-003 | Note Synthesis | TC-API-001 | Covered |

@@ -2559,3 +2559,85 @@ Approve the API/design decisions only after confirming the phase convention, pea
 The reviewed implementation and signal tests are verified locally for the focused suites. Keep SRS-EXP-002 Partial until a listening evaluation confirms the sound quality, and retain hosted CI confirmation as an open project item. No broader test suite or listening test was run for this verification.
 
 **Entry recorded by:** Grace.
+
+---
+
+# Grace Review - Listening Evaluation Protocol Tests
+
+**Date:** 2026-12-14
+**Scope:** Static review of `tests/unit/test_listening_protocol.py` against its proposed stimulus/form/scoring contract, QA 6.6 and 17.7, QMP 47 to 49, SRS coverage and repository implementation status. Tests were not run.
+
+## Review
+
+- The proposal correctly tests the *instrument* for manual review rather than claiming automated tests can judge sound. Coverage includes 22 reproducible stimuli, manifest metadata and WAV hashes, category coverage, a manifest-bound blank form, strict record validation, comment requirements, scoring aggregation, CLI behavior, privacy-conscious reviewer identifiers, and stimulus-generation safety. It explicitly keeps the actual listening session and acceptance decision manual.
+- **The proposed feature is not implemented or traced yet.** The test file is marked RED and imports `svs.evaluation`, but no `src/svs/evaluation` module is present. TC-LISTEN-001 to 008 are not yet defined in QA or mapped in the RTM, and TDD has no approved design. Treat the file as a proposal; its tests cannot currently run against the repository.
+- **Package integrity is not verified at evaluation time.** The package-build tests check each WAV against the manifest once, and the blank form binds to the manifest digest. But the record-validation cases do not modify or remove a WAV after package creation and verify rejection. A changed audio file could then be reviewed while the manifest and form digest remain unchanged, allowing a score to be accepted for a different stimulus. Add tampered/missing-stimulus cases and require the scorer to check each manifest file/hash before accepting a record.
+- **The score outcome policy exceeds the current QMP text.** Tests hard-code 3 as the minimum Pass, any 1 as Fail, and otherwise any 2 as Needs Review; QMP 49 currently defines the 1-to-5 labels and says a minimum should be agreed, but does not specify these thresholds or aggregation rules. Approve and document the thresholds and per-category/per-requirement aggregation in QMP before binding implementation tests to them.
+- QA 17.7 has no Stereo Placement category. The proposal identifies this gap and adds a stereo stimulus with explicit pans; update the QA category list and SRS/RTM mapping as part of approval. Keep listening scores as evidence, not an automatic requirement-status transition; the proposal properly says a single reviewer Pass cannot move an RTM row to Covered.
+- The package/form privacy checks cover generated metadata and an opaque reviewer ID, but completed score comments are arbitrary free text and can contain names or contact details. Clarify that the privacy guarantee applies to generated package/reviewer fields, or add guidance/validation if completed records are expected to be shared.
+- Fixed, descriptive stimulus IDs and playback order make this a non-blind protocol. That matches the stated out-of-scope decision for ABX/blind testing, but it should remain explicit when interpreting comparative A/B scores.
+
+## Recommendation
+
+Before approval, add package-integrity tests for missing/modified WAVs, align QMP 49 with the implemented scoring/aggregation policy, define/map TC-LISTEN-001 to 008 and add the Stereo Placement category to QA 17.7 and RTM. Preserve the manual reviewer as the authority for perceptual acceptance and keep the non-blind protocol limitation visible in results. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Listening Evaluation Protocol
+
+**Date:** 2026-12-14
+
+**Approved by the Product Owner:** all recommendations, with the minimum passing score of 3.
+
+**Grace's findings fixed:**
+- **Package integrity:** `evaluate_record` checks every manifest WAV against its SHA-256 before accepting a record, and requires each manifest `file` to be a plain `.wav` name. New tests: modified WAV, missing WAV, five bad file names, extra files ignored, and `summarize` exit 1 for a modified stimulus.
+- **Non-blind visibility:** the manifest says `"blind": false`, `EvaluationSummary.blind` carries it, and `summarize` prints `blind: no` on its second line.
+- **Thresholds:** QMP 49.1 now states the rule (3 is the minimum, any 1 is Fail, otherwise any 2 is Needs Review) and the aggregation, and that results are evidence only.
+- **Stereo Placement:** added to QA 17.7 and mapped to SRS-CHOIR-004.
+- **Traceability:** TC-LISTEN-001 to 008 are defined in QA 14.6 and mapped in the RTM; TDD 42.5 describes the design.
+- **Comment privacy:** documented in QA 17.7 and QMP 49.1: the no-personal-data guarantee covers generated package and reviewer fields only; comments are free text and are not screened.
+
+**Colin (tests):** `tests/unit/test_listening_protocol.py` (131 tests) header is GREEN. One test defect found on the first real run: the `python -m` test did not set `PYTHONPATH` (it only passed in my scratch shell); it now follows `test_cli.py`.
+
+**Carl (implementation):** new `src/svs/evaluation.py`: `build_listening_package`, `evaluate_record`, `EvaluationSummary`, `main`; not exported from `svs`. No other source change.
+
+**Chuck (docs):** QA 17.7, 14.6 and scope table; RTM map and the six requirement rows (statuses unchanged: still Partial, notes say the protocol is ready but no session has been held); QMP 49.1; TDD 42.5. README not yet updated.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors; 3629 tests pass in the repository `.venv` (3498 + 131). A deliberate break of the hash check was caught by two tests. Local Windows only. **Not verified:** how any stimulus sounds (no listening session has been held), hosted CI.
+
+**Open:** a first listening session by the Product Owner or a named reviewer; the stimulus levels are unmatched on purpose; peak reverb memory; hosted CI; late render-option validation; the `AudioBuffer`/`FormantProcessor` frame guard; publishing and a release process; strict editable mode, sdist installation, macOS; logging and general configuration; stale GAP rows in the RTM; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Listening Evaluation Protocol
+
+**Date:** 2026-12-14
+**Scope:** Final review of `svs.evaluation`, the listening-protocol tests and QA/QMP/TDD/RTM alignment. I collected the focused test module and attempted execution locally; pytest fixture execution was blocked by sandbox temporary-directory permissions.
+
+## Verification
+
+- The protocol is implemented and approved. It builds the 22-stimulus package, binds the blank form to the manifest, validates records and file names, verifies each WAV hash before scoring, exposes the non-blind status, and reports evidence without changing RTM status. The prior review's missing-WAV/hash, QMP threshold, Stereo Placement and comment-privacy findings are addressed in implementation and docs. TC-LISTEN-001 to 008 are defined and mapped.
+- During final review I found that the scorer accepted a missing or altered numeric score-label scale: it checked the score values but ignored `record.scale`. I fixed this by requiring the exact approved scale, added missing/altered-scale rejection cases, and updated QA 14.6 and TDD 42.5. This prevents a form with reversed or changed labels from being summarized under the approved numeric thresholds.
+- `pytest --collect-only` discovers **133 tests**. Ruff lint and format checks passed for the implementation and focused test file; `git diff --check` found no whitespace errors.
+- The runtime test attempt was inconclusive: the four non-fixture contract tests ran, but pytest could not access its temporary base directory for the package fixture and exited with setup errors. This is a sandbox filesystem limitation, not a reported assertion failure. The earlier owner-reported 131-pass result predates the two scale-validation cases and is not independent evidence for this final change.
+- No human listening session was conducted. Automated protocol tests validate the tool and signal properties only; they do not evaluate whether the audio sounds acceptable. The affected quality requirements correctly remain Partial.
+
+## Recommendation
+
+The protocol design and traceability are coherent, and the scale binding issue is now covered in code and tests. Re-run the full 133-case protocol suite in a host environment where pytest can use temporary directories, then conduct and record the first manual listening session before changing any listening-dependent RTM status. No perceptual acceptance is claimed here.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - README Listening Evaluation Update
+
+**Date:** 2026-12-14
+
+README only: a new subsection "Listening evaluation (manual)" (the two commands, what `prepare` writes, what the reviewer fills in, how `summarize` scores and exits, and the limits: evidence only, not blind, unmatched levels, free-text comments, no session held), the test count (3631) and `test_listening_protocol.py` in the test list. No source, test or other doc changes; tests not rerun after the final verification run (3631 passed).
+
+**Entry recorded by:** Claude (Owner Decision).
