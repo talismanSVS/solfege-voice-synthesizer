@@ -2641,3 +2641,94 @@ The protocol design and traceability are coherent, and the scale binding issue i
 README only: a new subsection "Listening evaluation (manual)" (the two commands, what `prepare` writes, what the reviewer fills in, how `summarize` scores and exits, and the limits: evidence only, not blind, unmatched levels, free-text comments, no session held), the test count (3631) and `test_listening_protocol.py` in the test list. No source, test or other doc changes; tests not rerun after the final verification run (3631 passed).
 
 **Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - Hosted CI Confirmation Tests
+
+**Date:** 2026-12-14
+**Scope:** Static review of `tests/unit/test_ci_confirmation.py`, its proposed verifier contract, `.github/workflows/ci.yml`, and CI/package traceability. Tests were not run; the proposal imports `svs.ci_confirmation`, which is not present in `src/svs/`.
+
+## Review
+
+- The proposal has a useful safety boundary: it consumes saved GitHub REST JSON offline, uses no credentials or network client, does not modify the RTM, distinguishes malformed evidence from a failed run, and requires success for both configured Ubuntu/Python matrix jobs plus the 3.14 distribution artifact. Adversarial cases cover failed/missing steps, wrong commits/run IDs, unexpected jobs, artifact expiry/size/name, malformed JSON and CLI behavior. The suite correctly says only a real hosted run can establish hosted CI success.
+- **Repository identity is not bound.** `verify_run` accepts only the run, jobs, artifacts and expected commit SHA. It checks the workflow path and commit but not the repository's `full_name` (or stable repository ID) or workflow ID. A run from another repository using the same path, matrix, artifact name and commit could therefore satisfy the contract and produce a false confirmation. Require the expected repository identity and workflow ID as inputs (or otherwise bind evidence to the intended repository/workflow), validate them, and add mismatch/missing-field rejection tests before approval.
+- **The fixtures are synthetic.** They imitate the documented REST shape but are not captured from an actual completed run. The proposal appropriately calls this out, but must verify field names, job labels and step naming against the first live run; schema drift must fail closed with a useful validation error rather than accepting incomplete evidence.
+- The tests assert that all expected checks ran successfully and the artifact is present, but do not prove artifact contents correspond to the successful run's `dist/` output beyond the artifact name, size and unexpired flag. This is adequate for the stated limited confirmation only if explicitly described as existence evidence; do not imply artifact reproducibility, package integrity, or installation from the uploaded artifact.
+- Scope and status boundaries are sound: a successful run confirms only one commit and Linux Python 3.10/3.14. It does not close cross-platform support, sdist installation, release/publishing, or the broader SRS-PORT-001 requirement. Retain those limits in the verifier output and RTM wording.
+- The test header says RED and pending Product Owner approval. TC-CIHOST-001 to 006 are not yet present in the QA plan, and the verifier design has not been added to TDD or mapped in the RTM. Do not treat this proposal as implemented or CI confirmation as complete. Upon approval, add those traceability entries and implement the verifier before running the focused tests.
+
+## Recommendation
+
+Request changes to the proposal before approval: bind evidence to the intended repository and workflow ID, add negative tests for other/missing identities, and clarify that artifact checks confirm only presence and metadata. Then approve and implement with QA/TDD/RTM traceability. Validate the JSON assumptions against a real hosted run and retain the explicit per-commit/platform limits. No tests were run for this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Hosted CI Confirmation
+
+**Date:** 2026-12-14
+
+**Approved by the Product Owner:** all recommendations.
+
+**Grace's findings fixed:**
+- **Identity binding:** `verify_run` and the command now require the expected repository (`OWNER/NAME`, compared without regard to case) and workflow id, which must come from outside the evidence; the run's `repository.full_name` and `workflow_id` and the artifact's `workflow_run.id` must match. Only the base repository is bound, so a pull request from a fork still passes. New tests cover wrong or missing identities (findings or `ValidationError`) and invalid expected values.
+- **Artifact evidence:** every result ends with a `scope:` line saying the artifact is existence evidence only (name, size, not expired) and that the result covers one commit on Linux with Python 3.10 and 3.14, not macOS, Windows, sdist installation or release.
+- **Synthetic fixtures:** the field names follow the published REST shape and have not been checked against a live run. QA 14.7 adds a manual first-run procedure: verify the first real run's documents with the tool and fix the verifier and fixtures together if the shape differs, before recording anything.
+- **Traceability:** TC-CIHOST-001 to 006 are defined in QA 14.7 and mapped in the RTM (SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001; statuses unchanged); TDD 44.2 describes the design.
+
+**Colin (tests):** `tests/unit/test_ci_confirmation.py` (131 tests) header is GREEN.
+
+**Carl (implementation):** new `src/svs/ci_confirmation.py` (`verify_run`, `CIConfirmation`, `main`; not exported from `svs`; no network library, no environment access). No other source change.
+
+**Chuck (docs):** QA 14.7 and scope table; RTM map and three requirement rows (notes only); TDD 44.2. README not yet updated.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors. Two deliberate breaks of the new identity checks (repository, artifact run id) were each caught. Local Windows only. **Not done:** hosted CI is still unconfirmed. Nobody has fetched a real run's documents or run the checker on them, so nothing here shows that GitHub ran or passed the workflow.
+
+**Open:** the first live-run verification (by a person with access to the repository); the synthetic-shape risk; a first listening session; peak reverb memory; late render-option validation; the `AudioBuffer`/`FormantProcessor` frame guard; publishing and a release process; strict editable mode, sdist installation, macOS; logging and general configuration; stale GAP rows in the RTM; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Hosted CI Confirmation
+
+**Date:** 2026-12-14
+**Scope:** Final review of `svs.ci_confirmation`, its 131 focused tests, CI workflow alignment and QA/TDD/RTM traceability. Focused test execution was attempted locally; the host could not provide pytest an accessible temporary directory.
+
+## Verification
+
+- The prior review's blocking identity gap is closed. The verifier requires the intended repository and workflow ID as external inputs, compares them with `run.repository.full_name` and `run.workflow_id`, and requires the artifact's `workflow_run.id` to match the run. Tests include wrong/missing repository/workflow identity and wrong artifact-run cases. The API remains offline, does not load tokens or make network calls, and does not edit the RTM.
+- The output clearly limits confirmation to one commit on Linux/Python 3.10 and 3.14 and describes the artifact as existence evidence only. The first-run procedure and the unchanged Partial RTM status preserve the synthetic-fixture and no-hosted-run limits. TC-CIHOST-001 to 006 are now defined in QA 14.7, described in TDD 44.2 and mapped in the RTM.
+- Static checks passed: Ruff lint, Ruff format check, Pyright (0 errors/warnings), and `git diff --check`. Pytest collection found **131 tests**. The execution attempt showed **115 passed and 16 fixture setup errors** because pytest could not access its temporary directory (`WinError 5`); these errors are environmental, so the full focused suite is not runtime-verified in this sandbox.
+- One minor hardening item remains: workflow path matching uses `startswith(".github/workflows/ci.yml")`, which also accepts suffixes such as `.github/workflows/ci.yml-malicious`. The expected workflow ID is the stronger repository-bound identifier, so this does not bypass the intended identity check when the caller supplies the correct external ID; nevertheless, constrain the path to the exact filename or the GitHub `@refs/...` suffix form and add a near-prefix rejection test.
+- No real GitHub run was fetched or checked. These results verify the evidence checker locally only; they do not establish that hosted CI has passed or that the uploaded artifact's contents are correct.
+
+## Recommendation
+
+Accept the implementation and traceability with the path-boundary hardening noted above. Re-run all 131 focused tests in a host environment with working pytest temp storage, then use an actual completed GitHub Actions run's run/jobs/artifacts JSON with the independently sourced repository and workflow ID. Record that result before changing hosted-CI RTM status. Keep cross-platform, sdist-install and artifact-content claims out of scope.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Hosted CI Confirmation Verification Fix
+
+**Date:** 2026-12-14
+
+Grace accepted the implementation with one hardening item, now fixed: the workflow path was matched with `startswith`, which also accepted `.github/workflows/ci.yml-malicious`. It must now be exactly `.github/workflows/ci.yml` or that name followed by `@` and a non-empty ref. Four rejection tests were added (near-prefix, longer name, sub-path, empty ref); the existing `@refs/heads/...` acceptance test still passes.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors; 3766 tests pass in the repository `.venv` (the 131 focused tests became 135). This is independent runtime evidence for the full focused suite, which Grace could not run in her sandbox. Local Windows only. **Still not done:** no real GitHub run has been fetched or checked, so hosted CI remains unconfirmed; QA 14.7's manual first-run procedure is the next step for someone with repository access.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Owner Decision - README Hosted CI Confirmation Update
+
+**Date:** 2026-12-14
+
+README only: a new subsection "Confirming a hosted CI run" (what to save, where the repository and workflow id must come from, the command, the output and exit codes, what "confirmed" means and its limits: one commit, Linux only, artifact existence only, no RTM change, synthetic-shape risk), the test count (3766) and `test_ci_confirmation.py` in the test list. The README still says hosted CI is unconfirmed, which remains true. No source, test or other doc changes; tests not rerun after the last full run (3766 passed).
+
+**Entry recorded by:** Claude (Owner Decision).

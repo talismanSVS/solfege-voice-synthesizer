@@ -806,6 +806,12 @@ WAV / Playback Output
 | TC-LISTEN-006 | Listening scoring rule | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004, SRS-CORE-003 |
 | TC-LISTEN-007 | Listening command line | SRS-CORE-003 |
 | TC-LISTEN-008 | Listening shipped voices | SRS-CORE-003 |
+| TC-CIHOST-001 | CI evidence matches the workflow | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+| TC-CIHOST-002 | CI evidence is confirmed | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+| TC-CIHOST-003 | CI evidence is insufficient | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+| TC-CIHOST-004 | CI evidence is malformed | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+| TC-CIHOST-005 | CI confirmation command | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+| TC-CIHOST-006 | CI confirmation as a module | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
 | TC-VIB-006 | Curve generator matches constant pitch | SRS-EXP-002, SRS-SYN-005 |
 | TC-VIB-007 | Phase accumulation | SRS-EXP-002 |
 | TC-VIB-008 | No aliasing during a sweep | SRS-EXP-002 |
@@ -2357,7 +2363,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MIDI-002 | MIDI Note Off | GAP | GAP |
 | SRS-MIDI-003 | MIDI Velocity | GAP | GAP |
 | SRS-COMP-001 | JSON Input | TC-COMP-001, TC-COMP-002, TC-COMP-003, TC-COMP-005, TC-COMP-007 | Covered |
-| SRS-CLI-001 | CLI Availability | TC-CLI-005, TC-CLI-006, TC-CLI-007, TC-PKG-002, TC-PKG-003, TC-PKG-005, TC-PKG-006, TC-EDIT-004 | Covered (`python -m svs` and the installed `svs` console script, tested from a wheel installed into a bare directory; the editable install also runs it, TC-EDIT-004; the CI workflow also smoke-tests the installed command on Linux, TC-CI-004, but no hosted run has confirmed it and macOS is untested) |
+| SRS-CLI-001 | CLI Availability | TC-CLI-005, TC-CLI-006, TC-CLI-007, TC-PKG-002, TC-PKG-003, TC-PKG-005, TC-PKG-006, TC-EDIT-004, TC-CIHOST-001 to TC-CIHOST-006 | Covered (`python -m svs` and the installed `svs` console script, tested from a wheel installed into a bare directory; the editable install also runs it, TC-EDIT-004; the CI workflow also smoke-tests the installed command on Linux, TC-CI-004, but no hosted run has confirmed it and macOS is untested; the hosted-run evidence checker is ready (TC-CIHOST) but no real run has been verified with it) |
 | SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-COMP-007, TC-API-005, TC-CLI-002, TC-PKG-006 | Partial (parser, scheduler, renderer, API, module CLI and installed console script integrated; vibrato is rendered; listening acceptance pending) |
 | SRS-CORE-002 | Stage Isolation | GAP | GAP |
 | SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007, TC-API-005, TC-CLI-002 | Partial (parse, schedule and render work offline through the API and `python -m svs`; listening acceptance pending) |
@@ -2442,8 +2448,8 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MAINT-001 | Separation of Concerns | GAP | GAP |
 | SRS-MAINT-002 | Configuration | TC-VOICE-001, TC-VOICE-002, TC-VOICE-008, TC-CONFIG-001 to TC-CONFIG-005, TC-REL-004 | Partial (voice profiles are external JSON and tested; no general configuration file, environment or runtime precedence exists, so the TC-CONFIG cases are not written) |
 | SRS-MAINT-003 | Automated Testing | GAP | GAP |
-| SRS-MAINT-004 | Versioning | TC-PKG-001, TC-PKG-004, TC-PKG-005, TC-CI-002, TC-CI-003, TC-CI-008, TC-CI-009 | Partial (one version, `0.1.0`, in `pyproject.toml` and `svs.__version__`, tested; the CI workflow builds the sdist and wheel, but no hosted run has confirmed it and there is no tagged release process or release notes yet) |
-| SRS-PORT-001 | Operating Systems | TC-PORT-001, TC-PORT-002, TC-PORT-003, TC-PORT-004 | Partial (CI runs Linux on Python 3.10 and 3.14, development runs on Windows; the wheel installs and runs locally on Windows, TC-PKG-006, the editable install of a checkout is tested (TC-EDIT-001 to 006), and the CI workflow smoke-tests the installed command on Linux (TC-CI-004) but no hosted run has confirmed it; macOS untested; hosted CI unconfirmed; TC-PORT cases not written) |
+| SRS-MAINT-004 | Versioning | TC-PKG-001, TC-PKG-004, TC-PKG-005, TC-CI-002, TC-CI-003, TC-CI-008, TC-CI-009, TC-CIHOST-001 to TC-CIHOST-006 | Partial (one version, `0.1.0`, in `pyproject.toml` and `svs.__version__`, tested; the CI workflow builds the sdist and wheel, but no hosted run has confirmed it and there is no tagged release process or release notes yet; the hosted-run evidence checker is ready (TC-CIHOST) but no real run has been verified with it) |
+| SRS-PORT-001 | Operating Systems | TC-PORT-001, TC-PORT-002, TC-PORT-003, TC-PORT-004, TC-CIHOST-001 to TC-CIHOST-006 | Partial (CI runs Linux on Python 3.10 and 3.14, development runs on Windows; the wheel installs and runs locally on Windows, TC-PKG-006, the editable install of a checkout is tested (TC-EDIT-001 to 006), and the CI workflow smoke-tests the installed command on Linux (TC-CI-004) but no hosted run has confirmed it; macOS untested; hosted CI unconfirmed; TC-PORT cases not written; the hosted-run evidence checker is ready (TC-CIHOST) but no real run has been verified with it) |
 | SRS-PORT-002 | Audio Abstraction | TC-PORT-005 | Partial (no platform audio behavior exists yet, only offline WAV output; TC-PORT-005 not written) |
 | SRS-SEC-001 | Local Processing | TC-SEC-003 | Partial (no network code in `src/`; TC-SEC-003 not written) |
 | SRS-SEC-002 | Input Validation | TC-COMP-002, TC-COMP-003, TC-API-007, TC-CLI-005, TC-CLI-006 | Covered (TC-SEC-001 and TC-SEC-002 dedicated case not yet written) |

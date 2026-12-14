@@ -2970,6 +2970,15 @@ Package Build
 
 Artifact Publication
 
+## 44.2 Hosted CI confirmation (approved 2026-12-14)
+
+- **Purpose.** Tests cannot show that GitHub ran the workflow; a person with access has to look at a real run. `svs.ci_confirmation` checks the *evidence* of that run offline, so the claim "hosted CI passed for commit X" is recorded against a verifiable record rather than a memory. It is a developer tool, not exported from `svs` and not part of the `svs` command. It imports no network library and reads no token.
+- **Input.** The three REST documents for a run (`GET /repos/{owner}/{repo}/actions/runs/{id}` and its `/jobs` and `/artifacts`) saved as JSON, plus the expected commit (40 lowercase hex digits), repository (`OWNER/NAME`) and workflow id. The repository and workflow id are supplied from outside the evidence, so a run of another repository cannot satisfy the check. Only a few fields are read; a missing or mistyped field raises `ValidationError` (a wrong file never looks like a failed run). The fixtures are synthetic, so the first real run also checks that the field names are right.
+- **Confirmed means** every check holds. Run: name `CI`, path `.github/workflows/ci.yml`, the expected commit, repository (case-insensitive, base repository only) and workflow id, a `push` or `pull_request` event, completed with success. Jobs: exactly the Python 3.10 and 3.14 jobs, each completed with success for the same run id and commit on an `ubuntu-latest` runner, with the checkout and setup-python steps and every named step of `ci.yml` in order and successful; `Upload distribution` succeeded on 3.14 and was skipped on 3.10. Artifacts: exactly one, `dist`, not expired, non-empty and belonging to the run. Every failed check is listed. A re-run is confirmed with a note. A test keeps the expected names equal to the workflow.
+- **Output and limits.** `confirmed: yes|no`, the facts or one `finding:` line per failed check, and a `scope:` line: one commit, Linux and Python 3.10 and 3.14 only; the artifact is existence evidence (name, size, not expired), not proof of its contents; macOS, Windows, sdist install and release are not covered. Exit 0 only when confirmed, 1 when not confirmed or for an `SVSError`, 2 for usage errors.
+- **Verification.** TC-CIHOST-001 to 006 (QA 14.7), plus a manual first-run procedure.
+- **Not implemented.** Fetching runs, authentication, other workflows or platforms, and release checks.
+
 # 45. Detailed Module Design
 
 ## 45.1 domain

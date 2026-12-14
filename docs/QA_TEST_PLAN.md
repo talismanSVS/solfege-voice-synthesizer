@@ -4013,6 +4013,116 @@ python -m svs voices
 
 - The default package uses the four shipped voices.
 
+## 14.7 Hosted CI Confirmation
+
+*Scope (approved 2026-12-14): TC-CIHOST-001 to TC-CIHOST-006 verify the checker for the evidence of a hosted CI run (TDD 44.2) with `tests/unit/test_ci_confirmation.py`, using synthetic documents in the published GitHub REST shape. They do not confirm that any real run happened or passed: hosted CI stays unconfirmed until a person fetches a real run's three documents, verifies them with this tool and records the result in the log. The expected repository and workflow id must come from outside the evidence (the repository's Actions page); values copied from the run JSON prove nothing. The result is existence evidence for one commit on Linux with Python 3.10 and 3.14; it does not cover macOS, Windows, sdist installation, release or the contents of the artifact, and it does not change the RTM.*
+
+**Procedure for the first live run (manual).** Save `GET /repos/{owner}/{repo}/actions/runs/{id}`, `.../runs/{id}/jobs` and `.../runs/{id}/artifacts` as JSON files (a browser works for a public repository; a private one needs an authenticated request, which this tool never makes). Run `python -m svs.ci_confirmation verify --run run.json --jobs jobs.json --artifacts artifacts.json --commit <40-hex sha> --repository OWNER/NAME --workflow-id N`. If the tool reports a malformed field, the real API shape differs from the fixtures: fix the verifier and fixtures together before recording anything. Record the printed result, the run number and the date in the handoff log.
+
+### TC-CIHOST-001 — Expectations Match the Workflow
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI evidence |
+| Component | svs.ci_confirmation |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+
+**Steps**
+
+- Compare the module's job names, named steps and artifact name with `.github/workflows/ci.yml`; inspect the module's imports.
+
+**Expected Results**
+
+- The expected job names are the workflow's matrix names, the named steps equal the workflow's named steps in order, and the artifact is the one the workflow uploads.
+- The module is not part of the public API and imports no network library and reads no environment variable.
+
+### TC-CIHOST-002 — Good Evidence Is Confirmed
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI evidence |
+| Component | svs.ci_confirmation |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+
+**Steps**
+
+- Verify well-formed evidence for a successful run of the right repository, workflow and commit.
+
+**Expected Results**
+
+- The run is confirmed with no findings; the facts describe the run; push and pull_request are accepted; the repository name is compared without regard to case; a fork's pull request is bound by the base repository; extra fields and steps are ignored; a re-run is confirmed but noted.
+- Every result carries the same scope line; inputs are not modified; the result is immutable.
+
+### TC-CIHOST-003 — Insufficient Evidence Is Not Confirmed
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI evidence |
+| Component | svs.ci_confirmation |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+
+**Steps**
+
+- Break one thing at a time: run name, path, commit, repository, workflow id, event, status, conclusion, each job, step, runner label, the upload step on each Python version, and the artifact (missing, extra, wrong name, expired, empty, from another run).
+
+**Expected Results**
+
+- The result is not confirmed and names the failed check; several failures are all listed; findings contain no URLs.
+
+### TC-CIHOST-004 — Malformed Evidence Is an Error
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI evidence |
+| Component | svs.ci_confirmation |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+
+**Steps**
+
+- Submit documents of the wrong shape, and invalid expected commit, repository or workflow id.
+
+**Expected Results**
+
+- A `ValidationError` names the field; a wrong file never looks like a failed run. A commit must be 40 lowercase hex digits, a repository `OWNER/NAME`, a workflow id a positive integer.
+
+### TC-CIHOST-005 — Command Line
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | CI evidence |
+| Component | svs.ci_confirmation |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+
+**Steps**
+
+- Run `verify` through `main` with good, failing, malformed, missing, oversized and wrongly identified evidence.
+
+**Expected Results**
+
+- Confirmed runs print `confirmed: yes`, the facts and the scope line and exit 0; others print `confirmed: no`, one `finding:` line per failed check and the scope line and exit 1; malformed input, an unreadable or oversized file or an invalid identity gives one `error:` line and exit 1; usage errors exit 2; files are not modified.
+
+### TC-CIHOST-006 — As a Module
+
+| Attribute | Value |
+|---|---|
+| Priority | Low |
+| Category | CI evidence |
+| Component | svs.ci_confirmation |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+
+**Steps**
+
+- Run `python -m svs.ci_confirmation verify ...` from another directory.
+
+**Expected Results**
+
+- It runs as a module with the same output.
+
 # 15. Configuration, Error Handling, and Logging
 
 ## 15.1 Configuration Testing
@@ -4845,6 +4955,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | CI Package Build | TC-CI-001 to TC-CI-009 | Workflow steps, build, smoke test, pins |
 | Editable Install | TC-EDIT-001 to TC-EDIT-006 | Developer install, live edits, uninstall |
 | Listening Evaluation Protocol | TC-LISTEN-001 to TC-LISTEN-008 | Stimulus package, form, scorer, integrity |
+| Hosted CI Confirmation | TC-CIHOST-001 to TC-CIHOST-006 | Evidence checker for a hosted run |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
 | Error Handling | TC-ERR-001 to TC-ERR-007 | Exception behavior and recovery |
 | Logging | TC-LOG-001 to TC-LOG-003 | Diagnostic output |
