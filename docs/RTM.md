@@ -769,6 +769,10 @@ WAV / Playback Output
 | TC-MIX-007 | Track gain | SRS-AUDIO-006 |
 | TC-RENDER-003 | Track → voice | SRS-CHOIR-002 |
 | TC-RENDER-007 | Render to WAV | SRS-API-004, SRS-AUDIO-002, SRS-REL-001 |
+| TC-RENDER-008 | Shared mixer option validator | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+| TC-RENDER-009 | Renderer validates options first | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+| TC-RENDER-010 | API validates options before parsing | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+| TC-RENDER-011 | Command rejects bad options early | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
 | TC-API-001 | Note synthesis | SRS-API-003 |
 | TC-API-002 | Voices | SRS-API-002 |
 | TC-API-003 | Note validation and solfège | SRS-FR-002, SRS-API-001 |
@@ -2366,7 +2370,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-CLI-001 | CLI Availability | TC-CLI-005, TC-CLI-006, TC-CLI-007, TC-PKG-002, TC-PKG-003, TC-PKG-005, TC-PKG-006, TC-EDIT-004, TC-CIHOST-001 to TC-CIHOST-006 | Covered (`python -m svs` and the installed `svs` console script, tested from a wheel installed into a bare directory; the editable install also runs it, TC-EDIT-004; the CI workflow also smoke-tests the installed command on Linux, TC-CI-004, but no hosted run has confirmed it and macOS is untested; the hosted-run evidence checker is ready (TC-CIHOST) but no real run has been verified with it) |
 | SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-COMP-007, TC-API-005, TC-CLI-002, TC-PKG-006 | Partial (parser, scheduler, renderer, API, module CLI and installed console script integrated; vibrato is rendered; listening acceptance pending) |
 | SRS-CORE-002 | Stage Isolation | GAP | GAP |
-| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007, TC-API-005, TC-CLI-002 | Partial (parse, schedule and render work offline through the API and `python -m svs`; listening acceptance pending) |
+| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007, TC-API-005, TC-CLI-002, TC-RENDER-008 to TC-RENDER-011 | Partial (parse, schedule and render work offline through the API and `python -m svs`; listening acceptance pending) |
 | SRS-CORE-004 | Real-Time Processing | Deferred (Future) | Deferred |
 | SRS-SOL-001 | Fixed Do Support | TC-SOL-001, TC-SOL-003 | Covered |
 | SRS-SOL-002 | Octave Independence | TC-SOL-002 | Covered |
@@ -2419,10 +2423,10 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-CHOIR-005 | Ensemble Variation | GAP | GAP |
 | SRS-API-002 | Voice Loading | TC-VOICE-002, TC-API-002, TC-API-008 | Covered |
 | SRS-API-003 | Note Synthesis | TC-API-001 | Covered |
-| SRS-API-004 | Sequence Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-RENDER-007, TC-API-004, TC-API-005, TC-API-006 | Covered |
-| SRS-API-005 | Error Reporting | TC-RENDER-006, TC-CONFIG-004, TC-ERR-001, TC-ERR-005, TC-ERR-006, TC-API-007, TC-API-008 | Covered (TC-CONFIG-004, TC-ERR-001, TC-ERR-005 and TC-ERR-006 dedicated case not yet written; error types are asserted in the API, CLI and component suites) |
+| SRS-API-004 | Sequence Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-RENDER-007, TC-API-004, TC-API-005, TC-API-006, TC-RENDER-008 to TC-RENDER-011 | Covered |
+| SRS-API-005 | Error Reporting | TC-RENDER-006, TC-CONFIG-004, TC-ERR-001, TC-ERR-005, TC-ERR-006, TC-API-007, TC-API-008, TC-RENDER-008 to TC-RENDER-011 | Covered (TC-CONFIG-004, TC-ERR-001, TC-ERR-005 and TC-ERR-006 dedicated case not yet written; error types are asserted in the API, CLI and component suites) |
 | SRS-CLI-002 | Single Note Command | TC-CLI-001, TC-CLI-007 | Covered |
-| SRS-CLI-003 | Composition Command | TC-CLI-002, TC-CLI-003, TC-CLI-006 | Covered |
+| SRS-CLI-003 | Composition Command | TC-CLI-002, TC-CLI-003, TC-CLI-006, TC-RENDER-008 to TC-RENDER-011 | Covered |
 | SRS-CLI-004 | Voice Listing | TC-CLI-004, TC-CLI-007 | Covered |
 | SRS-ERR-001 | Invalid Notes | TC-NOTE-002, TC-NOTE-005, TC-FREQ-006, TC-CLI-005, TC-ERR-002 | Covered (TC-ERR-002 dedicated case not yet written) |
 | SRS-ERR-002 | Invalid Duration | TC-VOC-006, TC-COMP-004, TC-PHON-007 | Covered |

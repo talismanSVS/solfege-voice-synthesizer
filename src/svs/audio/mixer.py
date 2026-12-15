@@ -100,6 +100,16 @@ def _add_track(master: NDArray[np.float64], track: MixerTrack, start: int, chann
         master[start:stop, 1] += (1.0 + min(0.0, track.pan)) * source[:, 1]
 
 
+def validate_mix_options(channels: object, clipping: object) -> None:
+    """Check the master options; the renderer and the API call this before doing any work."""
+    if isinstance(channels, bool) or not isinstance(channels, int) or channels not in (1, 2):
+        raise ConfigurationError(f"channels must be 1 or 2, got {short_repr(channels)}")
+    if not isinstance(clipping, str) or clipping not in CLIPPING_STRATEGIES:
+        raise ConfigurationError(
+            f"clipping must be one of {', '.join(CLIPPING_STRATEGIES)}, got {short_repr(clipping)}"
+        )
+
+
 class AudioMixer:
     def mix(self, tracks: Any, channels: int = 1, clipping: str = "normalize") -> AudioBuffer:
         return self.mix_detailed(tracks, channels, clipping).buffer
@@ -107,13 +117,7 @@ class AudioMixer:
     def mix_detailed(
         self, tracks: Any, channels: int = 1, clipping: str = "normalize"
     ) -> MixResult:
-        if isinstance(channels, bool) or not isinstance(channels, int) or channels not in (1, 2):
-            raise ConfigurationError(f"channels must be 1 or 2, got {short_repr(channels)}")
-        if not isinstance(clipping, str) or clipping not in CLIPPING_STRATEGIES:
-            raise ConfigurationError(
-                f"clipping must be one of {', '.join(CLIPPING_STRATEGIES)}, "
-                f"got {short_repr(clipping)}"
-            )
+        validate_mix_options(channels, clipping)
         if not isinstance(tracks, (list, tuple)) or not tracks:
             raise AudioError(
                 f"tracks must be a non-empty list or tuple, got {short_repr(cast(object, tracks))}"

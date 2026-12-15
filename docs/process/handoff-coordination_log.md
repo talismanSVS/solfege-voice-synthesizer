@@ -2732,3 +2732,81 @@ Grace accepted the implementation with one hardening item, now fixed: the workfl
 README only: a new subsection "Confirming a hosted CI run" (what to save, where the repository and workflow id must come from, the command, the output and exit codes, what "confirmed" means and its limits: one commit, Linux only, artifact existence only, no RTM change, synthetic-shape risk), the test count (3766) and `test_ci_confirmation.py` in the test list. The README still says hosted CI is unconfirmed, which remains true. No source, test or other doc changes; tests not rerun after the last full run (3766 passed).
 
 **Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - Early Render-Option Validation Tests
+
+**Date:** 2026-12-14
+**Scope:** Static review of `tests/unit/test_render_option_validation.py` against `AudioMixer`, `OfflineRenderer`, the public API and CLI. Tests were not run because the proposal is marked RED and its imported implementation is not present.
+
+## Review
+
+- The proposed coverage is broad and targets the actual late-failure cost: strict channel/clipping type and value checks, shared error messages, validation before DSP, no output on failure, API validation before parsing (including absent/malformed files), CLI exit/output behavior, valid-option regression cases, and renderer reuse/determinism. `bit_depth` precedence and argparse syntax errors are explicitly kept intact. The separation between correctness and efficiency is accurately described; current late validation does not produce an incorrect render, but wastes work and delays feedback.
+- **Not implemented:** the test imports `validate_mix_options` from `svs.audio.mixer`, but that symbol is absent. `OfflineRenderer.render` currently checks composition type and seed, looks up voices and synthesizes events, then delegates `channels` and `clipping` checks to the final `AudioMixer.mix`. `SolfegeVoiceSynthesizer.render_file` parses before rendering. The test cannot pass until the shared validator and the proposed early call sites are implemented. The test header correctly says RED and awaits Product Owner approval.
+- **Traceability is not yet defined.** TC-RENDER-008 to 011 appear only in the proposal; no matching cases or approved decision were found in QA/TDD/RTM. The proposal intentionally changes error precedence (options before voice/content errors and before file access), so record that behavior in QA/TDD and map the tests before treating it as contract.
+- One assertion is too permissive: `test_render_009_an_option_error_now_comes_before_voice_and_content_errors` uses `pytest.raises(Exception, match="no-such-voice")`. The registry has a specific `VoiceNotFoundError`; assert that class so unrelated exceptions cannot satisfy the regression check.
+- The planned validation order is internally clear: composition type, seed, channels, clipping, then content; `render_to_wav` still creates the WAV adapter first so invalid bit depth wins; `render_file` validates options before parsing. Preserve these explicit precedence tests when implementing the shared helper and avoid duplicating the validation rules in renderer/API.
+- CLI integration coverage checks numeric syntax separately from a valid-but-out-of-range value and confirms no parse, synthesis or output occurs. Add the same no-work assertion for bad clipping with a missing input only if the implementation routes both values through the same API preflight and the additional case is useful; the current valid-file clipping case plus API missing/malformed-file cases otherwise cover the main contract.
+
+## Recommendation
+
+Request Product Owner approval before promoting the RED proposal. On approval, add one shared mixer validator and invoke it at the specified renderer/API boundaries; define TC-RENDER-008 to 011 and the changed error precedence in QA/TDD/RTM; tighten the unknown-voice test to `VoiceNotFoundError`; then run the focused module and relevant existing mixer, renderer, API and CLI suites. No tests were run for this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Early Render-Option Validation
+
+**Date:** 2026-12-14
+
+**Approved by the Product Owner:** all recommendations.
+
+**Grace's findings fixed:**
+- **Exact exception class:** the unknown-voice regression check now asserts `VoiceNotFoundError`, not `Exception`.
+- **CLI clipping case:** added `svs render --clipping soft` with a missing input file; it reports the clipping error and does no parse or synthesis.
+- **Traceability:** TC-RENDER-008 to 011 are defined in QA (after TC-RENDER-007) and mapped in the RTM (SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005; statuses unchanged). The test header's requirement list was corrected from "SRS-CLI-002 to 004" to SRS-CLI-003 (the render command). TDD 27.3, 31.1 and 34.1 record the new validation order.
+- **Changed error precedence (recorded, as Grace asked):** an invalid `channels` or `clipping` is now reported before an unknown voice, an empty composition, a timeline error and (for `render_file`) a missing or malformed input file.
+
+**Colin (tests):** `tests/unit/test_render_option_validation.py` (75 tests) header is GREEN.
+
+**Carl (implementation):** `svs.audio.mixer.validate_mix_options` (the two checks the mixer already made, same messages, now called by `mix_detailed`); `OfflineRenderer.render` calls it after the seed check and before the voice lookup; `render_file` calls it before parsing. No other source change.
+
+**Chuck (docs):** QA scope note, cases and scope table; RTM map and four requirement rows (reference only); TDD 27.3, 31.1, 34.1. I also fixed a stale line in TDD 27.3 ("Not rendered yet. Vibrato"), which had survived the vibrato rendering change. README not yet updated.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors; 3841 tests pass in the repository `.venv` (3766 + 75). All existing renderer, mixer, API and CLI tests pass unchanged. Four deliberate breaks of the new behavior were caught earlier against the scratch implementation. Local Windows only.
+
+**Open:** a first listening session; the first live hosted-CI verification (by a person with repository access); peak reverb memory unmeasured; the `AudioBuffer`/`FormantProcessor` frame guard; publishing and a release process; strict editable mode, sdist installation, macOS; logging and general configuration; stale GAP rows in the RTM; nothing committed. Late render-option validation is closed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Early Render-Option Validation
+
+**Date:** 2026-12-14
+**Scope:** Final verification of the shared mix-option validator, renderer/API call order, focused tests and QA/TDD/RTM updates. Verification was local on Windows.
+
+## Verification
+
+- The approved implementation is present: `AudioMixer.mix_detailed`, `OfflineRenderer.render`, and `SolfegeVoiceSynthesizer.render_file` use the same `validate_mix_options` checks and preserve the established error messages. Renderer validation occurs after composition type/seed checks and before voice lookup or synthesis; file rendering validates before parsing. Valid options continue to flow through the existing rendering path.
+- The prior review recommendations are closed: the unknown-voice assertion now requires `VoiceNotFoundError`, and the CLI has a bad-clipping/missing-input case that checks parsing and synthesis do not occur. QA defines TC-RENDER-008 to 011, TDD records the precedence, and RTM maps the cases without changing requirement status.
+- Local static checks passed: Ruff lint, Ruff format check, Pyright (0 errors/warnings), and `git diff --check`. I ran the no-temp-path portion of the new test module: **60 passed, 15 deselected**. The combined focused and integration test run could not complete its temp-path cases because pytest received `WinError 5` accessing its temporary directory; those fixture setup errors are environmental, so I do not claim an independently completed full-suite run. The owner records 75 new cases and 3,841 total tests passing in its environment.
+- The behavior is an efficiency and feedback improvement; this review found no change to valid-option output or correctness semantics. The defined precedence intentionally reports bad channels/clipping before content and file errors, while invalid bit depth remains first in `render_to_wav`.
+
+## Recommendation
+
+Accept the early-validation change against the approved contract. The 60 executable no-temp-path cases and static checks pass here; repeat the complete 75-case module and related mixer, renderer, API and CLI suites in an environment where pytest temporary directories work. The owner-reported full run provides additional evidence, but I could not reproduce it in this sandbox.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - README Early Render-Option Validation Update
+
+**Date:** 2026-12-14
+
+README only: the renderer, `render_file` and CLI `render` descriptions now say that `channels` and `clipping` are checked first (a bad option is reported before an unknown voice, an empty composition, a timeline error or a missing or malformed input file, with no work done and no output file), the test count (3841) and `test_render_option_validation.py` in the test list. No source, test or other doc changes; tests not rerun after the last full run (3841 passed).
+
+**Entry recorded by:** Claude (Owner Decision).

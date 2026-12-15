@@ -3070,6 +3070,76 @@ Transitions occur in the expected order.
 - An invalid bit depth is rejected before rendering.
 - A failed render or write leaves no new file and does not alter an existing file.
 
+*Scope (approved 2026-12-14): TC-RENDER-008 to TC-RENDER-011 verify that render options (`channels`, `clipping`) are validated before any work: one shared `validate_mix_options` (TDD 31.1), called by the mixer, `OfflineRenderer.render` (27.3) and `render_file` (34.1), using `tests/unit/test_render_option_validation.py`. This is an efficiency and feedback fix: output for valid options is unchanged and nothing wrong was ever written. It changes error precedence: an invalid option is now reported before an unknown voice, an empty composition or an unreadable input file. `seed`, `bit_depth`, `sample_rate` and the mixer's other checks are unchanged.*
+
+### TC-RENDER-008 — Shared Option Validator
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Robustness |
+| Component | svs.audio.mixer |
+| Requirement(s) Covered | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+
+**Steps**
+
+- Call `validate_mix_options` with valid and invalid channels and clipping, and compare its messages with `AudioMixer.mix`.
+
+**Expected Results**
+
+- Valid options (channels 1 or 2; `normalize`, `hard_clip`, `none`) are accepted; anything else raises `ConfigurationError` with the mixer's message; channels are checked before clipping.
+
+### TC-RENDER-009 — Renderer Fails Fast
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Robustness |
+| Component | OfflineRenderer |
+| Requirement(s) Covered | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+
+**Steps**
+
+- Render with invalid channels or clipping using a counting engine, alone and combined with other wrong arguments, and through `render_to_wav`.
+
+**Expected Results**
+
+- No event is synthesized and nothing is written; the message has no track or event prefix. The first wrong argument in the order composition type, seed, channels, clipping, then contents is reported (an option error now precedes an unknown voice or an empty composition); `render_to_wav` reports `bit_depth` first. Valid options render as before and a rejected call leaves the renderer usable and deterministic.
+
+### TC-RENDER-010 — API Validates Before Parsing
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Robustness |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+
+**Steps**
+
+- Call `render_composition` and `render_file` with invalid options, including a missing and a malformed input file.
+
+**Expected Results**
+
+- The options are rejected before any synthesis and, for `render_file`, before the file is read or parsed; with valid options a missing file is still a `ValidationError`.
+
+### TC-RENDER-011 — Command Rejects Early
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Robustness |
+| Component | svs render |
+| Requirement(s) Covered | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+
+**Steps**
+
+- Run `svs render` with `--channels 3`, `--channels 0` and `--clipping soft`, with an existing and a missing input file.
+
+**Expected Results**
+
+- Exit code 1 with one `error:` line, no output file, no parse and no synthesis, also for a missing input file; valid options still render; a non-numeric `--channels` stays a usage error (exit 2).
+
 ## 13.4 Public API
 
 *Scope (approved 2026-12-11): TC-API-001 to TC-API-008 verify `svs.SolfegeVoiceSynthesizer` (TDD 34.1) as a facade over the parser, scheduler, renderer, registry and WAV adapter; output is compared with those components. Signal and WAV-determinism checks are not listening acceptance. The error guarantee covers ordinary Python inputs.*
@@ -4947,7 +5017,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Mixing | TC-MIX-001 to TC-MIX-007 | Timing, polyphony, clipping |
 | Composition | TC-COMP-001 to TC-COMP-007 | Parsing, validation and baseline integration |
 | Scheduling | TC-SCHED-001 to TC-SCHED-005 | Timing and overlap |
-| Offline Rendering | TC-RENDER-001 to TC-RENDER-007 | Single and multi-track rendering, WAV rendering |
+| Offline Rendering | TC-RENDER-001 to TC-RENDER-011 | Single and multi-track rendering, WAV rendering, early option validation |
 | Public API | TC-API-001 to TC-API-008 | Facade, errors and exports |
 | WAV Export | TC-WAV-001 to TC-WAV-007 | File validity and metadata |
 | CLI | TC-CLI-001 to TC-CLI-007 | Command execution, exit codes, module entry |
