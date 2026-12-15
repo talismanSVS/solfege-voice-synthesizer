@@ -2901,3 +2901,243 @@ Grace accepted the harness and the Windows characterization with one documentati
 README only: a new subsection "Memory use" (the measured factors for the reverb and four render configurations, linear growth and about one mono buffer per extra track, the extrapolated maximum-size estimates including about 3 GB for ten minutes of four reverb voices at 44.1 kHz, and the warning that nothing estimates or limits memory before rendering), the test count (3859) and `test_memory_peak.py` with `memory_probe.py` in the test list. The ceilings are described as regression alarms, not an approved requirement; the Windows-only basis and the lack of a Linux or macOS result are stated. The suite sentence now says "with the committed `ci.yml` all pass" because the working copy of `ci.yml` has an uncommitted unpinned `upload-artifact@v7` that fails TC-CI-006 (last full run: 3858 passed, 1 failed). No source, test or other doc changes; tests not rerun.
 
 **Entry recorded by:** Claude (Owner Decision).
+
+
+# Owner Decision - Memory Budgets Adjusted After First Hosted Linux Run
+
+The hosted CI run (Ubuntu, `VmHWM`) failed four TC-MEM tests: reverb 10.34 times the input (budget 10), render without reverb 8.47 (8), four voices in stereo 10.48 (10), and 1.52 mono buffers per extra track (upper bound 1.5). The charter note in `test_memory_peak.py` already said a failing first Linux run would be adjusted with evidence.
+
+- Colin/Carl: budgets raised to 12, 10 and 12 times, and the per-track bound to 2.0 mono buffers (about 15 to 30 percent above the Linux values). The other budgets passed and are unchanged. No source change.
+- Chuck: README, QA 14.8, TDD 42.6 and the test header now record both platforms.
+- Caveat: the Linux figures come from the failure output only; the passing configurations' Linux values were not reported. The budgets remain regression alarms, not an approved requirement. Local rerun on Windows: 18 passed; Ruff and Pyright clean. Hosted CI not rerun.
+
+---
+
+# Grace Review - Peak Memory Budget Adjustment
+
+**Date:** 2026-12-15
+**Scope:** Review of the Linux-driven threshold changes in `tests/unit/test_memory_peak.py`, the reported hosted failure measurements, and README/QA/TDD/RTM consistency. No tests were run for this review; the adjustment record reports an 18-test Windows rerun.
+
+## Review
+
+- Raising only the ceilings implicated by the Ubuntu run is evidence-based and keeps the checks framed as regression alarms. The new limits are 12x for reverb, 10x for one-voice/no-reverb rendering, 12x for four-voice stereo, and 2.0 mono buffers per additional track. They exceed the recorded Ubuntu observations (10.34x, 8.47x, 10.48x and 1.52x) by about 16%, 18%, 15% and 32%, respectively. The one-voice/reverb and four-voice mono limits remain unchanged because they reportedly passed.
+- The adjustment is calibrated from one hosted Linux run. It establishes that the old ceilings were too tight for that runner, but it is a limited basis for predicting run-to-run variance across GitHub hosts, Python versions and NumPy builds. The cited failure output did not include measurements for the configurations that passed, so the full Linux baseline is not yet known. Keep the new limits provisional regression thresholds and record all factors from a complete successful run, with its runner/Python/NumPy context, before claiming stable cross-platform characterization.
+- The test and README correctly keep the figures out of product acceptance: there is no approved memory budget, hard limit, estimator or controlled rejection. The maximum-frame workload remains extrapolated. A wider ceiling can also mask an actual regression smaller than the newly allowed margin, so future adjustments should continue to require measurement evidence and owner review rather than being made just to green CI.
+- **Traceability is stale in two places.** QA 14.8, README and the adjustment entry acknowledge the hosted Linux measurements, but TDD 42.6 still lists Linux measurements as not implemented, and the SRS-EXP-003 RTM note still says there is no Linux result. Update those statements to say Linux was measured in one hosted run and its partial failure drove the threshold changes; do not imply a repeated or complete Linux baseline.
+- The thresholds described as “about 25 percent above measurements” are anchored in Windows exploratory values for some configurations and the single Linux failure values for others. Document the basis per configuration, rather than implying every limit is 25 percent above a complete two-platform measurement set.
+
+## Recommendation
+
+Accept the targeted threshold increases as a practical CI compatibility adjustment, not as proof of an acceptable memory budget or a stable Linux baseline. Reconcile TDD 42.6 and the SRS-EXP-003 RTM note with QA/README. On a green hosted run, capture every configuration’s measured factor and the Python/NumPy context; consider at least one repeat before calling the ceilings stable. Retain the explicit maximum-size extrapolation and keep resource estimation or pre-allocation limits as separate decisions.
+
+**Entry recorded by:** Grace.
+
+
+---
+
+# Owner Decision - Memory Budget Adjustment Verification Fix
+
+**Date:** 2026-12-15
+
+Grace accepted the targeted increases as provisional regression thresholds. Fixed the two stale statements: TDD 42.6 ("Not implemented") and the SRS-EXP-003 RTM note now say Linux was measured in one hosted run (only its four failures reported; no complete or repeated baseline). TDD 42.6 now documents the basis per configuration (14 and 18 from Windows exploratory values, passing on Linux; 12, 10, 12 and 2.0 from the Linux failures), and the README margin reads "about 15 to 30 percent". Open: on a green hosted run, record every factor with runner, Python and NumPy versions, and repeat once before calling the ceilings stable. Documentation only; tests not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Peak Memory Budget Adjustment
+
+**Date:** 2026-12-15
+**Scope:** Final verification of the revised `test_memory_peak.py` ceilings and their documentation. Focused tests were run locally on Windows; no new hosted Linux run was available.
+
+## Verification
+
+- All **18 memory tests passed** locally in 40.69 seconds. Ruff lint and format passed, Pyright reported 0 errors/warnings, and `git diff --check` found no whitespace errors. Pytest emitted a non-fatal cache-path warning; the test run itself completed successfully.
+- The changes raise only the ceilings that exceeded the first hosted Ubuntu run: reverb 10 to 12, one-voice/no-reverb render 8 to 10, four-voice stereo 10 to 12, and per-extra-track upper bound 1.5 to 2.0. These cover the observed factors 10.34, 8.47, 10.48, and 1.52, respectively. This is a defensible calibration for regression tests, not a product memory budget.
+- QA 14.8 and TDD 42.6 now describe the actual tested input/output sizes, distinguish Windows measurements from the limited Linux run, explain the per-configuration basis for ceilings, and preserve the maximum-size estimates as extrapolations. The SRS-EXP-003 RTM note now acknowledges one Linux run and that only its four failures were reported. No complete or repeated Linux baseline exists, and no resource estimator or controlled memory limit is implemented.
+- One small wording mismatch remains: README says the revised margin is “about 15 to 30 percent,” while TDD says 15 to 32 percent. The 2.0 per-track ceiling is about 31.6% above the observed 1.52, so README should say 15 to 32 percent (or state the per-track margin separately).
+
+## Recommendation
+
+Accept the revised ceilings as provisional, evidence-based regression thresholds. Align the README margin wording with TDD, and retain the limitations that only one Linux run is represented, the passing Linux configurations lack reported factors, and maximum-size values are extrapolated. Capture all Linux factors with runner, Python and NumPy versions on a green hosted run, then repeat once before describing the thresholds as stable. A passing suite does not establish acceptable peak memory.
+
+**Entry recorded by:** Grace.
+
+
+---
+
+# Owner Decision - Memory Budget Adjustment Final Fix
+
+**Date:** 2026-12-15
+
+Grace accepted the revised ceilings as provisional. Fixed the one wording mismatch: README now says "about 15 to 32 percent", matching TDD 42.6. README only; tests not rerun (Grace's run: 18 passed, Ruff, Pyright clean). Still open: capture every Linux factor with runner, Python and NumPy versions on a green hosted run and repeat once before calling the ceilings stable; the uncommitted `ci.yml` edit awaits Tim's decision.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+
+---
+
+# Owner Decision - README Memory Budget Adjustment Update
+
+**Date:** 2026-12-15
+
+README only ("Memory use"): states which four ceilings were raised and why (hosted Linux measured 10.34, 8.47, 10.48 and 1.52), that Linux used more than Windows, and that the new ceilings are provisional until a complete green hosted run is recorded and repeated once. No other change; tests not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+
+---
+
+# Owner Decision - Memory Budgets Adjusted After WSL Ubuntu Run
+
+**Date:** 2026-12-15
+
+At Tim's request the memory tests were run on Ubuntu under WSL2 (Python 3.14.4, NumPy 2.5.5, virtualenv outside the repo). 15 of 18 passed. Failures: four voices with reverb 18.17 (budget 18), four voices in stereo 12.54 (12), stereo against mono 1.38 (1.3). Also measured: reverb 9.12, 6.68, 7.76, 5.33 and 10.32 (10 s decay); one voice without reverb 8.61; one voice with reverb 12.67; 1.83 mono buffers per extra track. The reverb matches hosted CI (10.32 against 10.34); renders ran up to 20 percent higher, so the cause is probably allocator or kernel behaviour (not confirmed).
+
+- Colin/Carl: ceilings raised to 22 (four voices), 15 (four voices stereo) and 1.5 (stereo against mono), about 20 percent above the highest value seen. No source change.
+- Chuck: README, QA 14.8, TDD 42.6 and the test header record the second environment.
+- Caveats: one run per environment, no spread measured (the test module caches each measurement, so repeats inside one process add nothing); hosted CI not rerun; the Python 3.10 job is not covered. Still provisional regression alarms, not an approved requirement.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - WSL Memory Budget Adjustment
+
+**Date:** 2026-12-15
+**Scope:** Static review of the WSL2 peak-memory results, revised test ceilings and README/QA/TDD/RTM estimates. No tests were run for this review; the WSL2 results are owner-reported from one run on Ubuntu, Python 3.14.4 and NumPy 2.5.5.
+
+## Review
+
+- The WSL2 results show higher renderer factors than the hosted Ubuntu run: four voices with reverb 18.17x (prior ceiling 18), four voices stereo 12.54x (12), and stereo/mono 1.38x (1.3). Raising the first two ceilings to 22 and 15 leaves about 21% and 20% margin, respectively. The per-track increment of 1.83 is covered by the existing 2.0 bound with about 9% margin.
+- **The adjustment note overstates the per-track margin.** It says all new limits are about 20% above the highest WSL value, but 2.0/1.83 is only 9.3% above, and the stereo/mono limit 1.5/1.38 is 8.7% above. The test now permits stereo/mono up to 1.5, so either justify that narrower margin with repeat measurements or raise it to a value consistent with the intended margin (about 1.7 for 20%). Avoid describing the one-run measurements as a stable variance estimate.
+- **Maximum-size estimates have not been recalculated for the higher WSL factors.** README, QA 14.8 and TDD 42.6 still cite about 4 GB for a four-voice mono render and about 20 GB for 64 tracks, based on earlier factors. Applying the WSL four-voice factor 18.17 to a 2^25-frame mono output (about 268 MB) gives roughly 4.9 GB. Using the measured one-voice reverb factor 12.67 plus 63 additional tracks at 1.83 mono buffers each gives roughly 34 GB for 64 tracks. These remain extrapolations and assume the measured linear scaling continues; either recalculate/document platform-specific estimates or explicitly state that the published estimates use the Windows factors and are not updated for WSL.
+- **Traceability is incomplete:** QA, TDD and README record WSL2 as a second Linux environment, but the SRS-EXP-003 row in the RTM still mentions only Windows and one hosted Linux run. Update it to include the single WSL2 result and preserve the caveat that both Linux datasets are one-run samples, not repeated CI baselines.
+- It is useful that the suite remains a characterization tool without changing renderer code or claiming an approved memory budget. The WSL2 run does not establish a hard bound, Linux stability, Python 3.10 behavior or maximum-size memory use. The 15/18 result is enough to identify undersized ceilings, but not enough to settle normal run-to-run variation.
+
+## Recommendation
+
+Accept the 22 and 15 ceilings provisionally as evidence-based regression thresholds. Before treating the WSL adjustment as final, resolve the stereo/mono margin rationale, recalculate or explicitly qualify the maximum-size estimates using the new WSL factors, and update the RTM's platform evidence. Repeat the WSL/hosted measurements before calling the ceilings stable; keep all maximum-size figures labeled as extrapolations and all thresholds separate from an approved memory budget.
+
+**Entry recorded by:** Grace.
+
+
+---
+
+# Owner Decision - WSL Memory Budget Adjustment Verification Fix
+
+**Date:** 2026-12-15
+
+Grace accepted 22 and 15 provisionally. Fixed her findings:
+- **Margins overstated:** the per-track bound (2.0 against 1.83, 9 percent) and stereo against mono (1.5 against 1.38, 9 percent) were raised to 2.2 and 1.7 (about 20 percent), in the test, README, QA and TDD.
+- **Maximum-size estimates:** README, QA 14.8 and TDD 42.6 keep the Windows figures (about 4 GB and 20 GB) and add the WSL2 ones: about 4.9 GB (18.17 x 268 MB) and about 34 GB (12.67 plus 63 tracks at 1.83 mono buffers), labelled extrapolations that assume linear scaling.
+- **RTM:** the SRS-EXP-003 note now includes the single WSL2 run and says both Linux datasets are one-run samples.
+
+Reruns: 18 passed on Windows and 18 passed on WSL Ubuntu; Ruff and Pyright clean. Hosted CI not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - WSL Memory Budget Adjustment
+
+**Date:** 2026-12-15
+**Scope:** Final review of the WSL2-driven memory ceilings, estimates and QA/TDD/RTM/README alignment. I reran the focused suite on Windows; the sandbox denied WSL distro enumeration, so I could not rerun the measurements in WSL.
+
+## Verification
+
+- The revised ceilings now provide the intended margin over the reported WSL2 values: four-voice mono 22 vs 18.17 (about 21%); four-voice stereo 15 vs 12.54 (about 20%); stereo/mono 1.7 vs 1.38 (about 23%); per-extra-track 2.2 vs 1.83 (about 20%). This corrects the previous 1.5 and 2.0 ceilings, which had only about 9% headroom for the latter two measurements.
+- TDD and QA now record the WSL2 environment, per-configuration ceilings, the one-run limitation and recalculated maximum-frame extrapolations (about 4.9 GB for four voices and 34 GB for 64 tracks using WSL2 factors). README reflects the higher projections and provisional status. The RTM now acknowledges one hosted Linux run and one WSL2 run; neither is a repeated baseline, and the hosted run has not been rerun green. The owner decision records a post-adjustment WSL rerun with all 18 cases passing; I could not independently repeat it because this sandbox denies WSL distro enumeration.
+- The focused memory suite passes on Windows: **18 passed** in 37.66 seconds. The owner records a post-adjustment WSL rerun with **18 passed**; that confirms the revised ceilings on that one WSL2 environment, but I could not independently reproduce it because WSL access failed with `Wsl/EnumerateDistros/Service/E_ACCESSDENIED`. Ruff lint/format, Pyright (0 errors/warnings) and `git diff --check` passed. Pytest emitted a non-fatal cache-path warning. Hosted CI has not been rerun green.
+- Two minor document mismatches remain. README still says “Linux has only the hosted CI run” despite describing WSL2 earlier; clarify it has one hosted run and one WSL2 run. QA 14.8's opening scope still describes all ceilings as “about 25 percent above what was measured,” although the WSL-adjusted ceilings are about 20 to 23 percent above the reported values. Replace that blanket statement with the per-configuration basis already documented in TDD.
+- No memory acceptance budget, estimator or controlled allocation limit is established. Maximum-size figures remain extrapolations under a linear-scaling assumption; no claim is made that they are measured or safe for a particular machine.
+
+## Recommendation
+
+Accept the revised 22, 15, 1.7 and 2.2 ceilings as provisional regression thresholds: their margins now match the WSL observations. Correct the two summary phrases in README and QA. Keep the estimates platform-labeled and extrapolated, and treat stability as pending until a green hosted run records all factors and the WSL suite passes again in a repeated run. A passing Windows run verifies the adjusted tests locally but does not validate Linux behavior.
+
+**Entry recorded by:** Grace.
+
+
+---
+
+# Owner Decision - WSL Memory Budget Adjustment Final Fix
+
+**Date:** 2026-12-15
+
+Grace accepted 22, 15, 1.7 and 2.2 as provisional. Fixed her two wording items: the README now says Linux has one hosted run and one WSL2 run, each a single sample; the QA 14.8 scope no longer says all ceilings are "about 25 percent above what was measured" and instead says 15 to 32 percent above the values of the environment that set each, with the per-configuration basis in TDD 42.6. Documentation only; tests not rerun (the 18 passed on Windows and WSL before this edit). Her sandbox could not enumerate WSL, so the WSL rerun is mine alone. Open: a green hosted run recording every factor, and a repeated WSL run, before the ceilings are called stable; the uncommitted `ci.yml` edit awaits Tim.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+
+---
+
+# Owner Decision - README WSL Memory Budget Update
+
+**Date:** 2026-12-15
+
+README only ("Memory use"): the single long paragraph about the ceilings is replaced by a table (check, ceiling, Windows / hosted Linux / WSL2 values, what raised it), the provisional-status text, and a short procedure for repeating the Linux measurement from Windows (WSL2 or Docker, not Git Bash; virtual environment outside the repository). The figures are those already in QA and TDD; nothing new was measured and tests were not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - README Memory Budget Update
+
+**Date:** 2026-12-15
+**Scope:** Review of the README "Memory use" section against the revised memory tests, the WSL2/hosted Linux evidence, and QA/TDD/RTM notes. This was a documentation review; no tests were run.
+
+## Review
+
+- The update is substantially clearer: Windows characterization figures are identified by their runtime, the Linux table distinguishes hosted Ubuntu from WSL2 and marks unreported values, the regression ceilings are separated from acceptance limits, and the maximum-size WSL2 projections (about 4.9 GB for four voices and 34 GB for 64 tracks) are explicitly tied to the higher factors. The reproduction instructions specify a Linux kernel and keep the virtual environment outside the checkout.
+- **Run-count wording is stale.** README says each Linux environment has one run and only one WSL2 run exists. The handoff now records an initial WSL2 measurement run (15/18 passing under the previous ceilings) and a post-adjustment WSL2 verification run (18/18 passing). Clarify that there are two WSL2 executions but only one reported calibration sample; the post-adjustment pass does not establish run-to-run variance. The hosted CI run has not been repeated green.
+- The table's one-voice/reverb row shows 11.8 Windows and 12.67 WSL2 against a ceiling of 14, but its reason says only "not raised." This ceiling has about 18.6% headroom over its Windows calibration value but only about 10.5% over the WSL2 result. The TDD documents its Windows basis; consider saying that in the README table/nearby note so readers do not infer every ceiling has 15–32% headroom over every environment's highest observation.
+- The revised ceiling values and the WSL2 extrapolations agree with TDD 42.6. The section correctly states that estimates are not measured maximums, no memory limiter exists, and these regression tests do not define acceptable memory use. Keep those cautions visible.
+
+## Recommendation
+
+Keep the README update, with a small correction to describe the two WSL2 executions and distinguish the original calibration sample from the post-adjustment pass. Clarify that the 14x one-voice/reverb ceiling is based on Windows exploratory measurements and sits about 10.5% above the single WSL2 factor (12.67); retain the provisional status until a green hosted run records all factors and the adjusted suite is repeated. No memory acceptance guarantee is supported by these tests.
+
+**Entry recorded by:** Grace.
+
+
+---
+
+# Owner Decision - README Memory Budget Update Verification Fix
+
+**Date:** 2026-12-15
+
+Grace kept the README update with two corrections, now made: (1) the run-count wording says WSL2 was executed twice (15/18 before the adjustment, 18/18 after) but gave one calibration sample, and the second pass says nothing about variance; the hosted run is not repeated green. (2) The one-voice reverb ceiling (14) is described as set from Windows values and only about 10.5 percent above the WSL2 value (12.67), so the README (and the matching QA 14.8 sentence) no longer claim every ceiling has 15 to 32 percent headroom everywhere. README and QA only; tests not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - README Memory Budget Update
+
+**Date:** 2026-12-15
+**Scope:** Final review of the README memory section against the WSL2 rerun record, test ceilings and QA/TDD/RTM estimates. This was a documentation-only verification; no tests were run.
+
+## Verification
+
+- The earlier review findings are addressed: README identifies the 14x one-voice/reverb ceiling as based on Windows values and states that it has about 10.5% margin over the WSL2 value (12.67). It distinguishes the WSL2 pre-adjustment 15/18 run from the post-adjustment 18/18 verification and correctly says that the latter does not establish run-to-run variance.
+- The table and narrative consistently list the revised ceilings (12, 10, 14, 22, 15, 1.7 and 2.2) and separate Windows, hosted Linux and WSL2 observations. The WSL2 maximum-frame projections (about 4.9 GB for four voices and 34 GB for 64 tracks) match QA/TDD and remain labeled as extrapolations. The text keeps the ceilings provisional and does not call them an approved memory budget.
+- One small wording ambiguity remains in the preceding paragraph: it says Linux has “one hosted CI run and one WSL2 run,” while the following paragraph explains that WSL2 was executed twice (one calibration run and one post-adjustment verification). Change the earlier phrase to “one hosted CI calibration sample and one WSL2 calibration sample,” with the separate WSL2 verification run noted, to avoid implying there was only one WSL2 execution.
+- Hosted CI still has no green rerun recording every factor, and the reported WSL2 results are one calibration sample plus one post-adjustment pass. The latter confirms the revised ceilings in that run but does not quantify variance. No memory acceptance limit or pre-allocation guard is established.
+
+## Recommendation
+
+Accept the README update. Make the small “one WSL2 run” to “one WSL2 calibration sample” wording refinement, then retain the provisional status until hosted CI records every factor on a green run and the adjusted suite is repeated. Keep maximum-size values clearly labeled as estimates and avoid treating passing regression checks as evidence of acceptable memory consumption.
+
+**Entry recorded by:** Grace.
+
+
+---
+
+# Owner Decision - README Memory Budget Update Final Fix
+
+**Date:** 2026-12-15
+
+Grace accepted the README update. Fixed the one wording item: the paragraph before the table now says Linux has one hosted CI calibration sample and one WSL2 calibration sample, and that WSL2 was run once more after the adjustment (which only confirms the new ceilings). README only; tests not rerun. Open: a green hosted run recording every factor and a repeated adjusted suite before the ceilings are called stable; the uncommitted `ci.yml` edit awaits Tim; nothing is committed.
+
+**Entry recorded by:** Claude (Owner Decision).

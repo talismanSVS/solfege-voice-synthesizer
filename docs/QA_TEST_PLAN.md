@@ -4195,7 +4195,7 @@ python -m svs voices
 
 ## 14.8 Peak Memory Measurement
 
-*Scope (approved 2026-12-14): TC-MEM-001 to TC-MEM-005 measure the peak memory of the reverb and the renderer (TDD 42.6) with `tests/unit/test_memory_peak.py` and the child process `tests/unit/memory_probe.py`. They are regression ceilings about 25 percent above what was measured, not an approved memory requirement: no requirement sets an acceptable memory limit, so a passing result does not mean the use is acceptable. They characterize the current code and do not change it. Measured on Windows with Python 3.14 and NumPy 2.5.5 using the peak working set; Linux (`VmHWM`) is supported by the probe but has no recorded result, so the first Linux run is an empirical check and the budgets may need adjusting with that evidence. The tests use reverb inputs of 4 to 40 MB (2^19 to 5,000,000 frames) and render outputs of 21 MB (mono, 60 s) or 42 MB (stereo), so the largest measured peak is about 0.4 GB; the factors quoted from 100 and 200 second renders (up to 142 MB of output) and from an 8.4 million frame reverb come from exploratory runs outside the suite. Figures for the 2^25-frame limit are extrapolated from the measured linear factors and are estimates, not measurements: about 2.1 to 2.7 GB for the reverb alone, about 4 GB for a mono render of four reverb voices, and about 20 GB for 64 such tracks at the maximum length. There is no estimator, limit or controlled rejection before allocation, so a large composition can still exhaust memory while every test passes. The runtime of the module is about 35 seconds.*
+*Scope (approved 2026-12-14): TC-MEM-001 to TC-MEM-005 measure the peak memory of the reverb and the renderer (TDD 42.6) with `tests/unit/test_memory_peak.py` and the child process `tests/unit/memory_probe.py`. They are regression ceilings, not an approved memory requirement (most ceilings are 15 to 32 percent above the values measured in the environment that set them; the one-voice reverb ceiling is based on Windows values and is about 10.5 percent above the WSL2 value; the basis per configuration is in TDD 42.6): no requirement sets an acceptable memory limit, so a passing result does not mean the use is acceptable. They characterize the current code and do not change it. Measured on Windows with Python 3.14 and NumPy 2.5.5 using the peak working set; A second Linux environment (Ubuntu on WSL2, Python 3.14.4, NumPy 2.5.5, one run each) measured renders up to 20 percent higher than the hosted run, so the four-voice, four-voice stereo and stereo-against-mono ceilings became 22, 15 and 1.7, and the per-extra-track bound 2.2 (WSL2 measured 1.83). Linux (`VmHWM`) was first measured by the hosted CI run, which failed four budgets and led to this adjustment:  it measured higher in four places (reverb 10.34, render without reverb 8.47, four voices in stereo 10.48, 1.52 mono buffers per extra track), so those ceilings were raised to 12, 10, 12 and 2.0. The tests use reverb inputs of 4 to 40 MB (2^19 to 5,000,000 frames) and render outputs of 21 MB (mono, 60 s) or 42 MB (stereo), so the largest measured peak is about 0.4 GB; the factors quoted from 100 and 200 second renders (up to 142 MB of output) and from an 8.4 million frame reverb come from exploratory runs outside the suite. Figures for the 2^25-frame limit are extrapolated from the measured linear factors and are estimates, not measurements: about 2.1 to 2.7 GB for the reverb alone, about 4 GB for a mono render of four reverb voices, and about 20 GB for 64 such tracks at the maximum length (these use the Windows factors; with the WSL2 factors they are about 4.9 GB and about 34 GB, also extrapolations). There is no estimator, limit or controlled rejection before allocation, so a large composition can still exhaust memory while every test passes. The runtime of the module is about 35 seconds.*
 
 ### TC-MEM-001 — Measurement Harness
 
@@ -4229,7 +4229,7 @@ python -m svs voices
 
 **Expected Results**
 
-- The extra peak is 3 to 10 times the input's bytes (measured 4.3 to 8.7); it is highest when the input plus the impulse response just passes a power of two (the FFT size doubles), which a longer decay time can also cause; it grows linearly with the input.
+- The extra peak is 3 to 12 times the input's bytes (measured 4.3 to 8.7 on Windows, up to 10.3 on hosted Linux); it is highest when the input plus the impulse response just passes a power of two (the FFT size doubles), which a longer decay time can also cause; it grows linearly with the input.
 
 ### TC-MEM-003 — Render Peak Memory
 
@@ -4246,7 +4246,7 @@ python -m svs voices
 
 **Expected Results**
 
-- The extra peak is within 8, 14, 18 and 10 times the output's bytes respectively (measured at 100 to 200 s: 6.3, 11.8, 14.8 and 7.7).
+- The extra peak is within 10, 14, 22 and 15 times the output's bytes respectively (measured on Windows at 100 to 200 s: 6.3, 11.8, 14.8 and 7.7; hosted Linux at 60 s: 8.5 and 10.5 for the first and last; Ubuntu on WSL2 at 60 s: 8.6, 12.7, 18.2 and 12.5 for the four).
 
 ### TC-MEM-004 — What the Cost Depends On
 
@@ -4263,7 +4263,7 @@ python -m svs voices
 
 **Expected Results**
 
-- Reverb adds 3 to 8 output-sized buffers; each extra track adds about one mono buffer, because every track's master stays in memory until the final mix; stereo costs at most 30 percent more than mono.
+- Reverb adds 3 to 8 output-sized buffers; each extra track adds about one mono buffer, because every track's master stays in memory until the final mix; stereo costs at most 70 percent more than mono (1.38 on WSL2).
 
 ### TC-MEM-005 — Linear Scaling
 
