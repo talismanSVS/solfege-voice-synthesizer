@@ -13,6 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from svs.audio.buffer import AudioBuffer
+from svs.audio.mixer import validate_mix_options
 from svs.audio.wav import WavOutputAdapter
 from svs.composition.models import Composition, Track
 from svs.composition.parser import CompositionParser
@@ -103,6 +104,7 @@ class SolfegeVoiceSynthesizer:
         seed: int = 0,
     ) -> AudioBuffer:
         """Parse a JSON composition file, then schedule and render it."""
+        validate_mix_options(channels, clipping)
         composition = CompositionParser().parse_file(path)
         return self.render_composition(composition, channels, clipping, seed)
 

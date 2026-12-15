@@ -1,8 +1,8 @@
 """Offline renderer: Composition to AudioBuffer or WAV file (TSD section 34).
 
-Per event: solfege, voice range policy, phonetics, engine, formants, ADSR envelope,
-breathiness. Per track: placement, summation, optional reverb with its tail kept.
-Master: AudioMixer (voice pan, channels, clipping). Vibrato is not rendered yet.
+Per event: solfege, voice range policy, phonetics, engine (with vibrato), formants, ADSR
+envelope, breathiness. Per track: placement, summation, optional reverb with its tail kept.
+Master: AudioMixer (voice pan, channels, clipping).
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import numpy as np
 
 from svs.audio.buffer import AudioBuffer
 from svs.audio.limits import MAX_FRAMES, MAX_SAMPLE_RATE
-from svs.audio.mixer import AudioMixer, MixerTrack
+from svs.audio.mixer import AudioMixer, MixerTrack, validate_mix_options
 from svs.audio.wav import WavOutputAdapter
 from svs.composition.models import Composition
 from svs.domain.errors import (
@@ -120,6 +120,7 @@ class OfflineRenderer:
             raise ConfigurationError(
                 f"seed must be an integer from 0 to {_SEED_LIMIT - 1}, got {short_repr(seed)}"
             )
+        validate_mix_options(channels, clipping)
         profiles: list[VoiceProfile] = []
         for track in composition.tracks:
             try:

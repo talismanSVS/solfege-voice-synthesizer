@@ -2084,7 +2084,7 @@ Transitions occur in the expected order.
 
 ## 11.6 Vibrato
 
-*Scope (approved 2026-12-09): TC-VIB-001 to TC-VIB-005 verify the standalone frequency control curve (TDD 20.4) only. They do not establish audible vibrato: oscillator consumption of the curve and any listening evaluation are later integration and acceptance work, and SRS-EXP-002 stays partial until then. Invalid vibrato parameters raise `ConfigurationError`; a depth of 1 or more is invalid.*
+*Scope (approved 2026-12-09): TC-VIB-001 to TC-VIB-005 verify the standalone frequency control curve (TDD 20.4) only. They do not establish audible vibrato; the rendering of the curve is TC-VIB-006 to 015 and a listening evaluation is still pending, so SRS-EXP-002 stays partial. Invalid vibrato parameters raise `ConfigurationError`; a depth of 1 or more is invalid.*
 
 ### TC-VIB-001 — Verify Vibrato Disabled
 
@@ -2178,6 +2178,181 @@ Transitions occur in the expected order.
 
 - Invalid rate (not finite and above 0, or at or above `sample_rate / 2`; a rate just below that limit is accepted with finite output), depth (outside 0 to below 1), delay, enabled-flag, base-frequency, duration and sample-rate values are rejected (`ConfigurationError` for the vibrato parameters, `InvalidNoteError`, `InvalidDurationError`, `AudioError`); a curve whose highest frequency reaches Nyquist is rejected.
 - No NaN or infinity values are introduced.
+
+*Scope (approved 2026-12-13): TC-VIB-006 to TC-VIB-015 verify that vibrato is rendered (TDD 20.5): the phase-accumulating `HarmonicGenerator.generate_from_curve`, its use by `AdditiveVocalSynthesisEngine`, and the renderer, using `tests/unit/test_vibrato_rendering.py`. They measure the signal (instantaneous frequency, level, reference waveforms) and do not establish that the vibrato sounds natural, so SRS-EXP-002 stays partial until a listening evaluation.*
+
+### TC-VIB-006 — Curve Generator Matches Constant Pitch
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | DSP |
+| Component | HarmonicGenerator |
+| Requirement(s) Covered | SRS-EXP-002, SRS-SYN-005 |
+
+**Steps**
+
+- Render constant curves with `generate_from_curve` and with `generate`.
+
+**Expected Results**
+
+- The outputs agree to 1e-6; the buffer is mono, read-only and as long as the curve; the first sample is 0 and the peak never exceeds 1; a plain list is accepted.
+
+### TC-VIB-007 — Phase Accumulation
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | DSP |
+| Component | HarmonicGenerator |
+| Requirement(s) Covered | SRS-EXP-002 |
+
+**Steps**
+
+- Render sinusoidal and delayed vibrato curves.
+- Compare with an independent reference.
+
+**Expected Results**
+
+- `phase[i] = 2*pi*sum(curve[:i]) / sample_rate` and partial `n` is `sin(n * phase)`; the result matches the reference to 1e-9.
+
+### TC-VIB-008 — No Aliasing During a Sweep
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | DSP |
+| Component | HarmonicGenerator |
+| Requirement(s) Covered | SRS-EXP-002 |
+
+**Steps**
+
+- Render a curve whose peak pushes a partial past Nyquist while the base frequency would keep it.
+
+**Expected Results**
+
+- A partial is kept only if `n * max(curve) < sample_rate / 2`; the output differs from the base-frequency rule.
+
+### TC-VIB-009 — Curve Validation
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Negative |
+| Component | HarmonicGenerator |
+| Requirement(s) Covered | SRS-EXP-002, SRS-API-005 |
+
+**Steps**
+
+- Pass malformed curves, empty and over-long curves (a zero-copy view of 2^25 + 1 frames), values at and just below Nyquist, bad sample rates and bad harmonic profiles.
+
+**Expected Results**
+
+- A curve that is not a 1-D sequence of finite numbers above 0 (booleans rejected) raises `InvalidNoteError`; an empty or over-long curve raises `InvalidDurationError`, checked before any copy.
+- A value at or above Nyquist raises `AudioError`; the highest value below it is accepted; a bad sample rate raises `AudioError` and a bad profile `ConfigurationError`; `generate` is unchanged.
+
+### TC-VIB-010 — Engine Without Vibrato
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | DSP |
+| Component | AdditiveVocalSynthesisEngine |
+| Requirement(s) Covered | SRS-EXP-002, SRS-SYN-005 |
+
+**Steps**
+
+- Synthesize with vibrato disabled and with depth 0.
+
+**Expected Results**
+
+- The output equals the constant-pitch tone scaled by velocity (1e-6).
+
+### TC-VIB-011 — Engine With Vibrato
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | DSP |
+| Component | AdditiveVocalSynthesisEngine |
+| Requirement(s) Covered | SRS-EXP-002, SRS-SYN-005 |
+
+**Steps**
+
+- Synthesize with vibrato enabled; repeat; change the velocity.
+
+**Expected Results**
+
+- The signal differs from the steady tone and matches the curve reference (1e-9); it is deterministic; velocity scales it exactly; peak at most 1 and RMS within 2 % of the steady tone.
+
+### TC-VIB-012 — The Pitch Moves
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | DSP |
+| Component | AdditiveVocalSynthesisEngine |
+| Requirement(s) Covered | SRS-EXP-002 |
+
+**Steps**
+
+- Synthesize a single partial for 3 s at depth 0.05 and rate 5 Hz.
+- Measure the instantaneous frequency (analytic signal).
+
+**Expected Results**
+
+- The fundamental swings to f0 (1 plus or minus depth) within 1 %, averages f0 within 0.2 % and crosses its mean twice per cycle; without vibrato it is steady within 0.5 Hz.
+
+### TC-VIB-013 — Vibrato Peak at Nyquist
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Negative |
+| Component | AdditiveVocalSynthesisEngine |
+| Requirement(s) Covered | SRS-EXP-002, SRS-API-005 |
+
+**Steps**
+
+- Synthesize a note just below Nyquist with and without vibrato.
+
+**Expected Results**
+
+- Without vibrato it renders; with vibrato whose peak reaches Nyquist the engine raises `AudioError`.
+
+### TC-VIB-014 — Renderer Applies Vibrato
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Integration |
+| Component | OfflineRenderer |
+| Requirement(s) Covered | SRS-EXP-002, SRS-CORE-001, SRS-SYN-005 |
+
+**Steps**
+
+- Render the same note with vibrato enabled and disabled; repeat; render a note whose vibrato peak reaches Nyquist.
+
+**Expected Results**
+
+- The audio differs, is deterministic for a seed, and the Nyquist error names `track 't1', event 0`.
+
+### TC-VIB-015 — Shipped Voices
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Integration |
+| Component | Voice profiles |
+| Requirement(s) Covered | SRS-EXP-002 |
+
+**Steps**
+
+- Synthesize a note in each shipped voice with and without its own vibrato.
+
+**Expected Results**
+
+- Every voice renders and its vibrato changes the signal.
 
 ## 11.7 Breathiness
 
@@ -2748,7 +2923,7 @@ Transitions occur in the expected order.
 
 ## 13.3 Offline Rendering
 
-*Scope (approved 2026-12-10): TC-RENDER-001 to TC-RENDER-007 verify the `OfflineRenderer` on an in-memory `Composition` (TDD 27.3). JSON parsing and scheduling (TC-COMP, TC-SCHED) are separate work; vibrato is not rendered; signal tests are not listening acceptance. An empty composition raises `ValidationError`. Peak reverb memory for long compositions is unmeasured.*
+*Scope (approved 2026-12-10): TC-RENDER-001 to TC-RENDER-007 verify the `OfflineRenderer` on an in-memory `Composition` (TDD 27.3). JSON parsing and scheduling (TC-COMP, TC-SCHED) are separate work; vibrato is applied by the engine (TC-VIB-006 to 015); signal tests are not listening acceptance. An empty composition raises `ValidationError`. Peak reverb memory for long compositions is unmeasured.*
 
 ### TC-RENDER-001 — Render Single-Track Composition
 
@@ -2894,6 +3069,76 @@ Transitions occur in the expected order.
 - Identical inputs produce identical bytes.
 - An invalid bit depth is rejected before rendering.
 - A failed render or write leaves no new file and does not alter an existing file.
+
+*Scope (approved 2026-12-14): TC-RENDER-008 to TC-RENDER-011 verify that render options (`channels`, `clipping`) are validated before any work: one shared `validate_mix_options` (TDD 31.1), called by the mixer, `OfflineRenderer.render` (27.3) and `render_file` (34.1), using `tests/unit/test_render_option_validation.py`. This is an efficiency and feedback fix: output for valid options is unchanged and nothing wrong was ever written. It changes error precedence: an invalid option is now reported before an unknown voice, an empty composition or an unreadable input file. `seed`, `bit_depth`, `sample_rate` and the mixer's other checks are unchanged.*
+
+### TC-RENDER-008 — Shared Option Validator
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Robustness |
+| Component | svs.audio.mixer |
+| Requirement(s) Covered | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+
+**Steps**
+
+- Call `validate_mix_options` with valid and invalid channels and clipping, and compare its messages with `AudioMixer.mix`.
+
+**Expected Results**
+
+- Valid options (channels 1 or 2; `normalize`, `hard_clip`, `none`) are accepted; anything else raises `ConfigurationError` with the mixer's message; channels are checked before clipping.
+
+### TC-RENDER-009 — Renderer Fails Fast
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Robustness |
+| Component | OfflineRenderer |
+| Requirement(s) Covered | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+
+**Steps**
+
+- Render with invalid channels or clipping using a counting engine, alone and combined with other wrong arguments, and through `render_to_wav`.
+
+**Expected Results**
+
+- No event is synthesized and nothing is written; the message has no track or event prefix. The first wrong argument in the order composition type, seed, channels, clipping, then contents is reported (an option error now precedes an unknown voice or an empty composition); `render_to_wav` reports `bit_depth` first. Valid options render as before and a rejected call leaves the renderer usable and deterministic.
+
+### TC-RENDER-010 — API Validates Before Parsing
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Robustness |
+| Component | SolfegeVoiceSynthesizer |
+| Requirement(s) Covered | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+
+**Steps**
+
+- Call `render_composition` and `render_file` with invalid options, including a missing and a malformed input file.
+
+**Expected Results**
+
+- The options are rejected before any synthesis and, for `render_file`, before the file is read or parsed; with valid options a missing file is still a `ValidationError`.
+
+### TC-RENDER-011 — Command Rejects Early
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Robustness |
+| Component | svs render |
+| Requirement(s) Covered | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+
+**Steps**
+
+- Run `svs render` with `--channels 3`, `--channels 0` and `--clipping soft`, with an existing and a missing input file.
+
+**Expected Results**
+
+- Exit code 1 with one `error:` line, no output file, no parse and no synthesis, also for a missing input file; valid options still render; a non-numeric `--channels` stays a usage error (exit 2).
 
 ## 13.4 Public API
 
@@ -3694,6 +3939,349 @@ python -m svs voices
 
 - `import svs` fails, the `svs` launcher is removed and the sources are left in place.
 
+## 14.6 Listening Evaluation Protocol
+
+*Scope (approved 2026-12-14): TC-LISTEN-001 to TC-LISTEN-008 verify the listening evaluation protocol (TDD 42.5) with `tests/unit/test_listening_protocol.py`: the stimulus package, the blank form, the scorer and the command line. They verify the instrument, not the sound. They do not replace a listening evaluation, which stays a manual step by a reviewer; no session has been held, so SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005 and SRS-CHOIR-004 stay Partial. The protocol is not blind, and the first test run builds the package (about 10 seconds).*
+
+### TC-LISTEN-001 — Public Contract
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004, SRS-CORE-003 |
+
+**Steps**
+
+- Inspect `CATEGORIES`, `MIN_PASSING_SCORE`, `REQUIREMENTS` and `svs.__all__`.
+
+**Expected Results**
+
+- Eleven categories (the ten of QA 17.7 plus Stereo Placement), a minimum passing score of 3 and the category-to-requirement map are fixed; the module is not part of the public API.
+
+### TC-LISTEN-002 — Stimulus Package
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004 |
+
+**Steps**
+
+- Build a package into a new directory, twice, and with other seeds, sample rates and voice directories.
+- Read the WAV files with the standard library and compare them with the manifest.
+
+**Expected Results**
+
+- Exactly 22 WAV files, a manifest and a blank form are written; each WAV matches its manifest hash, size, level and channel count; every category is covered; syllable stimuli sing the syllable they are named for and every note is in range.
+- The package is byte-identical for the same inputs; the manifest has no timestamps, paths or personal data.
+- A non-empty directory is refused and left alone; a failed build leaves no directory.
+
+### TC-LISTEN-003 — Stimuli Differ As Named
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Audio Quality |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004 |
+
+**Steps**
+
+- Measure the A/B stimuli: pitch swing, 4 to 8 kHz energy share, tail length, channel centroids.
+
+**Expected Results**
+
+- Vibrato-on swings the fundamental well beyond vibrato-off; breathiness rises from none to default to high; reverb-on keeps a tail; the stereo chord has the recorded pans and the high voice is left. These are signal proxies; they say nothing about how the stimuli sound.
+
+### TC-LISTEN-004 — Blank Form
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-CORE-003 |
+
+**Steps**
+
+- Read the generated form.
+
+**Expected Results**
+
+- The form carries the manifest digest, empty reviewer fields, the 1 to 5 scale and one unscored row per stimulus and category (48).
+
+### TC-LISTEN-005 — Record Validation and Package Integrity
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-CORE-003 |
+
+**Steps**
+
+- Submit valid and invalid records; modify, remove and rename package files.
+
+**Expected Results**
+
+- A complete record is accepted; each malformed field, score, comment, reviewer detail, unknown key, duplicate, missing row, wrong digest or missing/altered score scale is rejected with a located message.
+- A modified or missing WAV, or a manifest file name that is not a plain `.wav` name, is rejected before any score is accepted; extra files are ignored. Inputs and the package are never modified.
+
+### TC-LISTEN-006 — Scoring Rule
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004, SRS-CORE-003 |
+
+**Steps**
+
+- Score records with one low score in each mapped category.
+
+**Expected Results**
+
+- Any 1 gives Fail, otherwise any 2 gives Needs Review, otherwise Pass (3 is acceptable); a low score marks only its own requirement; unmapped categories affect only the overall result; the summary is immutable and reports `blind` as false.
+
+### TC-LISTEN-007 — Command Line
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-CORE-003 |
+
+**Steps**
+
+- Run `prepare` and `summarize` through `main` and `python -m svs.evaluation`.
+
+**Expected Results**
+
+- `summarize` prints `result:`, `blind: no` and one line per requirement and exits 0 even for Fail; an invalid record or a modified stimulus exits 1 with one `error:` line; usage errors exit 2; `prepare` refuses a non-empty directory.
+
+### TC-LISTEN-008 — Shipped Voices
+
+| Attribute | Value |
+|---|---|
+| Priority | Low |
+| Category | Process |
+| Component | svs.evaluation |
+| Requirement(s) Covered | SRS-CORE-003 |
+
+**Steps**
+
+- List the voices used by the default package.
+
+**Expected Results**
+
+- The default package uses the four shipped voices.
+
+## 14.7 Hosted CI Confirmation
+
+*Scope (approved 2026-12-14): TC-CIHOST-001 to TC-CIHOST-006 verify the checker for the evidence of a hosted CI run (TDD 44.2) with `tests/unit/test_ci_confirmation.py`, using synthetic documents in the published GitHub REST shape. They do not confirm that any real run happened or passed: hosted CI stays unconfirmed until a person fetches a real run's three documents, verifies them with this tool and records the result in the log. The expected repository and workflow id must come from outside the evidence (the repository's Actions page); values copied from the run JSON prove nothing. The result is existence evidence for one commit on Linux with Python 3.10 and 3.14; it does not cover macOS, Windows, sdist installation, release or the contents of the artifact, and it does not change the RTM.*
+
+**Procedure for the first live run (manual).** Save `GET /repos/{owner}/{repo}/actions/runs/{id}`, `.../runs/{id}/jobs` and `.../runs/{id}/artifacts` as JSON files (a browser works for a public repository; a private one needs an authenticated request, which this tool never makes). Run `python -m svs.ci_confirmation verify --run run.json --jobs jobs.json --artifacts artifacts.json --commit <40-hex sha> --repository OWNER/NAME --workflow-id N`. If the tool reports a malformed field, the real API shape differs from the fixtures: fix the verifier and fixtures together before recording anything. Record the printed result, the run number and the date in the handoff log.
+
+### TC-CIHOST-001 — Expectations Match the Workflow
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI evidence |
+| Component | svs.ci_confirmation |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+
+**Steps**
+
+- Compare the module's job names, named steps and artifact name with `.github/workflows/ci.yml`; inspect the module's imports.
+
+**Expected Results**
+
+- The expected job names are the workflow's matrix names, the named steps equal the workflow's named steps in order, and the artifact is the one the workflow uploads.
+- The module is not part of the public API and imports no network library and reads no environment variable.
+
+### TC-CIHOST-002 — Good Evidence Is Confirmed
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI evidence |
+| Component | svs.ci_confirmation |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+
+**Steps**
+
+- Verify well-formed evidence for a successful run of the right repository, workflow and commit.
+
+**Expected Results**
+
+- The run is confirmed with no findings; the facts describe the run; push and pull_request are accepted; the repository name is compared without regard to case; a fork's pull request is bound by the base repository; extra fields and steps are ignored; a re-run is confirmed but noted.
+- Every result carries the same scope line; inputs are not modified; the result is immutable.
+
+### TC-CIHOST-003 — Insufficient Evidence Is Not Confirmed
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI evidence |
+| Component | svs.ci_confirmation |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+
+**Steps**
+
+- Break one thing at a time: run name, path, commit, repository, workflow id, event, status, conclusion, each job, step, runner label, the upload step on each Python version, and the artifact (missing, extra, wrong name, expired, empty, from another run).
+
+**Expected Results**
+
+- The result is not confirmed and names the failed check; several failures are all listed; findings contain no URLs.
+
+### TC-CIHOST-004 — Malformed Evidence Is an Error
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | CI evidence |
+| Component | svs.ci_confirmation |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+
+**Steps**
+
+- Submit documents of the wrong shape, and invalid expected commit, repository or workflow id.
+
+**Expected Results**
+
+- A `ValidationError` names the field; a wrong file never looks like a failed run. A commit must be 40 lowercase hex digits, a repository `OWNER/NAME`, a workflow id a positive integer.
+
+### TC-CIHOST-005 — Command Line
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | CI evidence |
+| Component | svs.ci_confirmation |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+
+**Steps**
+
+- Run `verify` through `main` with good, failing, malformed, missing, oversized and wrongly identified evidence.
+
+**Expected Results**
+
+- Confirmed runs print `confirmed: yes`, the facts and the scope line and exit 0; others print `confirmed: no`, one `finding:` line per failed check and the scope line and exit 1; malformed input, an unreadable or oversized file or an invalid identity gives one `error:` line and exit 1; usage errors exit 2; files are not modified.
+
+### TC-CIHOST-006 — As a Module
+
+| Attribute | Value |
+|---|---|
+| Priority | Low |
+| Category | CI evidence |
+| Component | svs.ci_confirmation |
+| Requirement(s) Covered | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+
+**Steps**
+
+- Run `python -m svs.ci_confirmation verify ...` from another directory.
+
+**Expected Results**
+
+- It runs as a module with the same output.
+
+## 14.8 Peak Memory Measurement
+
+*Scope (approved 2026-12-14): TC-MEM-001 to TC-MEM-005 measure the peak memory of the reverb and the renderer (TDD 42.6) with `tests/unit/test_memory_peak.py` and the child process `tests/unit/memory_probe.py`. They are regression ceilings, not an approved memory requirement (most ceilings are 15 to 32 percent above the values measured in the environment that set them; the one-voice reverb ceiling is based on Windows values and is about 10.5 percent above the WSL2 value; the basis per configuration is in TDD 42.6): no requirement sets an acceptable memory limit, so a passing result does not mean the use is acceptable. They characterize the current code and do not change it. Measured on Windows with Python 3.14 and NumPy 2.5.5 using the peak working set; A second Linux environment (Ubuntu on WSL2, Python 3.14.4, NumPy 2.5.5, one run each) measured renders up to 20 percent higher than the hosted run, so the four-voice, four-voice stereo and stereo-against-mono ceilings became 22, 15 and 1.7, and the per-extra-track bound 2.2 (WSL2 measured 1.83). Linux (`VmHWM`) was first measured by the hosted CI run, which failed four budgets and led to this adjustment:  it measured higher in four places (reverb 10.34, render without reverb 8.47, four voices in stereo 10.48, 1.52 mono buffers per extra track), so those ceilings were raised to 12, 10, 12 and 2.0. The tests use reverb inputs of 4 to 40 MB (2^19 to 5,000,000 frames) and render outputs of 21 MB (mono, 60 s) or 42 MB (stereo), so the largest measured peak is about 0.4 GB; the factors quoted from 100 and 200 second renders (up to 142 MB of output) and from an 8.4 million frame reverb come from exploratory runs outside the suite. Figures for the 2^25-frame limit are extrapolated from the measured linear factors and are estimates, not measurements: about 2.1 to 2.7 GB for the reverb alone, about 4 GB for a mono render of four reverb voices, and about 20 GB for 64 such tracks at the maximum length (these use the Windows factors; with the WSL2 factors they are about 4.9 GB and about 34 GB, also extrapolations). There is no estimator, limit or controlled rejection before allocation, so a large composition can still exhaust memory while every test passes. The runtime of the module is about 35 seconds.*
+
+### TC-MEM-001 — Measurement Harness
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Resource Use |
+| Component | ReverbEffect, OfflineRenderer |
+| Requirement(s) Covered | SRS-EXP-003, SRS-CORE-003 |
+
+**Steps**
+
+- Run `tests/unit/memory_probe.py` for the reverb twice, each in a fresh process.
+
+**Expected Results**
+
+- The probe reports a positive extra peak and the input size, repeats within 15 percent, and exits non-zero on an unsupported platform (only Windows and Linux are measured).
+
+### TC-MEM-002 — Reverb Peak Memory
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Resource Use |
+| Component | ReverbEffect, OfflineRenderer |
+| Requirement(s) Covered | SRS-EXP-003, SRS-CORE-003 |
+
+**Steps**
+
+- Measure `ReverbEffect.process` for 2^21, 3,000,000 and 5,000,000 frames, for 1,990,000 frames at decay 1.5 s and 10 s, and for 2^21 frames at 10 s.
+
+**Expected Results**
+
+- The extra peak is 3 to 12 times the input's bytes (measured 4.3 to 8.7 on Windows, up to 10.3 on hosted Linux); it is highest when the input plus the impulse response just passes a power of two (the FFT size doubles), which a longer decay time can also cause; it grows linearly with the input.
+
+### TC-MEM-003 — Render Peak Memory
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Resource Use |
+| Component | ReverbEffect, OfflineRenderer |
+| Requirement(s) Covered | SRS-EXP-003, SRS-CORE-003 |
+
+**Steps**
+
+- Measure `OfflineRenderer.render` of a 60-second mono composition: one voice without reverb, one with reverb, four with reverb, and four with reverb in stereo.
+
+**Expected Results**
+
+- The extra peak is within 10, 14, 22 and 15 times the output's bytes respectively (measured on Windows at 100 to 200 s: 6.3, 11.8, 14.8 and 7.7; hosted Linux at 60 s: 8.5 and 10.5 for the first and last; Ubuntu on WSL2 at 60 s: 8.6, 12.7, 18.2 and 12.5 for the four).
+
+### TC-MEM-004 — What the Cost Depends On
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Resource Use |
+| Component | ReverbEffect, OfflineRenderer |
+| Requirement(s) Covered | SRS-EXP-003, SRS-CORE-003 |
+
+**Steps**
+
+- Compare the render configurations.
+
+**Expected Results**
+
+- Reverb adds 3 to 8 output-sized buffers; each extra track adds about one mono buffer, because every track's master stays in memory until the final mix; stereo costs at most 70 percent more than mono (1.38 on WSL2).
+
+### TC-MEM-005 — Linear Scaling
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Resource Use |
+| Component | ReverbEffect, OfflineRenderer |
+| Requirement(s) Covered | SRS-EXP-003, SRS-CORE-003 |
+
+**Steps**
+
+- Measure the same render at 30 and 60 seconds.
+
+**Expected Results**
+
+- The memory factor is the same within 20 percent: cost grows linearly with length.
+
 # 15. Configuration, Error Handling, and Logging
 
 ## 15.1 Configuration Testing
@@ -4234,9 +4822,12 @@ Listening evaluation should include the following categories:
 | Breathiness | Noise contribution is controlled |
 | Effects | Reverb and other effects are not excessively intrusive |
 | Artifacts | No unwanted clicks, pops, or discontinuities |
+| Stereo Placement | Voices sit at their intended positions in a stereo mix (added 2026-12-14; SRS-CHOIR-004) |
 | Overall Quality | Output is acceptable for the intended prototype stage |
 
 Listening evaluation should use consistent playback equipment and documented volume settings.
+
+The repeatable form of this evaluation (a fixed stimulus package, a form and a scorer) is defined in 14.6; the scoring rule is in QMP 49.1. Free-text comments are written by the reviewer and are not screened, so they should not contain names or contact details.
 
 ## 17.8 Audio Quality Baselines
 
@@ -4509,19 +5100,22 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Vocal Synthesis | TC-VOC-001 to TC-VOC-006 | Note synthesis and parameter validation |
 | Formant Processing | TC-FORM-001 to TC-FORM-003 | Vowel configuration |
 | ADSR | TC-ADSR-001 to TC-ADSR-006 | Envelope behavior |
-| Vibrato | TC-VIB-001 to TC-VIB-005 | Rate, depth, delay |
+| Vibrato | TC-VIB-001 to TC-VIB-015 | Rate, depth, delay, rendering |
 | Breathiness | TC-BREATH-001 to TC-BREATH-004 | Noise blending and determinism |
 | Effects | TC-FX-001 to TC-FX-004 | Reverb and processing order |
 | Mixing | TC-MIX-001 to TC-MIX-007 | Timing, polyphony, clipping |
 | Composition | TC-COMP-001 to TC-COMP-007 | Parsing, validation and baseline integration |
 | Scheduling | TC-SCHED-001 to TC-SCHED-005 | Timing and overlap |
-| Offline Rendering | TC-RENDER-001 to TC-RENDER-007 | Single and multi-track rendering, WAV rendering |
+| Offline Rendering | TC-RENDER-001 to TC-RENDER-011 | Single and multi-track rendering, WAV rendering, early option validation |
 | Public API | TC-API-001 to TC-API-008 | Facade, errors and exports |
 | WAV Export | TC-WAV-001 to TC-WAV-007 | File validity and metadata |
 | CLI | TC-CLI-001 to TC-CLI-007 | Command execution, exit codes, module entry |
 | Packaging | TC-PKG-001 to TC-PKG-007 | Metadata, wheel, installed copy, console script |
 | CI Package Build | TC-CI-001 to TC-CI-009 | Workflow steps, build, smoke test, pins |
 | Editable Install | TC-EDIT-001 to TC-EDIT-006 | Developer install, live edits, uninstall |
+| Listening Evaluation Protocol | TC-LISTEN-001 to TC-LISTEN-008 | Stimulus package, form, scorer, integrity |
+| Hosted CI Confirmation | TC-CIHOST-001 to TC-CIHOST-006 | Evidence checker for a hosted run |
+| Peak Memory | TC-MEM-001 to TC-MEM-005 | Reverb and render memory ceilings |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
 | Error Handling | TC-ERR-001 to TC-ERR-007 | Exception behavior and recovery |
 | Logging | TC-LOG-001 to TC-LOG-003 | Diagnostic output |

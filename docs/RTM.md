@@ -738,7 +738,7 @@ WAV / Playback Output
 | TC-VOICE-001, TC-VOICE-002, TC-VOICE-005, TC-VOICE-006, TC-VOICE-007, TC-VOICE-004, TC-VOC-004, TC-FORM-001 | Voice profile | SRS-VOICE-001, SRS-VOICE-002, SRS-VOICE-004, SRS-VOICE-005, SRS-VOICE-003, SRS-SYN-002, SRS-SYN-003, SRS-EXP-001, SRS-EXP-002, SRS-EXP-005, SRS-EXP-003 |
 | TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | EnvelopeGenerator (applied per event by the renderer) | SRS-EXP-001 |
 | TC-FORM-001, TC-FORM-002, TC-FORM-003 | FormantProcessor | SRS-SYN-003, SRS-VOICE-003, SRS-SYN-005 |
-| TC-VIB-005, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-001 | VibratoProcessor (standalone frequency curve; oscillator integration pending) | SRS-EXP-002 |
+| TC-VIB-005, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-001, TC-VIB-006 to TC-VIB-015 | VibratoProcessor (frequency curve) and the engine's phase-accumulating generator (vibrato rendered) | SRS-EXP-002 |
 | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004 | BreathinessProcessor (applied per event by the renderer) | SRS-EXP-005 |
 | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004 | ReverbEffect and EffectChain (reverb applied per track by the renderer) | SRS-EXP-003, SRS-NFR-002 |
 | TC-AUDIO-001, TC-AUDIO-002, TC-AUDIO-004, TC-AUDIO-003, TC-AUDIO-005 | AudioBuffer | SRS-AUDIO-001, SRS-AUDIO-003, SRS-AUDIO-004, SRS-AUDIO-005 |
@@ -769,6 +769,10 @@ WAV / Playback Output
 | TC-MIX-007 | Track gain | SRS-AUDIO-006 |
 | TC-RENDER-003 | Track → voice | SRS-CHOIR-002 |
 | TC-RENDER-007 | Render to WAV | SRS-API-004, SRS-AUDIO-002, SRS-REL-001 |
+| TC-RENDER-008 | Shared mixer option validator | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+| TC-RENDER-009 | Renderer validates options first | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+| TC-RENDER-010 | API validates options before parsing | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
+| TC-RENDER-011 | Command rejects bad options early | SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005 |
 | TC-API-001 | Note synthesis | SRS-API-003 |
 | TC-API-002 | Voices | SRS-API-002 |
 | TC-API-003 | Note validation and solfège | SRS-FR-002, SRS-API-001 |
@@ -798,6 +802,35 @@ WAV / Playback Output
 | TC-EDIT-004 | Editable commands | SRS-CLI-001 |
 | TC-EDIT-005 | Edits are live | SRS-API-004, SRS-MAINT-004 |
 | TC-EDIT-006 | Editable uninstall | SRS-PORT-001 |
+| TC-LISTEN-001 | Listening protocol contract | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004, SRS-CORE-003 |
+| TC-LISTEN-002 | Listening stimulus package | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004 |
+| TC-LISTEN-003 | Stimuli differ as named | SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004 |
+| TC-LISTEN-004 | Listening blank form | SRS-CORE-003 |
+| TC-LISTEN-005 | Listening record validation and integrity | SRS-CORE-003 |
+| TC-LISTEN-006 | Listening scoring rule | SRS-SYN-003, SRS-SYN-004, SRS-EXP-002, SRS-EXP-003, SRS-EXP-005, SRS-CHOIR-004, SRS-CORE-003 |
+| TC-LISTEN-007 | Listening command line | SRS-CORE-003 |
+| TC-LISTEN-008 | Listening shipped voices | SRS-CORE-003 |
+| TC-CIHOST-001 | CI evidence matches the workflow | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+| TC-CIHOST-002 | CI evidence is confirmed | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+| TC-CIHOST-003 | CI evidence is insufficient | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+| TC-CIHOST-004 | CI evidence is malformed | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+| TC-CIHOST-005 | CI confirmation command | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+| TC-MEM-001 | Memory measurement harness | SRS-EXP-003, SRS-CORE-003 |
+| TC-MEM-002 | Reverb peak memory | SRS-EXP-003, SRS-CORE-003 |
+| TC-MEM-003 | Render peak memory | SRS-EXP-003, SRS-CORE-003 |
+| TC-MEM-004 | Render memory cost drivers | SRS-EXP-003, SRS-CORE-003 |
+| TC-MEM-005 | Render memory scaling | SRS-EXP-003, SRS-CORE-003 |
+| TC-CIHOST-006 | CI confirmation as a module | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+| TC-VIB-006 | Curve generator matches constant pitch | SRS-EXP-002, SRS-SYN-005 |
+| TC-VIB-007 | Phase accumulation | SRS-EXP-002 |
+| TC-VIB-008 | No aliasing during a sweep | SRS-EXP-002 |
+| TC-VIB-009 | Curve validation | SRS-EXP-002, SRS-API-005 |
+| TC-VIB-010 | Engine without vibrato | SRS-EXP-002, SRS-SYN-005 |
+| TC-VIB-011 | Engine with vibrato | SRS-EXP-002, SRS-SYN-005 |
+| TC-VIB-012 | The pitch moves | SRS-EXP-002 |
+| TC-VIB-013 | Vibrato peak at Nyquist | SRS-EXP-002, SRS-API-005 |
+| TC-VIB-014 | Renderer applies vibrato | SRS-EXP-002, SRS-CORE-001, SRS-SYN-005 |
+| TC-VIB-015 | Shipped voices | SRS-EXP-002 |
 | TC-RENDER-001 | Python API | SRS-API-001 |
 | TC-CONFIG-003 | Configuration precedence | SRS-MAINT-002 |
 | TC-CONFIG-003 | Runtime overrides | SRS-MAINT-002 |
@@ -2339,10 +2372,10 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MIDI-002 | MIDI Note Off | GAP | GAP |
 | SRS-MIDI-003 | MIDI Velocity | GAP | GAP |
 | SRS-COMP-001 | JSON Input | TC-COMP-001, TC-COMP-002, TC-COMP-003, TC-COMP-005, TC-COMP-007 | Covered |
-| SRS-CLI-001 | CLI Availability | TC-CLI-005, TC-CLI-006, TC-CLI-007, TC-PKG-002, TC-PKG-003, TC-PKG-005, TC-PKG-006, TC-EDIT-004 | Covered (`python -m svs` and the installed `svs` console script, tested from a wheel installed into a bare directory; the editable install also runs it, TC-EDIT-004; the CI workflow also smoke-tests the installed command on Linux, TC-CI-004, but no hosted run has confirmed it and macOS is untested) |
-| SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-COMP-007, TC-API-005, TC-CLI-002, TC-PKG-006 | Partial (parser, scheduler, renderer, API, module CLI and installed console script integrated; vibrato and listening acceptance pending) |
+| SRS-CLI-001 | CLI Availability | TC-CLI-005, TC-CLI-006, TC-CLI-007, TC-PKG-002, TC-PKG-003, TC-PKG-005, TC-PKG-006, TC-EDIT-004, TC-CIHOST-001 to TC-CIHOST-006 | Covered (`python -m svs` and the installed `svs` console script, tested from a wheel installed into a bare directory; the editable install also runs it, TC-EDIT-004; the CI workflow also smoke-tests the installed command on Linux, TC-CI-004, but no hosted run has confirmed it and macOS is untested; the hosted-run evidence checker is ready (TC-CIHOST) but no real run has been verified with it) |
+| SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-COMP-007, TC-API-005, TC-CLI-002, TC-PKG-006 | Partial (parser, scheduler, renderer, API, module CLI and installed console script integrated; vibrato is rendered; listening acceptance pending) |
 | SRS-CORE-002 | Stage Isolation | GAP | GAP |
-| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007, TC-API-005, TC-CLI-002 | Partial (parse, schedule and render work offline through the API and `python -m svs`; listening acceptance pending) |
+| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007, TC-API-005, TC-CLI-002, TC-RENDER-008 to TC-RENDER-011, TC-MEM-003 to TC-MEM-005 | Partial (parse, schedule and render work offline through the API and `python -m svs`; listening acceptance pending) |
 | SRS-CORE-004 | Real-Time Processing | Deferred (Future) | Deferred |
 | SRS-SOL-001 | Fixed Do Support | TC-SOL-001, TC-SOL-003 | Covered |
 | SRS-SOL-002 | Octave Independence | TC-SOL-002 | Covered |
@@ -2356,9 +2389,9 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-NOTE-005 | Configurable Reference Pitch | TC-FREQ-007, TC-FREQ-008 | Covered |
 | SRS-SYN-001 | Fundamental Frequency | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005, TC-VOC-003 | Covered |
 | SRS-SYN-002 | Harmonic Content | TC-OSC-001, TC-OSC-002, TC-OSC-003, TC-OSC-004, TC-OSC-005 | Covered |
-| SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003, TC-RENDER-001 | Partial (formants and the envelope are applied per event by the renderer; the TC-FORM-002 listening evaluation is pending) |
-| SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-ADSR-001 to TC-ADSR-006, TC-RENDER-001 | Partial (the renderer applies the envelope and release; sustained-vowel listening evaluation pending) |
-| SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001, TC-OSC-003, TC-FORM-001 | Partial (deterministic for the rendered chain; vibrato not rendered) |
+| SRS-SYN-003 | Voice-Like Timbre | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-FORM-001, TC-FORM-002, TC-FORM-003, TC-RENDER-001, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-006 | Partial (formants and the envelope are applied per event by the renderer; the TC-FORM-002 listening evaluation is pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
+| SRS-SYN-004 | Sustained Vowels | TC-VOC-001, TC-VOC-002, TC-VOC-005, TC-ADSR-001 to TC-ADSR-006, TC-RENDER-001, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-006 | Partial (the renderer applies the envelope and release; sustained-vowel listening evaluation pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
+| SRS-SYN-005 | Offline Determinism | TC-RENDER-005, TC-OSC-001, TC-OSC-003, TC-FORM-001, TC-VIB-010, TC-VIB-011, TC-VIB-014 | Covered (the whole rendered chain, including vibrato, is deterministic for a seed) |
 | SRS-PHON-001 | Phonetic Representation | TC-PHON-001, TC-PHON-002, TC-PHON-003, TC-PHON-004 | Covered |
 | SRS-PHON-002 | Consonant Attack | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
 | SRS-PHON-003 | Vowel Sustain | TC-PHON-001, TC-PHON-005, TC-PHON-006 | Covered |
@@ -2369,10 +2402,10 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-VOICE-004 | Range Validation | TC-VOICE-005, TC-VOICE-006, TC-ERR-003 | Covered (TC-ERR-003 dedicated case not yet written; `VoiceRangeError` is asserted in the validator, renderer and API suites) |
 | SRS-VOICE-005 | Range Policies | TC-VOICE-006 | Covered |
 | SRS-EXP-001 | ADSR | TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | Covered |
-| SRS-EXP-002 | Vibrato | TC-VIB-001, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-005 | Partial (standalone frequency curve only; oscillator integration and listening evaluation pending) |
-| SRS-EXP-003 | Reverb | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004, TC-RENDER-001 | Partial (applied per track by the renderer with the tail kept; listening evaluation and peak-memory measurement pending) |
+| SRS-EXP-002 | Vibrato | TC-VIB-001, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-005, TC-VIB-006 to TC-VIB-015, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-003, TC-LISTEN-006 | Partial (the engine renders vibrato from the voice profile, measured by signal tests; the listening evaluation is pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
+| SRS-EXP-003 | Reverb | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004, TC-RENDER-001, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-003, TC-LISTEN-006, TC-MEM-001 to TC-MEM-005 | Partial (applied per track by the renderer with the tail kept; listening evaluation pending; peak memory measured on Windows as regression ceilings only (TC-MEM), with no approved memory budget, Linux measured in one hosted run and one WSL2 run (one-run samples, not repeated baselines; WSL2 renders up to 20 percent higher) whose four failures raised the ceilings (no complete or repeated Linux baseline) and the maximum-size figures only extrapolated; the listening protocol is ready (TC-LISTEN) but no session has been held) |
 | SRS-EXP-004 | Dynamics | GAP | GAP |
-| SRS-EXP-005 | Breathiness | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004, TC-RENDER-001 | Partial (applied per event by the renderer; listening evaluation pending) |
+| SRS-EXP-005 | Breathiness | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004, TC-RENDER-001, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-003, TC-LISTEN-006 | Partial (applied per event by the renderer; listening evaluation pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
 | SRS-MIDI-004 | Device Abstraction | GAP | GAP |
 | SRS-MIDI-005 | Note Lifecycle | GAP | GAP |
 | SRS-MIDI-006 | Multiple Notes | GAP | GAP |
@@ -2391,14 +2424,14 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-CHOIR-001 | Simultaneous Voices | TC-MIX-002, TC-RENDER-003 | Partial (renderer and mixer implemented; choir listening acceptance pending) |
 | SRS-CHOIR-002 | Independent Voice Parameters | GAP | GAP |
 | SRS-CHOIR-003 | Mixing | TC-MIX-001, TC-MIX-003, TC-MIX-006, TC-RENDER-003 | Partial (renderer integration done; listening acceptance pending) |
-| SRS-CHOIR-004 | Stereo Placement | TC-MIX-005, TC-RENDER-003 | Partial (voice pan applied in the renderer; listening evaluation pending) |
+| SRS-CHOIR-004 | Stereo Placement | TC-MIX-005, TC-RENDER-003, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-003, TC-LISTEN-006 | Partial (voice pan applied in the renderer; listening evaluation pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
 | SRS-CHOIR-005 | Ensemble Variation | GAP | GAP |
 | SRS-API-002 | Voice Loading | TC-VOICE-002, TC-API-002, TC-API-008 | Covered |
 | SRS-API-003 | Note Synthesis | TC-API-001 | Covered |
-| SRS-API-004 | Sequence Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-RENDER-007, TC-API-004, TC-API-005, TC-API-006 | Covered |
-| SRS-API-005 | Error Reporting | TC-RENDER-006, TC-CONFIG-004, TC-ERR-001, TC-ERR-005, TC-ERR-006, TC-API-007, TC-API-008 | Covered (TC-CONFIG-004, TC-ERR-001, TC-ERR-005 and TC-ERR-006 dedicated case not yet written; error types are asserted in the API, CLI and component suites) |
+| SRS-API-004 | Sequence Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-RENDER-007, TC-API-004, TC-API-005, TC-API-006, TC-RENDER-008 to TC-RENDER-011 | Covered |
+| SRS-API-005 | Error Reporting | TC-RENDER-006, TC-CONFIG-004, TC-ERR-001, TC-ERR-005, TC-ERR-006, TC-API-007, TC-API-008, TC-RENDER-008 to TC-RENDER-011 | Covered (TC-CONFIG-004, TC-ERR-001, TC-ERR-005 and TC-ERR-006 dedicated case not yet written; error types are asserted in the API, CLI and component suites) |
 | SRS-CLI-002 | Single Note Command | TC-CLI-001, TC-CLI-007 | Covered |
-| SRS-CLI-003 | Composition Command | TC-CLI-002, TC-CLI-003, TC-CLI-006 | Covered |
+| SRS-CLI-003 | Composition Command | TC-CLI-002, TC-CLI-003, TC-CLI-006, TC-RENDER-008 to TC-RENDER-011 | Covered |
 | SRS-CLI-004 | Voice Listing | TC-CLI-004, TC-CLI-007 | Covered |
 | SRS-ERR-001 | Invalid Notes | TC-NOTE-002, TC-NOTE-005, TC-FREQ-006, TC-CLI-005, TC-ERR-002 | Covered (TC-ERR-002 dedicated case not yet written) |
 | SRS-ERR-002 | Invalid Duration | TC-VOC-006, TC-COMP-004, TC-PHON-007 | Covered |
@@ -2424,8 +2457,8 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-MAINT-001 | Separation of Concerns | GAP | GAP |
 | SRS-MAINT-002 | Configuration | TC-VOICE-001, TC-VOICE-002, TC-VOICE-008, TC-CONFIG-001 to TC-CONFIG-005, TC-REL-004 | Partial (voice profiles are external JSON and tested; no general configuration file, environment or runtime precedence exists, so the TC-CONFIG cases are not written) |
 | SRS-MAINT-003 | Automated Testing | GAP | GAP |
-| SRS-MAINT-004 | Versioning | TC-PKG-001, TC-PKG-004, TC-PKG-005, TC-CI-002, TC-CI-003, TC-CI-008, TC-CI-009 | Partial (one version, `0.1.0`, in `pyproject.toml` and `svs.__version__`, tested; the CI workflow builds the sdist and wheel, but no hosted run has confirmed it and there is no tagged release process or release notes yet) |
-| SRS-PORT-001 | Operating Systems | TC-PORT-001, TC-PORT-002, TC-PORT-003, TC-PORT-004 | Partial (CI runs Linux on Python 3.10 and 3.14, development runs on Windows; the wheel installs and runs locally on Windows, TC-PKG-006, the editable install of a checkout is tested (TC-EDIT-001 to 006), and the CI workflow smoke-tests the installed command on Linux (TC-CI-004) but no hosted run has confirmed it; macOS untested; hosted CI unconfirmed; TC-PORT cases not written) |
+| SRS-MAINT-004 | Versioning | TC-PKG-001, TC-PKG-004, TC-PKG-005, TC-CI-002, TC-CI-003, TC-CI-008, TC-CI-009, TC-CIHOST-001 to TC-CIHOST-006 | Partial (one version, `0.1.0`, in `pyproject.toml` and `svs.__version__`, tested; the CI workflow builds the sdist and wheel, but no hosted run has confirmed it and there is no tagged release process or release notes yet; the hosted-run evidence checker is ready (TC-CIHOST) but no real run has been verified with it) |
+| SRS-PORT-001 | Operating Systems | TC-PORT-001, TC-PORT-002, TC-PORT-003, TC-PORT-004, TC-CIHOST-001 to TC-CIHOST-006 | Partial (CI runs Linux on Python 3.10 and 3.14, development runs on Windows; the wheel installs and runs locally on Windows, TC-PKG-006, the editable install of a checkout is tested (TC-EDIT-001 to 006), and the CI workflow smoke-tests the installed command on Linux (TC-CI-004) but no hosted run has confirmed it; macOS untested; hosted CI unconfirmed; TC-PORT cases not written; the hosted-run evidence checker is ready (TC-CIHOST) but no real run has been verified with it) |
 | SRS-PORT-002 | Audio Abstraction | TC-PORT-005 | Partial (no platform audio behavior exists yet, only offline WAV output; TC-PORT-005 not written) |
 | SRS-SEC-001 | Local Processing | TC-SEC-003 | Partial (no network code in `src/`; TC-SEC-003 not written) |
 | SRS-SEC-002 | Input Validation | TC-COMP-002, TC-COMP-003, TC-API-007, TC-CLI-005, TC-CLI-006 | Covered (TC-SEC-001 and TC-SEC-002 dedicated case not yet written) |

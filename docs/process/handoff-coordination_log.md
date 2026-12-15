@@ -2493,3 +2493,651 @@ While re-checking Grace's final verification, I ran the editable-install tests i
 README only: the editable install now has its own subsection ("Editable install (development)") with the commands, what it does (live edits to sources and `config/voices`, voices from the checkout, uninstall behavior), the checkout-must-stay-in-place caveat, a note that a new subpackage still needs its `pyproject.toml` entry for a wheel, what the TC-EDIT tests do and their cost, and the covered and not-covered scope (strict mode, sdist installation, macOS). No source, test or other doc changes; tests not rerun.
 
 **Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - Vibrato Rendering Tests
+
+**Date:** 2026-12-13
+**Scope:** Static review of `tests/unit/test_vibrato_rendering.py` against the current additive engine, harmonic generator, vibrato curve contract and QA/RTM traceability. Tests were not run.
+
+## Review
+
+- The proposal covers the planned integration path well: phase accumulation and constant-frequency compatibility, swept-partial alias rejection, input/error handling, enabled/disabled engine behavior, velocity scaling, determinism, measurable fundamental modulation, renderer integration/error context and all shipped voice profiles. The independent reference function gives a clear signal-level oracle. Its header accurately says the implementation does not yet consume the vibrato curve and marks the suite RED pending Product Owner approval.
+- **A stated boundary is not directly tested:** DECISION 4 requires `InvalidDurationError` for a curve longer than `2^25` frames, but TC-VIB-009 only tests empty curves and has no maximum-frame case. Add a boundary pair (maximum accepted and one over) that verifies the rejection happens before a large allocation; a lightweight length-reporting sequence can avoid allocating a 268 MB array for the over-limit case.
+- The validation tests cover Nyquist at and above the limit, invalid sample rates and malformed curves. Consider one accepted `nextafter(Nyquist, 0)` curve value to lock in the strict `< Nyquist` boundary, provided its synthesis case remains numerically stable.
+- Traceability is not yet approved: the file proposes TC-VIB-006 to 015, while QA and RTM currently define/map only TC-VIB-001 to 005 and still describe vibrato rendering as pending. Keep these assertions as a proposed red test suite until the integration design, error contract, existing constant-pitch test adjustments and requirement statuses are approved and documented. The proposed switch-off of vibrato in harmonic-source tests should preserve those tests' original purpose without weakening their assertions.
+- Listening acceptance remains a separate requirement. The signal tests can establish the frequency curve reaches the harmonic generator and renderer, but cannot establish that the vibrato sounds natural or appropriate.
+
+## Recommendation
+
+Approve the API/design decisions only after confirming the phase convention, peak-frequency partial omission and exception boundaries. Add the missing frame-limit coverage, define TC-VIB-006 to 015 in QA and map them in the RTM, then implement the curve consumer and update the existing constant-pitch tests as proposed. Keep SRS-EXP-002 Partial until both automated integration and listening acceptance are complete. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Vibrato Rendering
+
+**Date:** 2026-12-13
+
+**Approved by the Product Owner:** all six decisions and the two tests added after Grace's review.
+
+**Grace's findings fixed:**
+- **Frame limit:** `test_vib_009_a_curve_one_frame_over_the_limit_is_rejected_before_any_copy` passes a zero-copy broadcast view of 2^25 + 1 frames, and the implementation checks the size before any copy; the limit constant is pinned (the maximum-size accepted case is not run, since it needs about 1 GB of working memory).
+- **Strict Nyquist:** `test_vib_009_the_highest_value_below_nyquist_is_accepted` uses `nextafter(Nyquist, 0)`.
+- **Traceability:** TC-VIB-006 to 015 are defined in QA 11.6 and mapped in the RTM; TDD 17.4 and 20.5 and the README describe the change.
+- **Existing tests:** the five constant-pitch tests (`test_voc_001` and four `test_voc_004` cases) now run on copies of the shipped voices with `vibrato_enabled=False`; their assertions are unchanged.
+
+**Colin (tests):** `tests/unit/test_vibrato_rendering.py` (62 tests) header is GREEN.
+
+**Carl (implementation):** `HarmonicGenerator.generate_from_curve` (phase accumulation, peak-based partial omission, validation with the frame check before any copy); `AdditiveVocalSynthesisEngine` builds the curve from the voice's vibrato settings and uses it; docstrings updated. No change to the renderer logic, the profile schema or the public API.
+
+**Chuck (docs):** QA 11.6 and scope tables; RTM map and rows. Status changes (judgment calls for Grace): SRS-EXP-002 stays Partial (rendered and measured, listening pending); **SRS-SYN-005 Partial to Covered** (the whole rendered chain, including vibrato, is deterministic for a seed: TC-RENDER-005, TC-VIB-010, 011, 014); SRS-CORE-001 wording no longer lists vibrato as pending.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors; 3498 tests pass in the repository `.venv` (setuptools present). Local Windows only. **Not verified:** how the vibrato sounds (no listening evaluation); hosted CI; real-time use (the phase accumulation is whole-curve and offline).
+
+**Open:** the listening evaluations (formants, vibrato, breathiness, reverb, stereo); peak reverb memory unmeasured; hosted CI; late render-option validation; the `AudioBuffer`/`FormantProcessor` frame guard; publishing and a release process; strict editable mode, sdist installation, macOS; logging and general configuration; stale GAP rows in the RTM (NFR, TEST, MAINT); nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Vibrato Rendering
+
+**Date:** 2026-12-13
+**Scope:** Final verification of vibrato curve consumption in `HarmonicGenerator`, `AdditiveVocalSynthesisEngine`, the offline renderer tests, and QA/RTM traceability.
+
+## Verification
+
+- The approved implementation now follows the reviewed contract: the engine builds a curve from the voice profile; `generate_from_curve` accumulates phase before each sample, drops partials whose peak sweep reaches Nyquist, validates the curve and checks the frame limit before copying it. QA defines TC-VIB-006 to 015 and the RTM maps them. SRS-SYN-005 is Covered for deterministic renders; SRS-EXP-002 remains Partial pending listening evaluation.
+- The frame-limit and strict-below-Nyquist tests requested in my review are present. Existing harmonic-source tests disable vibrato on copied profiles, preserving their constant-pitch assertions. I corrected stale test-header text that still claimed no component consumed the vibrato curve or described that adaptation as merely proposed.
+- Focused result: `.venv/Scripts/python.exe -m pytest tests/unit/test_vibrato_rendering.py tests/unit/test_additive_engine.py -q -p no:tmpdir` â€” **126 passed**. Disabling pytest's tmpdir plugin avoided the sandbox's denied temporary-directory access; pytest emitted a cache-path warning. `git diff --check` found no whitespace errors.
+
+## Recommendation
+
+The reviewed implementation and signal tests are verified locally for the focused suites. Keep SRS-EXP-002 Partial until a listening evaluation confirms the sound quality, and retain hosted CI confirmation as an open project item. No broader test suite or listening test was run for this verification.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Grace Review - Listening Evaluation Protocol Tests
+
+**Date:** 2026-12-14
+**Scope:** Static review of `tests/unit/test_listening_protocol.py` against its proposed stimulus/form/scoring contract, QA 6.6 and 17.7, QMP 47 to 49, SRS coverage and repository implementation status. Tests were not run.
+
+## Review
+
+- The proposal correctly tests the *instrument* for manual review rather than claiming automated tests can judge sound. Coverage includes 22 reproducible stimuli, manifest metadata and WAV hashes, category coverage, a manifest-bound blank form, strict record validation, comment requirements, scoring aggregation, CLI behavior, privacy-conscious reviewer identifiers, and stimulus-generation safety. It explicitly keeps the actual listening session and acceptance decision manual.
+- **The proposed feature is not implemented or traced yet.** The test file is marked RED and imports `svs.evaluation`, but no `src/svs/evaluation` module is present. TC-LISTEN-001 to 008 are not yet defined in QA or mapped in the RTM, and TDD has no approved design. Treat the file as a proposal; its tests cannot currently run against the repository.
+- **Package integrity is not verified at evaluation time.** The package-build tests check each WAV against the manifest once, and the blank form binds to the manifest digest. But the record-validation cases do not modify or remove a WAV after package creation and verify rejection. A changed audio file could then be reviewed while the manifest and form digest remain unchanged, allowing a score to be accepted for a different stimulus. Add tampered/missing-stimulus cases and require the scorer to check each manifest file/hash before accepting a record.
+- **The score outcome policy exceeds the current QMP text.** Tests hard-code 3 as the minimum Pass, any 1 as Fail, and otherwise any 2 as Needs Review; QMP 49 currently defines the 1-to-5 labels and says a minimum should be agreed, but does not specify these thresholds or aggregation rules. Approve and document the thresholds and per-category/per-requirement aggregation in QMP before binding implementation tests to them.
+- QA 17.7 has no Stereo Placement category. The proposal identifies this gap and adds a stereo stimulus with explicit pans; update the QA category list and SRS/RTM mapping as part of approval. Keep listening scores as evidence, not an automatic requirement-status transition; the proposal properly says a single reviewer Pass cannot move an RTM row to Covered.
+- The package/form privacy checks cover generated metadata and an opaque reviewer ID, but completed score comments are arbitrary free text and can contain names or contact details. Clarify that the privacy guarantee applies to generated package/reviewer fields, or add guidance/validation if completed records are expected to be shared.
+- Fixed, descriptive stimulus IDs and playback order make this a non-blind protocol. That matches the stated out-of-scope decision for ABX/blind testing, but it should remain explicit when interpreting comparative A/B scores.
+
+## Recommendation
+
+Before approval, add package-integrity tests for missing/modified WAVs, align QMP 49 with the implemented scoring/aggregation policy, define/map TC-LISTEN-001 to 008 and add the Stereo Placement category to QA 17.7 and RTM. Preserve the manual reviewer as the authority for perceptual acceptance and keep the non-blind protocol limitation visible in results. No tests were run for this review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Listening Evaluation Protocol
+
+**Date:** 2026-12-14
+
+**Approved by the Product Owner:** all recommendations, with the minimum passing score of 3.
+
+**Grace's findings fixed:**
+- **Package integrity:** `evaluate_record` checks every manifest WAV against its SHA-256 before accepting a record, and requires each manifest `file` to be a plain `.wav` name. New tests: modified WAV, missing WAV, five bad file names, extra files ignored, and `summarize` exit 1 for a modified stimulus.
+- **Non-blind visibility:** the manifest says `"blind": false`, `EvaluationSummary.blind` carries it, and `summarize` prints `blind: no` on its second line.
+- **Thresholds:** QMP 49.1 now states the rule (3 is the minimum, any 1 is Fail, otherwise any 2 is Needs Review) and the aggregation, and that results are evidence only.
+- **Stereo Placement:** added to QA 17.7 and mapped to SRS-CHOIR-004.
+- **Traceability:** TC-LISTEN-001 to 008 are defined in QA 14.6 and mapped in the RTM; TDD 42.5 describes the design.
+- **Comment privacy:** documented in QA 17.7 and QMP 49.1: the no-personal-data guarantee covers generated package and reviewer fields only; comments are free text and are not screened.
+
+**Colin (tests):** `tests/unit/test_listening_protocol.py` (131 tests) header is GREEN. One test defect found on the first real run: the `python -m` test did not set `PYTHONPATH` (it only passed in my scratch shell); it now follows `test_cli.py`.
+
+**Carl (implementation):** new `src/svs/evaluation.py`: `build_listening_package`, `evaluate_record`, `EvaluationSummary`, `main`; not exported from `svs`. No other source change.
+
+**Chuck (docs):** QA 17.7, 14.6 and scope table; RTM map and the six requirement rows (statuses unchanged: still Partial, notes say the protocol is ready but no session has been held); QMP 49.1; TDD 42.5. README not yet updated.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors; 3629 tests pass in the repository `.venv` (3498 + 131). A deliberate break of the hash check was caught by two tests. Local Windows only. **Not verified:** how any stimulus sounds (no listening session has been held), hosted CI.
+
+**Open:** a first listening session by the Product Owner or a named reviewer; the stimulus levels are unmatched on purpose; peak reverb memory; hosted CI; late render-option validation; the `AudioBuffer`/`FormantProcessor` frame guard; publishing and a release process; strict editable mode, sdist installation, macOS; logging and general configuration; stale GAP rows in the RTM; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Listening Evaluation Protocol
+
+**Date:** 2026-12-14
+**Scope:** Final review of `svs.evaluation`, the listening-protocol tests and QA/QMP/TDD/RTM alignment. I collected the focused test module and attempted execution locally; pytest fixture execution was blocked by sandbox temporary-directory permissions.
+
+## Verification
+
+- The protocol is implemented and approved. It builds the 22-stimulus package, binds the blank form to the manifest, validates records and file names, verifies each WAV hash before scoring, exposes the non-blind status, and reports evidence without changing RTM status. The prior review's missing-WAV/hash, QMP threshold, Stereo Placement and comment-privacy findings are addressed in implementation and docs. TC-LISTEN-001 to 008 are defined and mapped.
+- During final review I found that the scorer accepted a missing or altered numeric score-label scale: it checked the score values but ignored `record.scale`. I fixed this by requiring the exact approved scale, added missing/altered-scale rejection cases, and updated QA 14.6 and TDD 42.5. This prevents a form with reversed or changed labels from being summarized under the approved numeric thresholds.
+- `pytest --collect-only` discovers **133 tests**. Ruff lint and format checks passed for the implementation and focused test file; `git diff --check` found no whitespace errors.
+- The runtime test attempt was inconclusive: the four non-fixture contract tests ran, but pytest could not access its temporary base directory for the package fixture and exited with setup errors. This is a sandbox filesystem limitation, not a reported assertion failure. The earlier owner-reported 131-pass result predates the two scale-validation cases and is not independent evidence for this final change.
+- No human listening session was conducted. Automated protocol tests validate the tool and signal properties only; they do not evaluate whether the audio sounds acceptable. The affected quality requirements correctly remain Partial.
+
+## Recommendation
+
+The protocol design and traceability are coherent, and the scale binding issue is now covered in code and tests. Re-run the full 133-case protocol suite in a host environment where pytest can use temporary directories, then conduct and record the first manual listening session before changing any listening-dependent RTM status. No perceptual acceptance is claimed here.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - README Listening Evaluation Update
+
+**Date:** 2026-12-14
+
+README only: a new subsection "Listening evaluation (manual)" (the two commands, what `prepare` writes, what the reviewer fills in, how `summarize` scores and exits, and the limits: evidence only, not blind, unmatched levels, free-text comments, no session held), the test count (3631) and `test_listening_protocol.py` in the test list. No source, test or other doc changes; tests not rerun after the final verification run (3631 passed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - Hosted CI Confirmation Tests
+
+**Date:** 2026-12-14
+**Scope:** Static review of `tests/unit/test_ci_confirmation.py`, its proposed verifier contract, `.github/workflows/ci.yml`, and CI/package traceability. Tests were not run; the proposal imports `svs.ci_confirmation`, which is not present in `src/svs/`.
+
+## Review
+
+- The proposal has a useful safety boundary: it consumes saved GitHub REST JSON offline, uses no credentials or network client, does not modify the RTM, distinguishes malformed evidence from a failed run, and requires success for both configured Ubuntu/Python matrix jobs plus the 3.14 distribution artifact. Adversarial cases cover failed/missing steps, wrong commits/run IDs, unexpected jobs, artifact expiry/size/name, malformed JSON and CLI behavior. The suite correctly says only a real hosted run can establish hosted CI success.
+- **Repository identity is not bound.** `verify_run` accepts only the run, jobs, artifacts and expected commit SHA. It checks the workflow path and commit but not the repository's `full_name` (or stable repository ID) or workflow ID. A run from another repository using the same path, matrix, artifact name and commit could therefore satisfy the contract and produce a false confirmation. Require the expected repository identity and workflow ID as inputs (or otherwise bind evidence to the intended repository/workflow), validate them, and add mismatch/missing-field rejection tests before approval.
+- **The fixtures are synthetic.** They imitate the documented REST shape but are not captured from an actual completed run. The proposal appropriately calls this out, but must verify field names, job labels and step naming against the first live run; schema drift must fail closed with a useful validation error rather than accepting incomplete evidence.
+- The tests assert that all expected checks ran successfully and the artifact is present, but do not prove artifact contents correspond to the successful run's `dist/` output beyond the artifact name, size and unexpired flag. This is adequate for the stated limited confirmation only if explicitly described as existence evidence; do not imply artifact reproducibility, package integrity, or installation from the uploaded artifact.
+- Scope and status boundaries are sound: a successful run confirms only one commit and Linux Python 3.10/3.14. It does not close cross-platform support, sdist installation, release/publishing, or the broader SRS-PORT-001 requirement. Retain those limits in the verifier output and RTM wording.
+- The test header says RED and pending Product Owner approval. TC-CIHOST-001 to 006 are not yet present in the QA plan, and the verifier design has not been added to TDD or mapped in the RTM. Do not treat this proposal as implemented or CI confirmation as complete. Upon approval, add those traceability entries and implement the verifier before running the focused tests.
+
+## Recommendation
+
+Request changes to the proposal before approval: bind evidence to the intended repository and workflow ID, add negative tests for other/missing identities, and clarify that artifact checks confirm only presence and metadata. Then approve and implement with QA/TDD/RTM traceability. Validate the JSON assumptions against a real hosted run and retain the explicit per-commit/platform limits. No tests were run for this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Hosted CI Confirmation
+
+**Date:** 2026-12-14
+
+**Approved by the Product Owner:** all recommendations.
+
+**Grace's findings fixed:**
+- **Identity binding:** `verify_run` and the command now require the expected repository (`OWNER/NAME`, compared without regard to case) and workflow id, which must come from outside the evidence; the run's `repository.full_name` and `workflow_id` and the artifact's `workflow_run.id` must match. Only the base repository is bound, so a pull request from a fork still passes. New tests cover wrong or missing identities (findings or `ValidationError`) and invalid expected values.
+- **Artifact evidence:** every result ends with a `scope:` line saying the artifact is existence evidence only (name, size, not expired) and that the result covers one commit on Linux with Python 3.10 and 3.14, not macOS, Windows, sdist installation or release.
+- **Synthetic fixtures:** the field names follow the published REST shape and have not been checked against a live run. QA 14.7 adds a manual first-run procedure: verify the first real run's documents with the tool and fix the verifier and fixtures together if the shape differs, before recording anything.
+- **Traceability:** TC-CIHOST-001 to 006 are defined in QA 14.7 and mapped in the RTM (SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001; statuses unchanged); TDD 44.2 describes the design.
+
+**Colin (tests):** `tests/unit/test_ci_confirmation.py` (131 tests) header is GREEN.
+
+**Carl (implementation):** new `src/svs/ci_confirmation.py` (`verify_run`, `CIConfirmation`, `main`; not exported from `svs`; no network library, no environment access). No other source change.
+
+**Chuck (docs):** QA 14.7 and scope table; RTM map and three requirement rows (notes only); TDD 44.2. README not yet updated.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors. Two deliberate breaks of the new identity checks (repository, artifact run id) were each caught. Local Windows only. **Not done:** hosted CI is still unconfirmed. Nobody has fetched a real run's documents or run the checker on them, so nothing here shows that GitHub ran or passed the workflow.
+
+**Open:** the first live-run verification (by a person with access to the repository); the synthetic-shape risk; a first listening session; peak reverb memory; late render-option validation; the `AudioBuffer`/`FormantProcessor` frame guard; publishing and a release process; strict editable mode, sdist installation, macOS; logging and general configuration; stale GAP rows in the RTM; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Hosted CI Confirmation
+
+**Date:** 2026-12-14
+**Scope:** Final review of `svs.ci_confirmation`, its 131 focused tests, CI workflow alignment and QA/TDD/RTM traceability. Focused test execution was attempted locally; the host could not provide pytest an accessible temporary directory.
+
+## Verification
+
+- The prior review's blocking identity gap is closed. The verifier requires the intended repository and workflow ID as external inputs, compares them with `run.repository.full_name` and `run.workflow_id`, and requires the artifact's `workflow_run.id` to match the run. Tests include wrong/missing repository/workflow identity and wrong artifact-run cases. The API remains offline, does not load tokens or make network calls, and does not edit the RTM.
+- The output clearly limits confirmation to one commit on Linux/Python 3.10 and 3.14 and describes the artifact as existence evidence only. The first-run procedure and the unchanged Partial RTM status preserve the synthetic-fixture and no-hosted-run limits. TC-CIHOST-001 to 006 are now defined in QA 14.7, described in TDD 44.2 and mapped in the RTM.
+- Static checks passed: Ruff lint, Ruff format check, Pyright (0 errors/warnings), and `git diff --check`. Pytest collection found **131 tests**. The execution attempt showed **115 passed and 16 fixture setup errors** because pytest could not access its temporary directory (`WinError 5`); these errors are environmental, so the full focused suite is not runtime-verified in this sandbox.
+- One minor hardening item remains: workflow path matching uses `startswith(".github/workflows/ci.yml")`, which also accepts suffixes such as `.github/workflows/ci.yml-malicious`. The expected workflow ID is the stronger repository-bound identifier, so this does not bypass the intended identity check when the caller supplies the correct external ID; nevertheless, constrain the path to the exact filename or the GitHub `@refs/...` suffix form and add a near-prefix rejection test.
+- No real GitHub run was fetched or checked. These results verify the evidence checker locally only; they do not establish that hosted CI has passed or that the uploaded artifact's contents are correct.
+
+## Recommendation
+
+Accept the implementation and traceability with the path-boundary hardening noted above. Re-run all 131 focused tests in a host environment with working pytest temp storage, then use an actual completed GitHub Actions run's run/jobs/artifacts JSON with the independently sourced repository and workflow ID. Record that result before changing hosted-CI RTM status. Keep cross-platform, sdist-install and artifact-content claims out of scope.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Hosted CI Confirmation Verification Fix
+
+**Date:** 2026-12-14
+
+Grace accepted the implementation with one hardening item, now fixed: the workflow path was matched with `startswith`, which also accepted `.github/workflows/ci.yml-malicious`. It must now be exactly `.github/workflows/ci.yml` or that name followed by `@` and a non-empty ref. Four rejection tests were added (near-prefix, longer name, sub-path, empty ref); the existing `@refs/heads/...` acceptance test still passes.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors; 3766 tests pass in the repository `.venv` (the 131 focused tests became 135). This is independent runtime evidence for the full focused suite, which Grace could not run in her sandbox. Local Windows only. **Still not done:** no real GitHub run has been fetched or checked, so hosted CI remains unconfirmed; QA 14.7's manual first-run procedure is the next step for someone with repository access.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Owner Decision - README Hosted CI Confirmation Update
+
+**Date:** 2026-12-14
+
+README only: a new subsection "Confirming a hosted CI run" (what to save, where the repository and workflow id must come from, the command, the output and exit codes, what "confirmed" means and its limits: one commit, Linux only, artifact existence only, no RTM change, synthetic-shape risk), the test count (3766) and `test_ci_confirmation.py` in the test list. The README still says hosted CI is unconfirmed, which remains true. No source, test or other doc changes; tests not rerun after the last full run (3766 passed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - Early Render-Option Validation Tests
+
+**Date:** 2026-12-14
+**Scope:** Static review of `tests/unit/test_render_option_validation.py` against `AudioMixer`, `OfflineRenderer`, the public API and CLI. Tests were not run because the proposal is marked RED and its imported implementation is not present.
+
+## Review
+
+- The proposed coverage is broad and targets the actual late-failure cost: strict channel/clipping type and value checks, shared error messages, validation before DSP, no output on failure, API validation before parsing (including absent/malformed files), CLI exit/output behavior, valid-option regression cases, and renderer reuse/determinism. `bit_depth` precedence and argparse syntax errors are explicitly kept intact. The separation between correctness and efficiency is accurately described; current late validation does not produce an incorrect render, but wastes work and delays feedback.
+- **Not implemented:** the test imports `validate_mix_options` from `svs.audio.mixer`, but that symbol is absent. `OfflineRenderer.render` currently checks composition type and seed, looks up voices and synthesizes events, then delegates `channels` and `clipping` checks to the final `AudioMixer.mix`. `SolfegeVoiceSynthesizer.render_file` parses before rendering. The test cannot pass until the shared validator and the proposed early call sites are implemented. The test header correctly says RED and awaits Product Owner approval.
+- **Traceability is not yet defined.** TC-RENDER-008 to 011 appear only in the proposal; no matching cases or approved decision were found in QA/TDD/RTM. The proposal intentionally changes error precedence (options before voice/content errors and before file access), so record that behavior in QA/TDD and map the tests before treating it as contract.
+- One assertion is too permissive: `test_render_009_an_option_error_now_comes_before_voice_and_content_errors` uses `pytest.raises(Exception, match="no-such-voice")`. The registry has a specific `VoiceNotFoundError`; assert that class so unrelated exceptions cannot satisfy the regression check.
+- The planned validation order is internally clear: composition type, seed, channels, clipping, then content; `render_to_wav` still creates the WAV adapter first so invalid bit depth wins; `render_file` validates options before parsing. Preserve these explicit precedence tests when implementing the shared helper and avoid duplicating the validation rules in renderer/API.
+- CLI integration coverage checks numeric syntax separately from a valid-but-out-of-range value and confirms no parse, synthesis or output occurs. Add the same no-work assertion for bad clipping with a missing input only if the implementation routes both values through the same API preflight and the additional case is useful; the current valid-file clipping case plus API missing/malformed-file cases otherwise cover the main contract.
+
+## Recommendation
+
+Request Product Owner approval before promoting the RED proposal. On approval, add one shared mixer validator and invoke it at the specified renderer/API boundaries; define TC-RENDER-008 to 011 and the changed error precedence in QA/TDD/RTM; tighten the unknown-voice test to `VoiceNotFoundError`; then run the focused module and relevant existing mixer, renderer, API and CLI suites. No tests were run for this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Early Render-Option Validation
+
+**Date:** 2026-12-14
+
+**Approved by the Product Owner:** all recommendations.
+
+**Grace's findings fixed:**
+- **Exact exception class:** the unknown-voice regression check now asserts `VoiceNotFoundError`, not `Exception`.
+- **CLI clipping case:** added `svs render --clipping soft` with a missing input file; it reports the clipping error and does no parse or synthesis.
+- **Traceability:** TC-RENDER-008 to 011 are defined in QA (after TC-RENDER-007) and mapped in the RTM (SRS-CORE-003, SRS-CLI-003, SRS-API-004, SRS-API-005; statuses unchanged). The test header's requirement list was corrected from "SRS-CLI-002 to 004" to SRS-CLI-003 (the render command). TDD 27.3, 31.1 and 34.1 record the new validation order.
+- **Changed error precedence (recorded, as Grace asked):** an invalid `channels` or `clipping` is now reported before an unknown voice, an empty composition, a timeline error and (for `render_file`) a missing or malformed input file.
+
+**Colin (tests):** `tests/unit/test_render_option_validation.py` (75 tests) header is GREEN.
+
+**Carl (implementation):** `svs.audio.mixer.validate_mix_options` (the two checks the mixer already made, same messages, now called by `mix_detailed`); `OfflineRenderer.render` calls it after the seed check and before the voice lookup; `render_file` calls it before parsing. No other source change.
+
+**Chuck (docs):** QA scope note, cases and scope table; RTM map and four requirement rows (reference only); TDD 27.3, 31.1, 34.1. I also fixed a stale line in TDD 27.3 ("Not rendered yet. Vibrato"), which had survived the vibrato rendering change. README not yet updated.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors; 3841 tests pass in the repository `.venv` (3766 + 75). All existing renderer, mixer, API and CLI tests pass unchanged. Four deliberate breaks of the new behavior were caught earlier against the scratch implementation. Local Windows only.
+
+**Open:** a first listening session; the first live hosted-CI verification (by a person with repository access); peak reverb memory unmeasured; the `AudioBuffer`/`FormantProcessor` frame guard; publishing and a release process; strict editable mode, sdist installation, macOS; logging and general configuration; stale GAP rows in the RTM; nothing committed. Late render-option validation is closed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Early Render-Option Validation
+
+**Date:** 2026-12-14
+**Scope:** Final verification of the shared mix-option validator, renderer/API call order, focused tests and QA/TDD/RTM updates. Verification was local on Windows.
+
+## Verification
+
+- The approved implementation is present: `AudioMixer.mix_detailed`, `OfflineRenderer.render`, and `SolfegeVoiceSynthesizer.render_file` use the same `validate_mix_options` checks and preserve the established error messages. Renderer validation occurs after composition type/seed checks and before voice lookup or synthesis; file rendering validates before parsing. Valid options continue to flow through the existing rendering path.
+- The prior review recommendations are closed: the unknown-voice assertion now requires `VoiceNotFoundError`, and the CLI has a bad-clipping/missing-input case that checks parsing and synthesis do not occur. QA defines TC-RENDER-008 to 011, TDD records the precedence, and RTM maps the cases without changing requirement status.
+- Local static checks passed: Ruff lint, Ruff format check, Pyright (0 errors/warnings), and `git diff --check`. I ran the no-temp-path portion of the new test module: **60 passed, 15 deselected**. The combined focused and integration test run could not complete its temp-path cases because pytest received `WinError 5` accessing its temporary directory; those fixture setup errors are environmental, so I do not claim an independently completed full-suite run. The owner records 75 new cases and 3,841 total tests passing in its environment.
+- The behavior is an efficiency and feedback improvement; this review found no change to valid-option output or correctness semantics. The defined precedence intentionally reports bad channels/clipping before content and file errors, while invalid bit depth remains first in `render_to_wav`.
+
+## Recommendation
+
+Accept the early-validation change against the approved contract. The 60 executable no-temp-path cases and static checks pass here; repeat the complete 75-case module and related mixer, renderer, API and CLI suites in an environment where pytest temporary directories work. The owner-reported full run provides additional evidence, but I could not reproduce it in this sandbox.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - README Early Render-Option Validation Update
+
+**Date:** 2026-12-14
+
+README only: the renderer, `render_file` and CLI `render` descriptions now say that `channels` and `clipping` are checked first (a bad option is reported before an unknown voice, an empty composition, a timeline error or a missing or malformed input file, with no work done and no output file), the test count (3841) and `test_render_option_validation.py` in the test list. No source, test or other doc changes; tests not rerun after the last full run (3841 passed).
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - Peak Reverb Memory Tests
+
+**Date:** 2026-12-14
+**Scope:** Static review of `tests/unit/test_memory_peak.py`, its child-process probe, the reverb/renderer frame limits and current memory requirements. Tests were not run; the file is a characterization proposal awaiting review and Product Owner approval.
+
+## Review
+
+- The measurement design has useful strengths: each operation runs in a fresh child process, the input is allocated before the baseline, and the operating-system high-water mark captures NumPy/FFT allocations that `tracemalloc` misses. It covers `ReverbEffect.process` and realistic 60-second renders with one/four tracks, mono/stereo and reverb on/off. The tests distinguish observations from an approved memory guarantee and explicitly skip unsupported platforms.
+- **These are regression ceilings, not an acceptance budget.** No requirement sets an acceptable memory ceiling. The 10x reverb and render-factor limits are based on Windows/Python 3.14/NumPy 2.5.5 observations with margin. Same thresholds on Linux may vary with allocator, FFT and OS behavior; the first Linux CI run is still an empirical compatibility check. Do not use a passing result to claim that memory use is acceptable without Product Owner agreement on a supported workload and budget.
+- **Maximum-workload figures are extrapolated, not measured.** The largest direct reverb input is five million frames; the renderer tests use 50–60 seconds. The configured buffer limit is 2^25 frames, and the 1.5–2 GB maximum estimate is derived from observed factors. FFT workspace changes at power-of-two boundaries, and workload parameters such as sample rate and decay affect the response size. Keep the estimate labeled as an estimate and do not claim a measured bound at the maximum frame count or across all allowed settings.
+- **The tests do not establish a hard resource bound.** They check observed peak-memory ratios after the operation; the implementation still has no aggregate render-memory estimator, configurable budget, or controlled rejection before allocation. A large composition can therefore exhaust available memory even if all characterization cases pass. The proposed follow-ups (estimate/budget or reduce copies) correctly remain separate decisions.
+- The Windows `PeakWorkingSetSize` and Linux `/proc/self/status` `VmHWM` are comparable peak-resident measures, but results are platform-specific. Report platform/runtime/NumPy details with any recorded number and retain a margin based on observed CI variance. The fresh-process comparison test also should assert the second subprocess return code before parsing stdout, so a probe failure produces a direct diagnostic.
+- **Traceability is pending.** TC-MEM-001 to 005 and a TDD section are named in the test proposal but are not yet defined in QA/TDD/RTM. The TSD has a broad statement about avoiding unnecessary full-buffer duplication, but it does not define numerical thresholds. The proposal says no source change is needed; treat it as measurement evidence only unless the Product Owner separately approves a limit or implementation work.
+
+## Recommendation
+
+The measurement suite is a reasonable characterization baseline, subject to a decision on the intended supported workload and whether the proposed ceilings are only regression alarms or an approved requirement. Before approval, add TC-MEM-001 to 005 to QA, document measurement method and limitations in TDD, map them in RTM without implying a memory guarantee, and assert the uncached probe's return code. Run it on both Windows and Linux and record platform-specific factors. Keep the maximum-size figure explicitly extrapolated; consider an estimator, memory budget or incremental mixing as separately approved follow-up work.
+
+No tests were run for this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Peak Reverb Memory Measurement
+
+**Date:** 2026-12-14
+
+**Approved by the Product Owner:** all recommendations.
+
+**Grace's findings fixed:**
+- **Return code:** the fresh-process test now asserts the second subprocess's return code (with its stderr) before parsing stdout.
+- **Workload parameters:** the probe takes a decay time, and two cases were added. The longest decay (10 s) at 2^21 frames stays within the budget, and a longer decay can double the cost by crossing an FFT size: 1,990,000 frames measured 4.3 times the input at 1.5 s and 8.7 times at 10 s. Sample-rate cases were not added (frame count dominates).
+- **Not an acceptance budget:** QA 14.8, TDD 42.6 and the RTM say these are regression ceilings, not an approved requirement; a pass does not mean the memory use is acceptable.
+- **Estimates labeled:** the maximum-size figures (2.1 to 2.7 GB for the reverb alone, about 4 GB for four reverb voices, about 20 GB for 64 tracks) are extrapolations; the largest direct measurement is about 70 MB. Every number carries its platform: Windows, Python 3.14, NumPy 2.5.5, peak working set.
+- **Traceability:** TC-MEM-001 to 005 are defined in QA 14.8 and mapped in the RTM (SRS-EXP-003, SRS-CORE-003; statuses unchanged, the SRS-EXP-003 note now says peak memory is measured as regression ceilings only).
+
+**Colin (tests):** `tests/unit/test_memory_peak.py` (18 tests, about 35 seconds) and the child process `tests/unit/memory_probe.py`; header GREEN (characterization, no source change). **Carl:** no change. **Chuck:** QA 14.8 and scope table; RTM map and two rows; TDD 42.6. README not yet updated.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors. A deliberate break (three extra FFT arrays held in the reverb) was caught by four tests. Full suite: 3858 passed, **1 failed**: `test_ci_006_every_action_is_pinned_to_a_full_commit_sha_with_a_version_comment`. The failure is not from this work. `.github/workflows/ci.yml` has an uncommitted edit by someone else that changes `actions/upload-artifact@cf430e0...` to `actions/upload-artifact@v7 # v7.0.2`, which breaks the SHA-pinning rule (TC-CI-006) and the README's statement that actions are pinned to full commit SHAs. I did not change or revert it. Windows only; no Linux measurement.
+
+**Open:** the `ci.yml` edit above (revert it, or decide to drop SHA pinning and update TC-CI-006, TDD, TSD and README); an estimator plus configurable memory limit, or fewer copies (separate decisions; the 64-track worst case is the real exposure); a Linux measurement; a first listening session; the first live hosted-CI verification; the `AudioBuffer`/`FormantProcessor` frame guard; publishing and a release process; strict editable mode, sdist installation, macOS; logging and general configuration; stale GAP rows in the RTM; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Peak Reverb Memory Tests
+
+**Date:** 2026-12-14
+**Scope:** Final verification of `tests/unit/test_memory_peak.py`, `tests/unit/memory_probe.py`, measurement claims, and QA/TDD/RTM alignment. Runtime was Windows, Python 3.14, NumPy 2.5.5.
+
+## Verification
+
+- All **18 peak-memory tests passed** locally in 34.72 seconds. Ruff lint and formatting passed, Pyright reported 0 errors/warnings, and `git diff --check` found no whitespace errors. The uncached child-process probe now asserts its return code, and the tests exercise both the default and maximum 10-second reverb decay, including an FFT-size boundary crossing.
+- The suite measures peak working set in a fresh process and uses the current renderer/reverb implementation. It provides characterization and regression ceilings only. It does not prove an acceptable memory budget or impose a hard cap; no estimator or controlled failure exists for large renders. No Linux run was performed, and the maximum-size numbers remain extrapolations.
+- **Documentation/input-size mismatch remains:** direct probe inputs top out at 5,000,000 reverb frames (40,000,000 bytes); the render cases produce at most 60 seconds of stereo output (2,646,000 frames, 42,336,000 bytes). QA 14.8 says the largest input is about 8.4 million frames/70 MB, while TDD 42.6 says inputs span 17 to 70 MB. Those sizes are not represented by the test arguments. Correct the statements to actual tested input/output sizes, or add a matching probe case if 70 MB was intended. Do not present an intermediate FFT allocation size as the input size.
+- Traceability is now present: TC-MEM-001 to 005 appear in QA 14.8 and the RTM, and TDD 42.6 records method, thresholds, platform, extrapolations and limits. SRS-EXP-003 remains Partial; regression ceilings do not constitute perceptual or memory-budget acceptance.
+
+## Recommendation
+
+Accept the test harness and its Windows characterization result, with a documentation correction for the 70 MB/8.4-million-frame claim. Keep the regression ceilings explicitly separate from an approved resource budget. Run on Linux before relying on the same ceilings in hosted CI, and keep the maximum-frame estimates labeled as extrapolations. No source change or production memory guarantee is claimed.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Peak Reverb Memory Verification Fix
+
+**Date:** 2026-12-14
+
+Grace accepted the harness and the Windows characterization with one documentation correction, now made. The documents said the tests used inputs of "17 to 70 MB" and "about 8.4 million frames"; the sizes actually exercised are reverb inputs of 4 to 40 MB (2^19 to 5,000,000 frames) and render outputs of 21 MB (mono, 60 s) or 42 MB (stereo), with a largest measured peak of about 0.4 GB. The larger figures (100 and 200 second renders, up to 142 MB of output, and an 8.4 million frame reverb) came from my exploratory runs, which are not part of the suite; QA 14.8, TDD 42.6 and the test header now say so. No probe case was added.
+
+**Evidence:** documentation and a test-file comment only; the 18 memory tests, Ruff and Pyright are unaffected (last run: 18 passed, Ruff and Pyright clean). Windows only; no Linux run.
+
+**Still open, and not from this work:** the uncommitted `.github/workflows/ci.yml` change (`actions/upload-artifact@v7` in place of the pinned SHA) still fails `test_ci_006_every_action_is_pinned_to_a_full_commit_sha_with_a_version_comment`; the full suite is 3858 passed, 1 failed until that is reverted or the pinning rule is changed deliberately.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Owner Decision - README Peak Reverb Memory Update
+
+**Date:** 2026-12-14
+
+README only: a new subsection "Memory use" (the measured factors for the reverb and four render configurations, linear growth and about one mono buffer per extra track, the extrapolated maximum-size estimates including about 3 GB for ten minutes of four reverb voices at 44.1 kHz, and the warning that nothing estimates or limits memory before rendering), the test count (3859) and `test_memory_peak.py` with `memory_probe.py` in the test list. The ceilings are described as regression alarms, not an approved requirement; the Windows-only basis and the lack of a Linux or macOS result are stated. The suite sentence now says "with the committed `ci.yml` all pass" because the working copy of `ci.yml` has an uncommitted unpinned `upload-artifact@v7` that fails TC-CI-006 (last full run: 3858 passed, 1 failed). No source, test or other doc changes; tests not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+
+# Owner Decision - Memory Budgets Adjusted After First Hosted Linux Run
+
+The hosted CI run (Ubuntu, `VmHWM`) failed four TC-MEM tests: reverb 10.34 times the input (budget 10), render without reverb 8.47 (8), four voices in stereo 10.48 (10), and 1.52 mono buffers per extra track (upper bound 1.5). The charter note in `test_memory_peak.py` already said a failing first Linux run would be adjusted with evidence.
+
+- Colin/Carl: budgets raised to 12, 10 and 12 times, and the per-track bound to 2.0 mono buffers (about 15 to 30 percent above the Linux values). The other budgets passed and are unchanged. No source change.
+- Chuck: README, QA 14.8, TDD 42.6 and the test header now record both platforms.
+- Caveat: the Linux figures come from the failure output only; the passing configurations' Linux values were not reported. The budgets remain regression alarms, not an approved requirement. Local rerun on Windows: 18 passed; Ruff and Pyright clean. Hosted CI not rerun.
+
+---
+
+# Grace Review - Peak Memory Budget Adjustment
+
+**Date:** 2026-12-15
+**Scope:** Review of the Linux-driven threshold changes in `tests/unit/test_memory_peak.py`, the reported hosted failure measurements, and README/QA/TDD/RTM consistency. No tests were run for this review; the adjustment record reports an 18-test Windows rerun.
+
+## Review
+
+- Raising only the ceilings implicated by the Ubuntu run is evidence-based and keeps the checks framed as regression alarms. The new limits are 12x for reverb, 10x for one-voice/no-reverb rendering, 12x for four-voice stereo, and 2.0 mono buffers per additional track. They exceed the recorded Ubuntu observations (10.34x, 8.47x, 10.48x and 1.52x) by about 16%, 18%, 15% and 32%, respectively. The one-voice/reverb and four-voice mono limits remain unchanged because they reportedly passed.
+- The adjustment is calibrated from one hosted Linux run. It establishes that the old ceilings were too tight for that runner, but it is a limited basis for predicting run-to-run variance across GitHub hosts, Python versions and NumPy builds. The cited failure output did not include measurements for the configurations that passed, so the full Linux baseline is not yet known. Keep the new limits provisional regression thresholds and record all factors from a complete successful run, with its runner/Python/NumPy context, before claiming stable cross-platform characterization.
+- The test and README correctly keep the figures out of product acceptance: there is no approved memory budget, hard limit, estimator or controlled rejection. The maximum-frame workload remains extrapolated. A wider ceiling can also mask an actual regression smaller than the newly allowed margin, so future adjustments should continue to require measurement evidence and owner review rather than being made just to green CI.
+- **Traceability is stale in two places.** QA 14.8, README and the adjustment entry acknowledge the hosted Linux measurements, but TDD 42.6 still lists Linux measurements as not implemented, and the SRS-EXP-003 RTM note still says there is no Linux result. Update those statements to say Linux was measured in one hosted run and its partial failure drove the threshold changes; do not imply a repeated or complete Linux baseline.
+- The thresholds described as “about 25 percent above measurements” are anchored in Windows exploratory values for some configurations and the single Linux failure values for others. Document the basis per configuration, rather than implying every limit is 25 percent above a complete two-platform measurement set.
+
+## Recommendation
+
+Accept the targeted threshold increases as a practical CI compatibility adjustment, not as proof of an acceptable memory budget or a stable Linux baseline. Reconcile TDD 42.6 and the SRS-EXP-003 RTM note with QA/README. On a green hosted run, capture every configuration’s measured factor and the Python/NumPy context; consider at least one repeat before calling the ceilings stable. Retain the explicit maximum-size extrapolation and keep resource estimation or pre-allocation limits as separate decisions.
+
+**Entry recorded by:** Grace.
+
+
+---
+
+# Owner Decision - Memory Budget Adjustment Verification Fix
+
+**Date:** 2026-12-15
+
+Grace accepted the targeted increases as provisional regression thresholds. Fixed the two stale statements: TDD 42.6 ("Not implemented") and the SRS-EXP-003 RTM note now say Linux was measured in one hosted run (only its four failures reported; no complete or repeated baseline). TDD 42.6 now documents the basis per configuration (14 and 18 from Windows exploratory values, passing on Linux; 12, 10, 12 and 2.0 from the Linux failures), and the README margin reads "about 15 to 30 percent". Open: on a green hosted run, record every factor with runner, Python and NumPy versions, and repeat once before calling the ceilings stable. Documentation only; tests not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Peak Memory Budget Adjustment
+
+**Date:** 2026-12-15
+**Scope:** Final verification of the revised `test_memory_peak.py` ceilings and their documentation. Focused tests were run locally on Windows; no new hosted Linux run was available.
+
+## Verification
+
+- All **18 memory tests passed** locally in 40.69 seconds. Ruff lint and format passed, Pyright reported 0 errors/warnings, and `git diff --check` found no whitespace errors. Pytest emitted a non-fatal cache-path warning; the test run itself completed successfully.
+- The changes raise only the ceilings that exceeded the first hosted Ubuntu run: reverb 10 to 12, one-voice/no-reverb render 8 to 10, four-voice stereo 10 to 12, and per-extra-track upper bound 1.5 to 2.0. These cover the observed factors 10.34, 8.47, 10.48, and 1.52, respectively. This is a defensible calibration for regression tests, not a product memory budget.
+- QA 14.8 and TDD 42.6 now describe the actual tested input/output sizes, distinguish Windows measurements from the limited Linux run, explain the per-configuration basis for ceilings, and preserve the maximum-size estimates as extrapolations. The SRS-EXP-003 RTM note now acknowledges one Linux run and that only its four failures were reported. No complete or repeated Linux baseline exists, and no resource estimator or controlled memory limit is implemented.
+- One small wording mismatch remains: README says the revised margin is “about 15 to 30 percent,” while TDD says 15 to 32 percent. The 2.0 per-track ceiling is about 31.6% above the observed 1.52, so README should say 15 to 32 percent (or state the per-track margin separately).
+
+## Recommendation
+
+Accept the revised ceilings as provisional, evidence-based regression thresholds. Align the README margin wording with TDD, and retain the limitations that only one Linux run is represented, the passing Linux configurations lack reported factors, and maximum-size values are extrapolated. Capture all Linux factors with runner, Python and NumPy versions on a green hosted run, then repeat once before describing the thresholds as stable. A passing suite does not establish acceptable peak memory.
+
+**Entry recorded by:** Grace.
+
+
+---
+
+# Owner Decision - Memory Budget Adjustment Final Fix
+
+**Date:** 2026-12-15
+
+Grace accepted the revised ceilings as provisional. Fixed the one wording mismatch: README now says "about 15 to 32 percent", matching TDD 42.6. README only; tests not rerun (Grace's run: 18 passed, Ruff, Pyright clean). Still open: capture every Linux factor with runner, Python and NumPy versions on a green hosted run and repeat once before calling the ceilings stable; the uncommitted `ci.yml` edit awaits Tim's decision.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+
+---
+
+# Owner Decision - README Memory Budget Adjustment Update
+
+**Date:** 2026-12-15
+
+README only ("Memory use"): states which four ceilings were raised and why (hosted Linux measured 10.34, 8.47, 10.48 and 1.52), that Linux used more than Windows, and that the new ceilings are provisional until a complete green hosted run is recorded and repeated once. No other change; tests not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+
+---
+
+# Owner Decision - Memory Budgets Adjusted After WSL Ubuntu Run
+
+**Date:** 2026-12-15
+
+At Tim's request the memory tests were run on Ubuntu under WSL2 (Python 3.14.4, NumPy 2.5.5, virtualenv outside the repo). 15 of 18 passed. Failures: four voices with reverb 18.17 (budget 18), four voices in stereo 12.54 (12), stereo against mono 1.38 (1.3). Also measured: reverb 9.12, 6.68, 7.76, 5.33 and 10.32 (10 s decay); one voice without reverb 8.61; one voice with reverb 12.67; 1.83 mono buffers per extra track. The reverb matches hosted CI (10.32 against 10.34); renders ran up to 20 percent higher, so the cause is probably allocator or kernel behaviour (not confirmed).
+
+- Colin/Carl: ceilings raised to 22 (four voices), 15 (four voices stereo) and 1.5 (stereo against mono), about 20 percent above the highest value seen. No source change.
+- Chuck: README, QA 14.8, TDD 42.6 and the test header record the second environment.
+- Caveats: one run per environment, no spread measured (the test module caches each measurement, so repeats inside one process add nothing); hosted CI not rerun; the Python 3.10 job is not covered. Still provisional regression alarms, not an approved requirement.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - WSL Memory Budget Adjustment
+
+**Date:** 2026-12-15
+**Scope:** Static review of the WSL2 peak-memory results, revised test ceilings and README/QA/TDD/RTM estimates. No tests were run for this review; the WSL2 results are owner-reported from one run on Ubuntu, Python 3.14.4 and NumPy 2.5.5.
+
+## Review
+
+- The WSL2 results show higher renderer factors than the hosted Ubuntu run: four voices with reverb 18.17x (prior ceiling 18), four voices stereo 12.54x (12), and stereo/mono 1.38x (1.3). Raising the first two ceilings to 22 and 15 leaves about 21% and 20% margin, respectively. The per-track increment of 1.83 is covered by the existing 2.0 bound with about 9% margin.
+- **The adjustment note overstates the per-track margin.** It says all new limits are about 20% above the highest WSL value, but 2.0/1.83 is only 9.3% above, and the stereo/mono limit 1.5/1.38 is 8.7% above. The test now permits stereo/mono up to 1.5, so either justify that narrower margin with repeat measurements or raise it to a value consistent with the intended margin (about 1.7 for 20%). Avoid describing the one-run measurements as a stable variance estimate.
+- **Maximum-size estimates have not been recalculated for the higher WSL factors.** README, QA 14.8 and TDD 42.6 still cite about 4 GB for a four-voice mono render and about 20 GB for 64 tracks, based on earlier factors. Applying the WSL four-voice factor 18.17 to a 2^25-frame mono output (about 268 MB) gives roughly 4.9 GB. Using the measured one-voice reverb factor 12.67 plus 63 additional tracks at 1.83 mono buffers each gives roughly 34 GB for 64 tracks. These remain extrapolations and assume the measured linear scaling continues; either recalculate/document platform-specific estimates or explicitly state that the published estimates use the Windows factors and are not updated for WSL.
+- **Traceability is incomplete:** QA, TDD and README record WSL2 as a second Linux environment, but the SRS-EXP-003 row in the RTM still mentions only Windows and one hosted Linux run. Update it to include the single WSL2 result and preserve the caveat that both Linux datasets are one-run samples, not repeated CI baselines.
+- It is useful that the suite remains a characterization tool without changing renderer code or claiming an approved memory budget. The WSL2 run does not establish a hard bound, Linux stability, Python 3.10 behavior or maximum-size memory use. The 15/18 result is enough to identify undersized ceilings, but not enough to settle normal run-to-run variation.
+
+## Recommendation
+
+Accept the 22 and 15 ceilings provisionally as evidence-based regression thresholds. Before treating the WSL adjustment as final, resolve the stereo/mono margin rationale, recalculate or explicitly qualify the maximum-size estimates using the new WSL factors, and update the RTM's platform evidence. Repeat the WSL/hosted measurements before calling the ceilings stable; keep all maximum-size figures labeled as extrapolations and all thresholds separate from an approved memory budget.
+
+**Entry recorded by:** Grace.
+
+
+---
+
+# Owner Decision - WSL Memory Budget Adjustment Verification Fix
+
+**Date:** 2026-12-15
+
+Grace accepted 22 and 15 provisionally. Fixed her findings:
+- **Margins overstated:** the per-track bound (2.0 against 1.83, 9 percent) and stereo against mono (1.5 against 1.38, 9 percent) were raised to 2.2 and 1.7 (about 20 percent), in the test, README, QA and TDD.
+- **Maximum-size estimates:** README, QA 14.8 and TDD 42.6 keep the Windows figures (about 4 GB and 20 GB) and add the WSL2 ones: about 4.9 GB (18.17 x 268 MB) and about 34 GB (12.67 plus 63 tracks at 1.83 mono buffers), labelled extrapolations that assume linear scaling.
+- **RTM:** the SRS-EXP-003 note now includes the single WSL2 run and says both Linux datasets are one-run samples.
+
+Reruns: 18 passed on Windows and 18 passed on WSL Ubuntu; Ruff and Pyright clean. Hosted CI not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - WSL Memory Budget Adjustment
+
+**Date:** 2026-12-15
+**Scope:** Final review of the WSL2-driven memory ceilings, estimates and QA/TDD/RTM/README alignment. I reran the focused suite on Windows; the sandbox denied WSL distro enumeration, so I could not rerun the measurements in WSL.
+
+## Verification
+
+- The revised ceilings now provide the intended margin over the reported WSL2 values: four-voice mono 22 vs 18.17 (about 21%); four-voice stereo 15 vs 12.54 (about 20%); stereo/mono 1.7 vs 1.38 (about 23%); per-extra-track 2.2 vs 1.83 (about 20%). This corrects the previous 1.5 and 2.0 ceilings, which had only about 9% headroom for the latter two measurements.
+- TDD and QA now record the WSL2 environment, per-configuration ceilings, the one-run limitation and recalculated maximum-frame extrapolations (about 4.9 GB for four voices and 34 GB for 64 tracks using WSL2 factors). README reflects the higher projections and provisional status. The RTM now acknowledges one hosted Linux run and one WSL2 run; neither is a repeated baseline, and the hosted run has not been rerun green. The owner decision records a post-adjustment WSL rerun with all 18 cases passing; I could not independently repeat it because this sandbox denies WSL distro enumeration.
+- The focused memory suite passes on Windows: **18 passed** in 37.66 seconds. The owner records a post-adjustment WSL rerun with **18 passed**; that confirms the revised ceilings on that one WSL2 environment, but I could not independently reproduce it because WSL access failed with `Wsl/EnumerateDistros/Service/E_ACCESSDENIED`. Ruff lint/format, Pyright (0 errors/warnings) and `git diff --check` passed. Pytest emitted a non-fatal cache-path warning. Hosted CI has not been rerun green.
+- Two minor document mismatches remain. README still says “Linux has only the hosted CI run” despite describing WSL2 earlier; clarify it has one hosted run and one WSL2 run. QA 14.8's opening scope still describes all ceilings as “about 25 percent above what was measured,” although the WSL-adjusted ceilings are about 20 to 23 percent above the reported values. Replace that blanket statement with the per-configuration basis already documented in TDD.
+- No memory acceptance budget, estimator or controlled allocation limit is established. Maximum-size figures remain extrapolations under a linear-scaling assumption; no claim is made that they are measured or safe for a particular machine.
+
+## Recommendation
+
+Accept the revised 22, 15, 1.7 and 2.2 ceilings as provisional regression thresholds: their margins now match the WSL observations. Correct the two summary phrases in README and QA. Keep the estimates platform-labeled and extrapolated, and treat stability as pending until a green hosted run records all factors and the WSL suite passes again in a repeated run. A passing Windows run verifies the adjusted tests locally but does not validate Linux behavior.
+
+**Entry recorded by:** Grace.
+
+
+---
+
+# Owner Decision - WSL Memory Budget Adjustment Final Fix
+
+**Date:** 2026-12-15
+
+Grace accepted 22, 15, 1.7 and 2.2 as provisional. Fixed her two wording items: the README now says Linux has one hosted run and one WSL2 run, each a single sample; the QA 14.8 scope no longer says all ceilings are "about 25 percent above what was measured" and instead says 15 to 32 percent above the values of the environment that set each, with the per-configuration basis in TDD 42.6. Documentation only; tests not rerun (the 18 passed on Windows and WSL before this edit). Her sandbox could not enumerate WSL, so the WSL rerun is mine alone. Open: a green hosted run recording every factor, and a repeated WSL run, before the ceilings are called stable; the uncommitted `ci.yml` edit awaits Tim.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+
+---
+
+# Owner Decision - README WSL Memory Budget Update
+
+**Date:** 2026-12-15
+
+README only ("Memory use"): the single long paragraph about the ceilings is replaced by a table (check, ceiling, Windows / hosted Linux / WSL2 values, what raised it), the provisional-status text, and a short procedure for repeating the Linux measurement from Windows (WSL2 or Docker, not Git Bash; virtual environment outside the repository). The figures are those already in QA and TDD; nothing new was measured and tests were not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - README Memory Budget Update
+
+**Date:** 2026-12-15
+**Scope:** Review of the README "Memory use" section against the revised memory tests, the WSL2/hosted Linux evidence, and QA/TDD/RTM notes. This was a documentation review; no tests were run.
+
+## Review
+
+- The update is substantially clearer: Windows characterization figures are identified by their runtime, the Linux table distinguishes hosted Ubuntu from WSL2 and marks unreported values, the regression ceilings are separated from acceptance limits, and the maximum-size WSL2 projections (about 4.9 GB for four voices and 34 GB for 64 tracks) are explicitly tied to the higher factors. The reproduction instructions specify a Linux kernel and keep the virtual environment outside the checkout.
+- **Run-count wording is stale.** README says each Linux environment has one run and only one WSL2 run exists. The handoff now records an initial WSL2 measurement run (15/18 passing under the previous ceilings) and a post-adjustment WSL2 verification run (18/18 passing). Clarify that there are two WSL2 executions but only one reported calibration sample; the post-adjustment pass does not establish run-to-run variance. The hosted CI run has not been repeated green.
+- The table's one-voice/reverb row shows 11.8 Windows and 12.67 WSL2 against a ceiling of 14, but its reason says only "not raised." This ceiling has about 18.6% headroom over its Windows calibration value but only about 10.5% over the WSL2 result. The TDD documents its Windows basis; consider saying that in the README table/nearby note so readers do not infer every ceiling has 15–32% headroom over every environment's highest observation.
+- The revised ceiling values and the WSL2 extrapolations agree with TDD 42.6. The section correctly states that estimates are not measured maximums, no memory limiter exists, and these regression tests do not define acceptable memory use. Keep those cautions visible.
+
+## Recommendation
+
+Keep the README update, with a small correction to describe the two WSL2 executions and distinguish the original calibration sample from the post-adjustment pass. Clarify that the 14x one-voice/reverb ceiling is based on Windows exploratory measurements and sits about 10.5% above the single WSL2 factor (12.67); retain the provisional status until a green hosted run records all factors and the adjusted suite is repeated. No memory acceptance guarantee is supported by these tests.
+
+**Entry recorded by:** Grace.
+
+
+---
+
+# Owner Decision - README Memory Budget Update Verification Fix
+
+**Date:** 2026-12-15
+
+Grace kept the README update with two corrections, now made: (1) the run-count wording says WSL2 was executed twice (15/18 before the adjustment, 18/18 after) but gave one calibration sample, and the second pass says nothing about variance; the hosted run is not repeated green. (2) The one-voice reverb ceiling (14) is described as set from Windows values and only about 10.5 percent above the WSL2 value (12.67), so the README (and the matching QA 14.8 sentence) no longer claim every ceiling has 15 to 32 percent headroom everywhere. README and QA only; tests not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - README Memory Budget Update
+
+**Date:** 2026-12-15
+**Scope:** Final review of the README memory section against the WSL2 rerun record, test ceilings and QA/TDD/RTM estimates. This was a documentation-only verification; no tests were run.
+
+## Verification
+
+- The earlier review findings are addressed: README identifies the 14x one-voice/reverb ceiling as based on Windows values and states that it has about 10.5% margin over the WSL2 value (12.67). It distinguishes the WSL2 pre-adjustment 15/18 run from the post-adjustment 18/18 verification and correctly says that the latter does not establish run-to-run variance.
+- The table and narrative consistently list the revised ceilings (12, 10, 14, 22, 15, 1.7 and 2.2) and separate Windows, hosted Linux and WSL2 observations. The WSL2 maximum-frame projections (about 4.9 GB for four voices and 34 GB for 64 tracks) match QA/TDD and remain labeled as extrapolations. The text keeps the ceilings provisional and does not call them an approved memory budget.
+- One small wording ambiguity remains in the preceding paragraph: it says Linux has “one hosted CI run and one WSL2 run,” while the following paragraph explains that WSL2 was executed twice (one calibration run and one post-adjustment verification). Change the earlier phrase to “one hosted CI calibration sample and one WSL2 calibration sample,” with the separate WSL2 verification run noted, to avoid implying there was only one WSL2 execution.
+- Hosted CI still has no green rerun recording every factor, and the reported WSL2 results are one calibration sample plus one post-adjustment pass. The latter confirms the revised ceilings in that run but does not quantify variance. No memory acceptance limit or pre-allocation guard is established.
+
+## Recommendation
+
+Accept the README update. Make the small “one WSL2 run” to “one WSL2 calibration sample” wording refinement, then retain the provisional status until hosted CI records every factor on a green run and the adjusted suite is repeated. Keep maximum-size values clearly labeled as estimates and avoid treating passing regression checks as evidence of acceptable memory consumption.
+
+**Entry recorded by:** Grace.
+
+
+---
+
+# Owner Decision - README Memory Budget Update Final Fix
+
+**Date:** 2026-12-15
+
+Grace accepted the README update. Fixed the one wording item: the paragraph before the table now says Linux has one hosted CI calibration sample and one WSL2 calibration sample, and that WSL2 was run once more after the adjustment (which only confirms the new ceilings). README only; tests not rerun. Open: a green hosted run recording every factor and a repeated adjusted suite before the ceilings are called stable; the uncommitted `ci.yml` edit awaits Tim; nothing is committed.
+
+**Entry recorded by:** Claude (Owner Decision).

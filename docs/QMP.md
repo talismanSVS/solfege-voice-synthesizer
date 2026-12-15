@@ -1369,6 +1369,12 @@ A qualitative scoring scale may be used:
 
 Core release scenarios should generally meet an agreed minimum score before release.
 
+## 49.1 Agreed Thresholds for the Listening Protocol (approved 2026-12-14)
+
+The minimum score is 3 ("Acceptable"). For a completed listening record the result is **Fail** if any score is 1, otherwise **Needs Review** if any score is 2, otherwise **Pass**. Every stimulus and category in the package is scored, and a score below 3 needs a comment. The per-category result is the lowest score in that category, and a requirement's result applies the same rule to the categories mapped to it (Vowel Quality to SRS-SYN-003, Envelope to SRS-SYN-004, Vibrato to SRS-EXP-002, Breathiness to SRS-EXP-005, Effects to SRS-EXP-003, Stereo Placement to SRS-CHOIR-004, Overall Quality to SRS-CORE-003).
+
+These results are evidence, not a status change: one reviewer's Pass does not by itself move an RTM row to Covered, and the reviewer, not the tool, decides perceptual acceptance. The protocol is not blind (stimulus names and order are visible), so comparative A/B scores are not blind results. The package and form carry no personal data (the reviewer is an opaque id), but comments are free text and should not contain names or contact details. Tooling: `python -m svs.evaluation` (TDD 42.5, QA 14.6).
+
 # 50. Test Data Management
 
 Test data shall include:
