@@ -815,6 +815,11 @@ WAV / Playback Output
 | TC-CIHOST-003 | CI evidence is insufficient | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
 | TC-CIHOST-004 | CI evidence is malformed | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
 | TC-CIHOST-005 | CI confirmation command | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
+| TC-MEM-001 | Memory measurement harness | SRS-EXP-003, SRS-CORE-003 |
+| TC-MEM-002 | Reverb peak memory | SRS-EXP-003, SRS-CORE-003 |
+| TC-MEM-003 | Render peak memory | SRS-EXP-003, SRS-CORE-003 |
+| TC-MEM-004 | Render memory cost drivers | SRS-EXP-003, SRS-CORE-003 |
+| TC-MEM-005 | Render memory scaling | SRS-EXP-003, SRS-CORE-003 |
 | TC-CIHOST-006 | CI confirmation as a module | SRS-PORT-001, SRS-MAINT-004, SRS-CLI-001 |
 | TC-VIB-006 | Curve generator matches constant pitch | SRS-EXP-002, SRS-SYN-005 |
 | TC-VIB-007 | Phase accumulation | SRS-EXP-002 |
@@ -2370,7 +2375,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-CLI-001 | CLI Availability | TC-CLI-005, TC-CLI-006, TC-CLI-007, TC-PKG-002, TC-PKG-003, TC-PKG-005, TC-PKG-006, TC-EDIT-004, TC-CIHOST-001 to TC-CIHOST-006 | Covered (`python -m svs` and the installed `svs` console script, tested from a wheel installed into a bare directory; the editable install also runs it, TC-EDIT-004; the CI workflow also smoke-tests the installed command on Linux, TC-CI-004, but no hosted run has confirmed it and macOS is untested; the hosted-run evidence checker is ready (TC-CIHOST) but no real run has been verified with it) |
 | SRS-CORE-001 | Processing Pipeline | TC-RENDER-001, TC-RENDER-002, TC-RENDER-004, TC-COMP-007, TC-API-005, TC-CLI-002, TC-PKG-006 | Partial (parser, scheduler, renderer, API, module CLI and installed console script integrated; vibrato is rendered; listening acceptance pending) |
 | SRS-CORE-002 | Stage Isolation | GAP | GAP |
-| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007, TC-API-005, TC-CLI-002, TC-RENDER-008 to TC-RENDER-011 | Partial (parse, schedule and render work offline through the API and `python -m svs`; listening acceptance pending) |
+| SRS-CORE-003 | Offline Rendering | TC-RENDER-001, TC-RENDER-002, TC-RENDER-007, TC-COMP-007, TC-API-005, TC-CLI-002, TC-RENDER-008 to TC-RENDER-011, TC-MEM-003 to TC-MEM-005 | Partial (parse, schedule and render work offline through the API and `python -m svs`; listening acceptance pending) |
 | SRS-CORE-004 | Real-Time Processing | Deferred (Future) | Deferred |
 | SRS-SOL-001 | Fixed Do Support | TC-SOL-001, TC-SOL-003 | Covered |
 | SRS-SOL-002 | Octave Independence | TC-SOL-002 | Covered |
@@ -2398,7 +2403,7 @@ Generated from the SRS (requirement IDs and titles) and the QA Test Plan ('Requi
 | SRS-VOICE-005 | Range Policies | TC-VOICE-006 | Covered |
 | SRS-EXP-001 | ADSR | TC-ADSR-001, TC-ADSR-002, TC-ADSR-003, TC-ADSR-004, TC-ADSR-005, TC-ADSR-006 | Covered |
 | SRS-EXP-002 | Vibrato | TC-VIB-001, TC-VIB-002, TC-VIB-003, TC-VIB-004, TC-VIB-005, TC-VIB-006 to TC-VIB-015, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-003, TC-LISTEN-006 | Partial (the engine renders vibrato from the voice profile, measured by signal tests; the listening evaluation is pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
-| SRS-EXP-003 | Reverb | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004, TC-RENDER-001, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-003, TC-LISTEN-006 | Partial (applied per track by the renderer with the tail kept; listening evaluation and peak-memory measurement pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
+| SRS-EXP-003 | Reverb | TC-FX-001, TC-FX-002, TC-FX-003, TC-FX-004, TC-RENDER-001, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-003, TC-LISTEN-006, TC-MEM-001 to TC-MEM-005 | Partial (applied per track by the renderer with the tail kept; listening evaluation pending; peak memory measured on Windows as regression ceilings only (TC-MEM), with no approved memory budget, no Linux result and the maximum-size figures only extrapolated; the listening protocol is ready (TC-LISTEN) but no session has been held) |
 | SRS-EXP-004 | Dynamics | GAP | GAP |
 | SRS-EXP-005 | Breathiness | TC-BREATH-001, TC-BREATH-002, TC-BREATH-003, TC-BREATH-004, TC-RENDER-001, TC-LISTEN-001, TC-LISTEN-002, TC-LISTEN-003, TC-LISTEN-006 | Partial (applied per event by the renderer; listening evaluation pending; the listening protocol is ready (TC-LISTEN) but no session has been held) |
 | SRS-MIDI-004 | Device Abstraction | GAP | GAP |

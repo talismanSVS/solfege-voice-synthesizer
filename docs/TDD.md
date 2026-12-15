@@ -2873,6 +2873,16 @@ WAV
 - **Verification.** TC-LISTEN-001 to 008 (QA 14.6).
 - **Not implemented.** Recording the session, several reviewers or an aggregate, blind or ABX tests, a GUI, and the numeric baselines of QA 17.8. The first real listening evaluation is manual.
 
+## 42.6 Peak memory measurement (approved 2026-12-14)
+
+- **Purpose.** Measure how much memory the reverb and the renderer need and pin it with a margin, so a change that makes it clearly worse fails. It characterizes the current code; there is no source change, no estimator and no limit. No requirement sets an acceptable ceiling, so the budgets are regression alarms, not an approved requirement.
+- **Method.** `tests/unit/memory_probe.py` runs one operation in a fresh process and prints the difference of the operating system's peak memory before and after (Windows: peak working set; Linux: `VmHWM`; macOS and others are not measured). `tracemalloc` is not used: it misses the FFT library's scratch space (about 12 percent of the reverb's peak). The tests use reverb inputs of 4 to 40 MB (2^19 to 5,000,000 frames) and render outputs of 21 MB (mono, 60 s) or 42 MB (stereo), so the largest measured peak is about 0.4 GB; the budgets were derived from exploratory runs at 100 and 200 seconds (up to 142 MB of output) that are not part of the suite.
+- **Measured (Windows, Python 3.14, NumPy 2.5.5).** The reverb needs 4.3 to 8.7 times its input's bytes: the convolution uses three arrays of the next power of two above `frames + response length`, so the cost doubles when the input crosses a power of two, which a longer decay time can also cause. A render needs 6.3 times its output's bytes without reverb, 11.8 with one reverb voice, 14.8 with four and 7.7 (of the stereo output) for four in stereo. Memory grows linearly with length and by about one mono buffer per extra track, because every track's master stays in memory until the final mix.
+- **Budgets.** About 25 percent above the measurements: reverb at most 10 times the input; render at most 8, 14, 18 and 10 times the output for the four configurations above.
+- **Estimates, not measurements.** At the 2^25-frame limit: about 2.1 to 2.7 GB for the reverb alone, about 4 GB for a mono render of four reverb voices, and about 20 GB for 64 such tracks. The timeline check allows every track to reach the limit, and nothing checks the total before allocation.
+- **Not implemented.** An estimator, a configurable memory limit with a controlled error, incremental mixing, releasing event buffers, and measurements on Linux, macOS or at the maximum size. These are separate decisions.
+- **Verification.** TC-MEM-001 to 005 (QA 14.8).
+
 # 43. Build and Packaging Design
 
 The project shall use a Python package layout.

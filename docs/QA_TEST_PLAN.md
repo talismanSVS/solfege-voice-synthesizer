@@ -4193,6 +4193,95 @@ python -m svs voices
 
 - It runs as a module with the same output.
 
+## 14.8 Peak Memory Measurement
+
+*Scope (approved 2026-12-14): TC-MEM-001 to TC-MEM-005 measure the peak memory of the reverb and the renderer (TDD 42.6) with `tests/unit/test_memory_peak.py` and the child process `tests/unit/memory_probe.py`. They are regression ceilings about 25 percent above what was measured, not an approved memory requirement: no requirement sets an acceptable memory limit, so a passing result does not mean the use is acceptable. They characterize the current code and do not change it. Measured on Windows with Python 3.14 and NumPy 2.5.5 using the peak working set; Linux (`VmHWM`) is supported by the probe but has no recorded result, so the first Linux run is an empirical check and the budgets may need adjusting with that evidence. The tests use reverb inputs of 4 to 40 MB (2^19 to 5,000,000 frames) and render outputs of 21 MB (mono, 60 s) or 42 MB (stereo), so the largest measured peak is about 0.4 GB; the factors quoted from 100 and 200 second renders (up to 142 MB of output) and from an 8.4 million frame reverb come from exploratory runs outside the suite. Figures for the 2^25-frame limit are extrapolated from the measured linear factors and are estimates, not measurements: about 2.1 to 2.7 GB for the reverb alone, about 4 GB for a mono render of four reverb voices, and about 20 GB for 64 such tracks at the maximum length. There is no estimator, limit or controlled rejection before allocation, so a large composition can still exhaust memory while every test passes. The runtime of the module is about 35 seconds.*
+
+### TC-MEM-001 — Measurement Harness
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Resource Use |
+| Component | ReverbEffect, OfflineRenderer |
+| Requirement(s) Covered | SRS-EXP-003, SRS-CORE-003 |
+
+**Steps**
+
+- Run `tests/unit/memory_probe.py` for the reverb twice, each in a fresh process.
+
+**Expected Results**
+
+- The probe reports a positive extra peak and the input size, repeats within 15 percent, and exits non-zero on an unsupported platform (only Windows and Linux are measured).
+
+### TC-MEM-002 — Reverb Peak Memory
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Resource Use |
+| Component | ReverbEffect, OfflineRenderer |
+| Requirement(s) Covered | SRS-EXP-003, SRS-CORE-003 |
+
+**Steps**
+
+- Measure `ReverbEffect.process` for 2^21, 3,000,000 and 5,000,000 frames, for 1,990,000 frames at decay 1.5 s and 10 s, and for 2^21 frames at 10 s.
+
+**Expected Results**
+
+- The extra peak is 3 to 10 times the input's bytes (measured 4.3 to 8.7); it is highest when the input plus the impulse response just passes a power of two (the FFT size doubles), which a longer decay time can also cause; it grows linearly with the input.
+
+### TC-MEM-003 — Render Peak Memory
+
+| Attribute | Value |
+|---|---|
+| Priority | High |
+| Category | Resource Use |
+| Component | ReverbEffect, OfflineRenderer |
+| Requirement(s) Covered | SRS-EXP-003, SRS-CORE-003 |
+
+**Steps**
+
+- Measure `OfflineRenderer.render` of a 60-second mono composition: one voice without reverb, one with reverb, four with reverb, and four with reverb in stereo.
+
+**Expected Results**
+
+- The extra peak is within 8, 14, 18 and 10 times the output's bytes respectively (measured at 100 to 200 s: 6.3, 11.8, 14.8 and 7.7).
+
+### TC-MEM-004 — What the Cost Depends On
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Resource Use |
+| Component | ReverbEffect, OfflineRenderer |
+| Requirement(s) Covered | SRS-EXP-003, SRS-CORE-003 |
+
+**Steps**
+
+- Compare the render configurations.
+
+**Expected Results**
+
+- Reverb adds 3 to 8 output-sized buffers; each extra track adds about one mono buffer, because every track's master stays in memory until the final mix; stereo costs at most 30 percent more than mono.
+
+### TC-MEM-005 — Linear Scaling
+
+| Attribute | Value |
+|---|---|
+| Priority | Medium |
+| Category | Resource Use |
+| Component | ReverbEffect, OfflineRenderer |
+| Requirement(s) Covered | SRS-EXP-003, SRS-CORE-003 |
+
+**Steps**
+
+- Measure the same render at 30 and 60 seconds.
+
+**Expected Results**
+
+- The memory factor is the same within 20 percent: cost grows linearly with length.
+
 # 15. Configuration, Error Handling, and Logging
 
 ## 15.1 Configuration Testing
@@ -5026,6 +5115,7 @@ The following matrix establishes test-suite coverage categories. Exact requireme
 | Editable Install | TC-EDIT-001 to TC-EDIT-006 | Developer install, live edits, uninstall |
 | Listening Evaluation Protocol | TC-LISTEN-001 to TC-LISTEN-008 | Stimulus package, form, scorer, integrity |
 | Hosted CI Confirmation | TC-CIHOST-001 to TC-CIHOST-006 | Evidence checker for a hosted run |
+| Peak Memory | TC-MEM-001 to TC-MEM-005 | Reverb and render memory ceilings |
 | Configuration | TC-CONFIG-001 to TC-CONFIG-005 | Configuration precedence |
 | Error Handling | TC-ERR-001 to TC-ERR-007 | Exception behavior and recovery |
 | Logging | TC-LOG-001 to TC-LOG-003 | Diagnostic output |

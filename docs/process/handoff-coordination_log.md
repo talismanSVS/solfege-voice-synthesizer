@@ -2810,3 +2810,94 @@ Accept the early-validation change against the approved contract. The 60 executa
 README only: the renderer, `render_file` and CLI `render` descriptions now say that `channels` and `clipping` are checked first (a bad option is reported before an unknown voice, an empty composition, a timeline error or a missing or malformed input file, with no work done and no output file), the test count (3841) and `test_render_option_validation.py` in the test list. No source, test or other doc changes; tests not rerun after the last full run (3841 passed).
 
 **Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Review - Peak Reverb Memory Tests
+
+**Date:** 2026-12-14
+**Scope:** Static review of `tests/unit/test_memory_peak.py`, its child-process probe, the reverb/renderer frame limits and current memory requirements. Tests were not run; the file is a characterization proposal awaiting review and Product Owner approval.
+
+## Review
+
+- The measurement design has useful strengths: each operation runs in a fresh child process, the input is allocated before the baseline, and the operating-system high-water mark captures NumPy/FFT allocations that `tracemalloc` misses. It covers `ReverbEffect.process` and realistic 60-second renders with one/four tracks, mono/stereo and reverb on/off. The tests distinguish observations from an approved memory guarantee and explicitly skip unsupported platforms.
+- **These are regression ceilings, not an acceptance budget.** No requirement sets an acceptable memory ceiling. The 10x reverb and render-factor limits are based on Windows/Python 3.14/NumPy 2.5.5 observations with margin. Same thresholds on Linux may vary with allocator, FFT and OS behavior; the first Linux CI run is still an empirical compatibility check. Do not use a passing result to claim that memory use is acceptable without Product Owner agreement on a supported workload and budget.
+- **Maximum-workload figures are extrapolated, not measured.** The largest direct reverb input is five million frames; the renderer tests use 50–60 seconds. The configured buffer limit is 2^25 frames, and the 1.5–2 GB maximum estimate is derived from observed factors. FFT workspace changes at power-of-two boundaries, and workload parameters such as sample rate and decay affect the response size. Keep the estimate labeled as an estimate and do not claim a measured bound at the maximum frame count or across all allowed settings.
+- **The tests do not establish a hard resource bound.** They check observed peak-memory ratios after the operation; the implementation still has no aggregate render-memory estimator, configurable budget, or controlled rejection before allocation. A large composition can therefore exhaust available memory even if all characterization cases pass. The proposed follow-ups (estimate/budget or reduce copies) correctly remain separate decisions.
+- The Windows `PeakWorkingSetSize` and Linux `/proc/self/status` `VmHWM` are comparable peak-resident measures, but results are platform-specific. Report platform/runtime/NumPy details with any recorded number and retain a margin based on observed CI variance. The fresh-process comparison test also should assert the second subprocess return code before parsing stdout, so a probe failure produces a direct diagnostic.
+- **Traceability is pending.** TC-MEM-001 to 005 and a TDD section are named in the test proposal but are not yet defined in QA/TDD/RTM. The TSD has a broad statement about avoiding unnecessary full-buffer duplication, but it does not define numerical thresholds. The proposal says no source change is needed; treat it as measurement evidence only unless the Product Owner separately approves a limit or implementation work.
+
+## Recommendation
+
+The measurement suite is a reasonable characterization baseline, subject to a decision on the intended supported workload and whether the proposed ceilings are only regression alarms or an approved requirement. Before approval, add TC-MEM-001 to 005 to QA, document measurement method and limitations in TDD, map them in RTM without implying a memory guarantee, and assert the uncached probe's return code. Run it on both Windows and Linux and record platform-specific factors. Keep the maximum-size figure explicitly extrapolated; consider an estimator, memory budget or incremental mixing as separately approved follow-up work.
+
+No tests were run for this static review.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Peak Reverb Memory Measurement
+
+**Date:** 2026-12-14
+
+**Approved by the Product Owner:** all recommendations.
+
+**Grace's findings fixed:**
+- **Return code:** the fresh-process test now asserts the second subprocess's return code (with its stderr) before parsing stdout.
+- **Workload parameters:** the probe takes a decay time, and two cases were added. The longest decay (10 s) at 2^21 frames stays within the budget, and a longer decay can double the cost by crossing an FFT size: 1,990,000 frames measured 4.3 times the input at 1.5 s and 8.7 times at 10 s. Sample-rate cases were not added (frame count dominates).
+- **Not an acceptance budget:** QA 14.8, TDD 42.6 and the RTM say these are regression ceilings, not an approved requirement; a pass does not mean the memory use is acceptable.
+- **Estimates labeled:** the maximum-size figures (2.1 to 2.7 GB for the reverb alone, about 4 GB for four reverb voices, about 20 GB for 64 tracks) are extrapolations; the largest direct measurement is about 70 MB. Every number carries its platform: Windows, Python 3.14, NumPy 2.5.5, peak working set.
+- **Traceability:** TC-MEM-001 to 005 are defined in QA 14.8 and mapped in the RTM (SRS-EXP-003, SRS-CORE-003; statuses unchanged, the SRS-EXP-003 note now says peak memory is measured as regression ceilings only).
+
+**Colin (tests):** `tests/unit/test_memory_peak.py` (18 tests, about 35 seconds) and the child process `tests/unit/memory_probe.py`; header GREEN (characterization, no source change). **Carl:** no change. **Chuck:** QA 14.8 and scope table; RTM map and two rows; TDD 42.6. README not yet updated.
+
+**Evidence:** Ruff check and format clean, Pyright 0 errors. A deliberate break (three extra FFT arrays held in the reverb) was caught by four tests. Full suite: 3858 passed, **1 failed**: `test_ci_006_every_action_is_pinned_to_a_full_commit_sha_with_a_version_comment`. The failure is not from this work. `.github/workflows/ci.yml` has an uncommitted edit by someone else that changes `actions/upload-artifact@cf430e0...` to `actions/upload-artifact@v7 # v7.0.2`, which breaks the SHA-pinning rule (TC-CI-006) and the README's statement that actions are pinned to full commit SHAs. I did not change or revert it. Windows only; no Linux measurement.
+
+**Open:** the `ci.yml` edit above (revert it, or decide to drop SHA pinning and update TC-CI-006, TDD, TSD and README); an estimator plus configurable memory limit, or fewer copies (separate decisions; the 64-track worst case is the real exposure); a Linux measurement; a first listening session; the first live hosted-CI verification; the `AudioBuffer`/`FormantProcessor` frame guard; publishing and a release process; strict editable mode, sdist installation, macOS; logging and general configuration; stale GAP rows in the RTM; nothing committed.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Grace Final Verification - Peak Reverb Memory Tests
+
+**Date:** 2026-12-14
+**Scope:** Final verification of `tests/unit/test_memory_peak.py`, `tests/unit/memory_probe.py`, measurement claims, and QA/TDD/RTM alignment. Runtime was Windows, Python 3.14, NumPy 2.5.5.
+
+## Verification
+
+- All **18 peak-memory tests passed** locally in 34.72 seconds. Ruff lint and formatting passed, Pyright reported 0 errors/warnings, and `git diff --check` found no whitespace errors. The uncached child-process probe now asserts its return code, and the tests exercise both the default and maximum 10-second reverb decay, including an FFT-size boundary crossing.
+- The suite measures peak working set in a fresh process and uses the current renderer/reverb implementation. It provides characterization and regression ceilings only. It does not prove an acceptable memory budget or impose a hard cap; no estimator or controlled failure exists for large renders. No Linux run was performed, and the maximum-size numbers remain extrapolations.
+- **Documentation/input-size mismatch remains:** direct probe inputs top out at 5,000,000 reverb frames (40,000,000 bytes); the render cases produce at most 60 seconds of stereo output (2,646,000 frames, 42,336,000 bytes). QA 14.8 says the largest input is about 8.4 million frames/70 MB, while TDD 42.6 says inputs span 17 to 70 MB. Those sizes are not represented by the test arguments. Correct the statements to actual tested input/output sizes, or add a matching probe case if 70 MB was intended. Do not present an intermediate FFT allocation size as the input size.
+- Traceability is now present: TC-MEM-001 to 005 appear in QA 14.8 and the RTM, and TDD 42.6 records method, thresholds, platform, extrapolations and limits. SRS-EXP-003 remains Partial; regression ceilings do not constitute perceptual or memory-budget acceptance.
+
+## Recommendation
+
+Accept the test harness and its Windows characterization result, with a documentation correction for the 70 MB/8.4-million-frame claim. Keep the regression ceilings explicitly separate from an approved resource budget. Run on Linux before relying on the same ceilings in hosted CI, and keep the maximum-frame estimates labeled as extrapolations. No source change or production memory guarantee is claimed.
+
+**Entry recorded by:** Grace.
+
+---
+
+# Owner Decision - Peak Reverb Memory Verification Fix
+
+**Date:** 2026-12-14
+
+Grace accepted the harness and the Windows characterization with one documentation correction, now made. The documents said the tests used inputs of "17 to 70 MB" and "about 8.4 million frames"; the sizes actually exercised are reverb inputs of 4 to 40 MB (2^19 to 5,000,000 frames) and render outputs of 21 MB (mono, 60 s) or 42 MB (stereo), with a largest measured peak of about 0.4 GB. The larger figures (100 and 200 second renders, up to 142 MB of output, and an 8.4 million frame reverb) came from my exploratory runs, which are not part of the suite; QA 14.8, TDD 42.6 and the test header now say so. No probe case was added.
+
+**Evidence:** documentation and a test-file comment only; the 18 memory tests, Ruff and Pyright are unaffected (last run: 18 passed, Ruff and Pyright clean). Windows only; no Linux run.
+
+**Still open, and not from this work:** the uncommitted `.github/workflows/ci.yml` change (`actions/upload-artifact@v7` in place of the pinned SHA) still fails `test_ci_006_every_action_is_pinned_to_a_full_commit_sha_with_a_version_comment`; the full suite is 3858 passed, 1 failed until that is reverted or the pinning rule is changed deliberately.
+
+**Entry recorded by:** Claude (Owner Decision).
+
+---
+
+# Owner Decision - README Peak Reverb Memory Update
+
+**Date:** 2026-12-14
+
+README only: a new subsection "Memory use" (the measured factors for the reverb and four render configurations, linear growth and about one mono buffer per extra track, the extrapolated maximum-size estimates including about 3 GB for ten minutes of four reverb voices at 44.1 kHz, and the warning that nothing estimates or limits memory before rendering), the test count (3859) and `test_memory_peak.py` with `memory_probe.py` in the test list. The ceilings are described as regression alarms, not an approved requirement; the Windows-only basis and the lack of a Linux or macOS result are stated. The suite sentence now says "with the committed `ci.yml` all pass" because the working copy of `ci.yml` has an uncommitted unpinned `upload-artifact@v7` that fails TC-CI-006 (last full run: 3858 passed, 1 failed). No source, test or other doc changes; tests not rerun.
+
+**Entry recorded by:** Claude (Owner Decision).
